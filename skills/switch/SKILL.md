@@ -71,10 +71,13 @@ item names the guide section with its detail: open that section before the step.
   `CONTEXT.md`'s first commit when that is older; with fewer than 3 session logs
   there is no line, and a read that fails is unknown, not absent, so it shows no
   line either. With that history, find the newest weekly review
-  record in its one folder, never a sweep; none, or over 7 days old, adds one Open
+  record in its one folder, never a sweep; none, or 7 days old or more, adds one Open
   work line, “Kerd's look back at recent sessions (weekly review): last one N days
-  ago” (or “never run”), a Conductor route when picked, recommended only when
-  nothing else is buildable, never a list or repeated elsewhere on the screen
+  ago” (or “never run”), a Conductor route when picked, always among the picker's
+  options while shown, never a list or repeated elsewhere on the screen; it is the
+  recommendation at the first sitting after it falls due (every 7 days from the
+  newest review, or from the oldest dated session log when none), read as no session log
+  dated on or after that due day, and otherwise never
   ([Compose the arrival](references/in.md#compose-the-arrival-in-switch)).
 - Renderer: copy the `$summary` shape from the guide, never from the script, and run
   `where_we_are.py --summary - --markdown` (a project with no Kerd records sets
