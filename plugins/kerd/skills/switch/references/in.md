@@ -200,7 +200,8 @@ precedence; recorded priority, dependency and authority inform the order. A save
 selection is one candidate with its recorded reasons, not the answer. Work that
 only proves the project's own mechanics (a self-check, a record tidy, evidence
 bookkeeping) does not lead unless it blocks the product work or the person asked
-for it. If evidence shows the saved selection stale or completed, say so plainly.
+for it; the weekly review leads only as [its line](#compose-the-arrival-in-switch)
+says. If evidence shows the saved selection stale or completed, say so plainly.
 
 **Watching is not work that can move.** An item that only waits for behaviour to be seen
 in real use (“watch X in real use”, “keep using it”) or only waits for the person
@@ -219,7 +220,8 @@ section, not the archive) and weigh its rows the same way. A row the records
 defer, park or hold until something happens is not eligible. Recommend one
 eligible concrete item, with Out's other previewed items or the Backlog's next
 eligible rows as the picker's other options. Still none: the recommendation is
-`null`, never a meta-item such as “use Kerd on real work”.
+`null`, never a meta-item such as “use Kerd on real work”. A weekly review that
+is due leads ahead of all of this, as [When the review leads](#compose-the-arrival-in-switch) says.
 
 **Open work** lists the items that move the work, one plain line each, in
 recommended order, with no file names, line numbers or internal labels unless the
@@ -254,14 +256,37 @@ A folder that does not exist is a successful read with nothing in it. A folder
 that exists but cannot be read, or a read that errors, is unknown, not absent:
 an unknown session count or review date shows no line, and an unreadable review
 folder is never reported as “never run”. Only successful reads with enough
-dated evidence show the line. When none exists or the newest is over 7 days old,
+dated evidence show the line. When none exists or the newest is 7 days old or more,
 Open work carries one line, “Kerd's look back at recent sessions (weekly review): last one N days ago”
 (or “Kerd's look back at recent sessions (weekly review): never run”). The label
 is meant to say whose review it is, Kerd's look back at its own sessions, as
 distinct from any review meeting the person holds.
-It runs as a Conductor route when picked. It is the recommendation only when
-nothing else is buildable. One line, never a list, never repeated elsewhere on
-the screen.
+It runs as a Conductor route when picked. One line, never a list, never repeated
+elsewhere on the screen.
+
+**When the review leads.** A review that is due is recommended at the first
+sitting after it falls due, ahead of other work; the person asked for it to run
+weekly, not only when the list runs dry (2026-11-27: in 34 arrivals across four
+busy projects it was never recommended and never picked). It falls due every 7
+days: 7, 14, 21 … days after the newest review, or, with none, after the oldest
+dated session log (lookup 1's list, so no git read decides it). Take the latest of
+those due days that is not after today. When none has come yet (a never-run
+project whose history is met by an older `CONTEXT.md` commit while its oldest
+session log is under 7 days old), the line shows and the picker carries it, and it
+does not lead until that first due day. When the newest dated session log is older
+than that due day, no sitting has been saved since it fell due: recommend the
+review. It leads ahead of everything the weighing above would recommend, the
+person's own next move, a Backlog row or a `null` recommendation included, and
+the item that would otherwise lead becomes the picker's first other option. When a
+session log is dated on or after that due day, a sitting has been saved since it
+fell due, so it has had its turn this week: it stays an Open work line and one of
+the picker's options, never the recommendation, until the next due day or until it
+runs. While the line shows, the picker always carries it.
+
+This reads only dates, so it is an approximation the person accepted (2026-11-27,
+“first arrival”): a second arrival on the same day, before Out writes that day's
+log, recommends it again, and a log is taken as the review's turn whether or not
+that sitting's arrival put it first. No arrival marker is stored.
 
 Where the restored material says where an open item stands, its line says so in
 plain words: what is settled and what is still open (“the season picker: goals

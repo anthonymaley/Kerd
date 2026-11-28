@@ -21,11 +21,13 @@ the week asks for less of it.
 The weekly review is a look-back over the current project's own work, in any
 project using Kerd: it reviews that project's work, not Kerd. It covers the
 last 7 days, or the window the person names. It runs as ordinary Conductor work,
-offered by Switch In's open work when the last review is over 7 days old or none
+offered by Switch In's open work when the last review is 7 days old or more, or none
 has run, once the project has history: at least 3 session logs and 7+ days since
 the start of the project's history as [Switch In's lookup](../../switch/references/in.md#in)
 reads it: the oldest dated session log, or CONTEXT.md's first commit when older
-(fewer than 3 logs: not offered).
+(fewer than 3 logs: not offered). Switch In recommends it first at the first
+sitting after it falls due each week, and keeps it among the picker's options
+until it runs.
 
 It reads, bounded to the window:
 
