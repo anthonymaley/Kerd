@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.206.0
+
+**0.206.0: The weekly review comes first when it is due.** Switch In used to recommend Kerd's look back at recent sessions only when nothing else could move, so in busy projects it never led: across 34 arrivals in four projects it was recommended 0 times and picked 0 times. Now, once a review is 7 days old (or none has run, once the project has history), the first sitting after it falls due recommends it, and the work that would otherwise lead becomes the picker's next option. Passed over, it stays in Open work and always among the picker's options, and leads again at the next weekly due day. Switch In reads this from the session-log dates it already lists; nothing new is stored.
+
 ## 0.205.0
 
 **0.205.0: You can see when a session needs you.** In Claude Code, Kerd's status-line script (`hooks/statusline.sh`, wrapping whatever status line you already have) shows `💬 Needs you: …` after the clock: this session's open question and the project's open decisions (`### Asks`), blank when nothing waits. Sessions set and clear their own question with `skills/conductor/scripts/needs.py`. A turn that needs you ends in a marked `▌ NEEDS YOU` block saying what's needed and what yes does; a later turn with it still open ends `▌ STILL NEEDS YOU` with the question restated in one line; other turns end "Nothing needs you". The ask-once rule is replaced by "Restate, don't repeat": an open question is always stated itself, never "asked at 15:11", and the full question block is not repeated (Conductor, Switch, Agent).

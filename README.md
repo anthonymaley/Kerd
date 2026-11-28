@@ -430,9 +430,13 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.205.0)
+## What's New (v0.206.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.206.0
+
+**0.206.0: The weekly review comes first when it is due.** Switch In used to recommend Kerd's look back at recent sessions only when nothing else could move, so in busy projects it never led: across 34 arrivals in four projects it was recommended 0 times and picked 0 times. Now, once a review is 7 days old (or none has run, once the project has history), the first sitting after it falls due recommends it, and the work that would otherwise lead becomes the picker's next option. Passed over, it stays in Open work and always among the picker's options, and leads again at the next weekly due day. Switch In reads this from the session-log dates it already lists; nothing new is stored.
 
 ### v0.205.0
 
