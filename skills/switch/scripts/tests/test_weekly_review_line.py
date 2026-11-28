@@ -34,17 +34,46 @@ class WeeklyReviewLineTests(unittest.TestCase):
             "“Kerd's look back at recent sessions (weekly review): last one N days ago”",
             "“Kerd's look back at recent sessions (weekly review): never run”",
             "It runs as a Conductor route when picked.",
-            "It is the recommendation only when nothing else is buildable.",
             "One line, never a list, never repeated elsewhere on the screen.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
+        self.assertNotIn("It is the recommendation only when nothing else is buildable.", section)
+
+    def test_a_due_review_leads_once_a_week(self):
+        # Anthony 2026-11-27 ("y" to the revised proposal; "its not a weekly review if its
+        # 14+ days overdue"): in 34 arrivals across Seinn, Leru, Toyota Sensei and Cosplay
+        # the review was never recommended and never picked.
+        text = flat("references/in.md")
+        section = text[text.index("### Compose the arrival in Switch"):text.index("### Restore the existing team")]
+        for phrase in (
+            "**When the review leads.** A review that is due is recommended at the first sitting after it "
+            "falls due, ahead of other work;",
+            "It falls due every 7 days: 7, 14, 21 … days after the newest review, or, with none, after the "
+            "first Kerd record.",
+            "When the newest dated session log (already listed in lookup 1) is older than that due day, no "
+            "sitting has passed since it fell due: recommend the review,",
+            "the item that would otherwise lead becomes the picker's first other option.",
+            "it stays an Open work line and one of the picker's options, never the recommendation, until "
+            "the next due day or until it runs.",
+            "While the line shows, the picker always carries it.",
+            "the weekly review leads only as [its line](#compose-the-arrival-in-switch) says.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+        self.assertNotIn("14+", section)
 
     def test_must_hold_carries_it(self):
         text = flat("SKILL.md")
         self.assertIn("find the newest weekly review record in its one folder, never a sweep", text)
         self.assertIn("“Kerd's look back at recent sessions (weekly review): last one N days ago”", text)
-        self.assertIn("recommended only when nothing else is buildable", text)
+        self.assertNotIn("recommended only when nothing else is buildable", text)
+        self.assertIn("always among the picker's options while shown", text)
+        self.assertIn("it is the recommendation at the first sitting after it falls due (every 7 days from the "
+                      "newest review, or from the first Kerd record when none), read as no session log dated "
+                      "on or after that due day, and otherwise never", text)
+        conductor = " ".join((ROOT / "skills/conductor/SKILL.md").read_text(encoding="utf-8").split())
+        self.assertIn("recommends first at the first sitting after it falls due each week", conductor)
 
     def test_the_line_waits_for_history(self):
         # First-user walkthrough 2026-11-13, finding 9: a one-day-old project with

@@ -200,7 +200,8 @@ precedence; recorded priority, dependency and authority inform the order. A save
 selection is one candidate with its recorded reasons, not the answer. Work that
 only proves the project's own mechanics (a self-check, a record tidy, evidence
 bookkeeping) does not lead unless it blocks the product work or the person asked
-for it. If evidence shows the saved selection stale or completed, say so plainly.
+for it; the weekly review leads only as [its line](#compose-the-arrival-in-switch)
+says. If evidence shows the saved selection stale or completed, say so plainly.
 
 **Watching is not work that can move.** An item that only waits for behaviour to be seen
 in real use (“watch X in real use”, “keep using it”) or only waits for the person
@@ -259,9 +260,22 @@ Open work carries one line, “Kerd's look back at recent sessions (weekly revie
 (or “Kerd's look back at recent sessions (weekly review): never run”). The label
 is meant to say whose review it is, Kerd's look back at its own sessions, as
 distinct from any review meeting the person holds.
-It runs as a Conductor route when picked. It is the recommendation only when
-nothing else is buildable. One line, never a list, never repeated elsewhere on
-the screen.
+It runs as a Conductor route when picked. One line, never a list, never repeated
+elsewhere on the screen.
+
+**When the review leads.** A review that is due is recommended at the first
+sitting after it falls due, ahead of other work; the person asked for it to run
+weekly, not only when the list runs dry (2026-11-27: in 34 arrivals across four
+busy projects it was never recommended and never picked). It falls due every 7
+days: 7, 14, 21 … days after the newest review, or, with none, after the first
+Kerd record. Take the latest of those due days that is not after today. When the
+newest dated session log (already listed in lookup 1) is older than that due day,
+no sitting has passed since it fell due: recommend the review, and the item that
+would otherwise lead becomes the picker's first other option. When a session log
+is dated on or after that due day, the review was already put first this week:
+it stays an Open work line and one of the picker's options, never the
+recommendation, until the next due day or until it runs. While the line shows, the
+picker always carries it.
 
 Where the restored material says where an open item stands, its line says so in
 plain words: what is settled and what is still open (“the season picker: goals
