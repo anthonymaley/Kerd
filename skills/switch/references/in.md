@@ -270,7 +270,10 @@ weekly, not only when the list runs dry (2026-11-27: in 34 arrivals across four
 busy projects it was never recommended and never picked). It falls due every 7
 days: 7, 14, 21 … days after the newest review, or, with none, after the oldest
 dated session log (lookup 1's list, so no git read decides it). Take the latest of
-those due days that is not after today. When the newest dated session log is older
+those due days that is not after today. When none has come yet (a never-run
+project whose history is met by an older `CONTEXT.md` commit while its oldest
+session log is under 7 days old), the line shows and the picker carries it, and it
+does not lead until that first due day. When the newest dated session log is older
 than that due day, no sitting has been saved since it fell due: recommend the
 review. It leads ahead of everything the weighing above would recommend, the
 person's own next move, a Backlog row or a `null` recommendation included, and

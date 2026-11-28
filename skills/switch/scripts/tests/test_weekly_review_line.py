@@ -57,6 +57,10 @@ class WeeklyReviewLineTests(unittest.TestCase):
             "A weekly review that is due leads ahead of all of this,",
             "This reads only dates, so it is an approximation the person accepted",
             "No arrival marker is stored.",
+            # Review r2: a never-run project can meet history before any due day exists.
+            "When none has come yet (a never-run project whose history is met by an older `CONTEXT.md` "
+            "commit while its oldest session log is under 7 days old), the line shows and the picker "
+            "carries it, and it does not lead until that first due day.",
             "When the newest dated session log is older than that due day, no sitting has been saved since it "
             "fell due: recommend the review.",
             "the item that would otherwise lead becomes the picker's first other option.",
