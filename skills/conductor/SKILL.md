@@ -465,7 +465,7 @@ names the guide section with its detail: open that section before the step.
   (the person may add detail, links or files), or dropped and never raised again
   ([weekly review](references/weekly-review.md)).
 - The weekly review is a Conductor route Switch In offers when the project's last
-  review is over 7 days old, or none has run, once the project has history: at
+  review is 7 days old or more, or none has run, once the project has history: at
   least 3 session logs and 7+ days of history as [Switch In's lookup](../switch/references/in.md#in) reads
   it (the oldest dated session log, or CONTEXT.md's first commit when older), and
   recommends first at the first sitting after it falls due each week. It reads that project's session logs and chat history

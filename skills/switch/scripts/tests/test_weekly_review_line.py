@@ -1,8 +1,9 @@
 """Switch In offers the weekly review as one Open work line when it is due.
 
 Agreed with Anthony on 2026-11-03: In finds the newest weekly review record in its
-one folder; none, or over 7 days old, adds a single Open work line that runs as a
-Conductor route, recommended only when nothing else is buildable. Since the
+one folder; none, or 7 days old or more, adds a single Open work line that runs as a
+Conductor route. Since 2026-11-27 a due review leads at the first sitting after it
+falls due each week (it used to lead only when nothing else could move). Since the
 2026-11-13 first-user walkthrough the line waits for history (3+ session logs,
 7+ days) and is named as Kerd's look back, not a "weekly review" meeting. This checks that
 the wording is present, not that a model follows it.
@@ -30,7 +31,7 @@ class WeeklyReviewLineTests(unittest.TestCase):
             "`notes:weekly-review/`",
             "`docs/work/weekly-review/`",
             "it is a bounded lookup, not a sweep",
-            "over 7 days old",
+            "When none exists or the newest is 7 days old or more,",
             "“Kerd's look back at recent sessions (weekly review): last one N days ago”",
             "“Kerd's look back at recent sessions (weekly review): never run”",
             "It runs as a Conductor route when picked.",
@@ -50,9 +51,14 @@ class WeeklyReviewLineTests(unittest.TestCase):
             "**When the review leads.** A review that is due is recommended at the first sitting after it "
             "falls due, ahead of other work;",
             "It falls due every 7 days: 7, 14, 21 … days after the newest review, or, with none, after the "
-            "first Kerd record.",
-            "When the newest dated session log (already listed in lookup 1) is older than that due day, no "
-            "sitting has passed since it fell due: recommend the review,",
+            "oldest dated session log (lookup 1's list, so no git read decides it).",
+            "It leads ahead of everything the weighing above would recommend, the person's own next move, "
+            "a Backlog row or a `null` recommendation included,",
+            "A weekly review that is due leads ahead of all of this,",
+            "This reads only dates, so it is an approximation the person accepted",
+            "No arrival marker is stored.",
+            "When the newest dated session log is older than that due day, no sitting has been saved since it "
+            "fell due: recommend the review.",
             "the item that would otherwise lead becomes the picker's first other option.",
             "it stays an Open work line and one of the picker's options, never the recommendation, until "
             "the next due day or until it runs.",
@@ -62,6 +68,7 @@ class WeeklyReviewLineTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
         self.assertNotIn("14+", section)
+        self.assertNotIn("over 7 days old", section)
 
     def test_must_hold_carries_it(self):
         text = flat("SKILL.md")
@@ -70,7 +77,7 @@ class WeeklyReviewLineTests(unittest.TestCase):
         self.assertNotIn("recommended only when nothing else is buildable", text)
         self.assertIn("always among the picker's options while shown", text)
         self.assertIn("it is the recommendation at the first sitting after it falls due (every 7 days from the "
-                      "newest review, or from the first Kerd record when none), read as no session log dated "
+                      "newest review, or from the oldest dated session log when none), read as no session log dated "
                       "on or after that due day, and otherwise never", text)
         conductor = " ".join((ROOT / "skills/conductor/SKILL.md").read_text(encoding="utf-8").split())
         self.assertIn("recommends first at the first sitting after it falls due each week", conductor)
