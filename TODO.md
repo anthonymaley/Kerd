@@ -58,7 +58,6 @@ Updated: 2026-11-27T17:04:27-05:00
 
 ## Backlog
 
-- **Switch In's roll check shows a red "Error" on the normal case** (Anthony pasted it from apple-music 2026-11-28 08:02): `roll_status.py` exits 3 for "no Roll record", which Claude Code labels `Error: Exit code 3` at almost every Switch In in every project. Proposed fix: exit 0 with the same "no run" line, keep non-zero for unreadable or unknown state; update in.md's "exit 3 alone means no run" wording and its tests. Not shaped; release needs his go.
 
 - **A2A-style task states for Agent's requests** (Anthony 2026-11-13 21:52 "y", proposed, not shaped): borrow A2A's task-state model (explicit `input-required`, `rejected`, re-read by ID, a delivery stall as its own state), not the protocol or agent cards; Kerd's agent-to-agent failures were in the native layer (closed Codex thread, stalled window, mistyped reply ID), which an A2A adapter would only relabel. `notes:a2a-task-states/work.md`.
 
