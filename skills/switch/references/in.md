@@ -492,8 +492,8 @@ started. An arrival a scheduled or automatic run starts asks nothing new: set
 `"automatic": true` in the summary, which leaves every arrival question off the
 screen, the first-arrival one included, so the screen ends on its last content
 (attention, documents or open work), and no picker follows. After the unchanged
-screen, in the caller's own line, restate any question still open in one line
-and end on a named wait
+screen, in the caller's own lines, restate any question still open as its full
+bubble, with no picker, and end on a named wait
 ([restate, don't repeat](../../conductor/references/journey.md#restate-dont-repeat)). Where the host offers a native picker,
 follow the rendered output with up to four options: **“Yes — <the recommended
 work>”**, naming the work it opens; up to two other open items from this

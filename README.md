@@ -215,16 +215,19 @@ in real use yet: [known limits](docs/guide/known-limits.md).
 
 Every command, one line each: [reference](docs/guide/reference.md).
 
-**Kerd restates, it doesn't repeat.** The full question is shown once. When a later
-turn mentions a question you haven't answered, it states the question itself in one
-line with what yes does, never "asked 10:20", and asks in full again only when
-something behind it changes. A turn that needs you ends in a marked block, `▌ NEEDS
-YOU`, saying what is needed and what yes and no do; a later turn with it still open
-ends `▌ STILL NEEDS YOU` plus the one line; every other turn ends "Nothing needs you"
-and what happens next. A check that runs on a timer and finds nothing new ends on one
-line that names the next check and, when a question is open, restates it. In Claude
-Code a "💬 Needs you" item in the status line shows this session's open question and
-the open rows of the project's Asks table; it is set on this machine at release.
+**Every question is a clear bubble, with a picker when you're choosing.** A turn
+that needs you ends with one bold 💬 bubble per thing waiting on you: the project,
+the question in plain words, the window to answer in when it isn't this one, and
+what Yes and No each do, readable without scrolling back. When you are choosing and
+the answer belongs in this window, a picker follows with the recommendation first,
+and you can always type something else. A question still open is shown again as the
+same full bubble, never one line and never "asked 10:20"; the longer decision
+explanation appears only the first time, or again when something behind it changes.
+Every other turn ends "Nothing needs you" and what happens next. A check that runs on
+a timer and finds nothing new ends on one line naming the next check, followed by
+the bubble of any question still open. In Claude Code a "💬 Needs you" item in the
+status line shows this session's open question and the open rows of the project's
+Asks table; it is set on this machine at release.
 
 Kerd also runs a small release rules check in CI, the checks GitHub runs on a
 push: it catches version drift and a mismatched capability list between the

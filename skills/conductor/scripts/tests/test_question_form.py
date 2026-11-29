@@ -52,7 +52,7 @@ class QuestionFormTests(unittest.TestCase):
             with self.subTest(skill=path.parent.name):
                 text = path.read_text(encoding="utf-8")
                 self.assertIn("**Asking the person:**", text)
-                self.assertIn("`> 💬 **The question?**`", text)
+                self.assertIn("`> 💬 **<Project>: the question? (answer in <window>, when not this one)** Yes = <what happens> · No = <what happens>`", text)
                 self.assertIn("a genuine question is open (\u201cWhat should it show?\u201d), never \u201cX, or Y?\u201d", text)
                 self.assertIn("journey.md#" + ANCHOR, text)
                 relative_journey = (
@@ -101,8 +101,9 @@ class QuestionFormTests(unittest.TestCase):
             "the decision block",
             "choosing work opens Shape for it only",
             "block's Recommendation sentence ending **“— approve?”**",
-            "After an approval bubble the picker carries only “Approve” and "
-            "the host's free-form route, never the Known options",
+            "After an approval bubble the picker carries the approval and its "
+            "refusal, each saying what happens",
+            "never the Known options, which are facts rather than a menu",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(flat(phrase), prose)
@@ -128,23 +129,23 @@ class QuestionFormTests(unittest.TestCase):
         headings = {re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-")
                     for h in re.findall(r"^## (.+)$", text, flags=re.M)}
         self.assertIn(ANCHOR, headings)
-        self.assertRegex(text, r"(?m)^> 💬 \*\*[^*]+\?\*\*$")
+        self.assertRegex(text, r"(?m)^> 💬 \*\*[^*]+\?\*\*( Yes = .+ · No = .+)?$")
         # Exact prose, compared whitespace-normalized so a rewrap is not a failure.
         prose = flat(text)
         for phrase in (
             "the last prose line and holds the single question",
-            "native single- or multi-select picker may follow it",
+            "the host's native picker (`AskUserQuestion` in Claude Code) follows the bubble in the same turn",
             "never replaces or precedes the bubble",
             # The two bounds that stop a picker becoming a menu or widening consent.
             "never narrows a question meant to stay open",
             "never broadens what an approval",
-            "always leaves a free-form answer open",
+            "the free-form answer always stays open",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(flat(phrase), prose)
 
     def test_every_skill_entry_point_carries_the_picker_clause(self):
-        """The bubble rule alone is not the whole rule: a picker may follow it."""
+        """The bubble rule alone is not the whole rule: a choice gets a picker (0.207.0)."""
         entries = sorted(SKILLS.glob("*/SKILL.md"))
         self.assertGreaterEqual(len(entries), 8)
         for path in entries:
@@ -153,9 +154,11 @@ class QuestionFormTests(unittest.TestCase):
                 self.assertIn("the last prose line of the message", prose)
                 self.assertIn(
                     flat(
-                        "where the host offers one, a native picker may follow the "
-                        "bubble carrying those same options and always leaving a "
-                        "free-form answer open, never replacing or preceding it"
+                        "when the person is choosing (yes/no and approvals included) and the "
+                        "answer belongs in this window, the host's native picker follows the "
+                        "bubble in the same turn, carrying those same options each with its "
+                        "outcome, the recommendation first and marked, a free-form answer "
+                        "always open, never replacing or preceding it"
                     ),
                     prose,
                 )

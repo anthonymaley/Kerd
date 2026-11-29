@@ -1,10 +1,13 @@
-"""Restate, don't repeat (replaced Ask once, 0.203.0, on 2026-11-27; design docs/design/needs-you.md).
+"""Restate, don't repeat, and every ask a clear bubble (0.207.0, 2026-11-29; replaced 0.205.0's marked
+NEEDS YOU / STILL NEEDS YOU endings and one-line restatements, which replaced Ask once).
 
-An open question's full block and bubble are shown once; any later mention restates the question in
-one line with what yes does, never a time or a pointer; it is put in full again only when a fact behind
-it changes. A turn needing the person ends on a marked NEEDS YOU block, a later one on STILL NEEDS YOU;
-a scheduled check with nothing new ends on one line naming the next check. Switch In's fixed arrival
-question and the decision block's first asking are untouched.
+The person (2026-11-29 09:32): "i think we need better question prompts still"; 09:45: "the question
+needs to be clear, if there are choices, just show a picker". An open question's decision block is
+shown once; while it waits, every later turn ends on its same full bubble (and picker where the answer
+belongs in this window), never a one-line summary, never a time or a pointer. A turn needing the person
+ends with one bubble per item; there is no NEEDS YOU text block. A scheduled check with nothing new ends
+on one line naming the next check, followed by any open question's bubble with no picker.
+Switch In's fixed arrival question and the decision block's first asking are untouched.
 This checks presence and placement of the wording, not that a model follows it.
 """
 from pathlib import Path
@@ -21,22 +24,27 @@ JOURNEY = SKILLS / "conductor" / "references" / "journey.md"
 README = ROOT / "README.md"
 
 RULE = (
-    "**Restate, don't repeat:** a question's full decision block and bubble are shown once. Whenever an "
-    "open question is mentioned in a later turn, state the question itself in one line with what yes does "
-    "(“Release 0.205.0 — yes pushes and publishes it”), never “asked 10:20” and never a pointer to scroll "
-    "back; ask it in full again only when a fact behind it changes, then as a fresh question. A scheduled "
-    "or recurring check that finds nothing new ends on one line naming the next check, never a question; when one is open, that line carries its one-line restatement (“Nothing new · still needs you: release 0.205.0 — yes publishes it · next check 14:05”). "
+    "**Restate, don't repeat:** a question's decision block is shown once. Whenever an open question is "
+    "still waiting in a later turn, the turn ends on its same full bubble, written out again (and its "
+    "picker where the answer belongs in this window), never a one-line summary, never “asked 10:20” and "
+    "never a pointer to scroll back; the decision block comes again only when a fact behind it changes, "
+    "then as a fresh question. A scheduled or recurring check that finds nothing new ends on one line "
+    "naming the next check, never a new question; when one is open, its full bubble follows that line, "
+    "with no picker, so the loop never holds (“Nothing new · next check 14:05”, then the bubble). "
     "Switch In's question belongs to an arrival the person started; an arrival a scheduled or automatic "
-    "run starts asks nothing new: it restates any question still open in one line and ends on a named "
-    "wait — see [restate, don't repeat]({link}). "
-    "**Marked turn endings:** a turn that needs the person ends with one marked block: first line "
-    "`▌ NEEDS YOU`, then what is needed and what yes does (and no), then the usual bubble; a later turn "
-    "with it still open ends `▌ STILL NEEDS YOU` plus the one-line restatement, no second bubble; every "
-    "other turn ends “Nothing needs you” plus what happens next, or a named wait. Quiet endings (Switch "
-    "Out's box, agreed completion) stay. This session sets and clears only its own label: when its turn ends needing the person, run `python3 <conductor "
-    "skill dir>/scripts/needs.py set --project <project> \"<short label>\"`; when the answer arrives or "
+    "run starts asks nothing new: it restates any question still open as its full bubble, with no "
+    "picker, and ends on a named wait — see [restate, don't repeat]({link}). "
+    "**Turn endings:** a turn that needs the person ends with one bubble per item waiting on them, each "
+    "written out in full, then the picker where it applies; there is no `NEEDS YOU` text block, the "
+    "bubble is the marker; every other turn ends “Nothing needs you” plus what happens next, or a named "
+    "wait. Quiet endings (Switch Out's box, agreed completion) stay. This session sets and clears only "
+    "its own label: when its turn ends needing the person, run `python3 <conductor skill "
+    "dir>/scripts/needs.py set --project <project> \"<short label>\"`; when the answer arrives or "
     "nothing needs them, `needs.py clear --project <project>`."
 )
+
+OLD_FORMS = ("▌ NEEDS YOU", "▌ STILL NEEDS YOU", "one-line restatement",
+             "state the question itself in one line with what yes does")
 
 
 def flat(text):
@@ -58,8 +66,8 @@ def journey_section(heading):
     return flat(rest[:end.start()] if end else rest)
 
 
-class AskOnceRuleTests(unittest.TestCase):
-    def test_conductor_and_switch_carry_the_same_rule(self):
+class RestateRuleTests(unittest.TestCase):
+    def test_conductor_switch_and_agent_carry_the_same_rule(self):
         for path, link in ((CONDUCTOR, "references/journey.md#restate-dont-repeat"),
                            (SWITCH, "../conductor/references/journey.md#restate-dont-repeat"),
                            (AGENT, "../conductor/references/journey.md#restate-dont-repeat")):
@@ -77,10 +85,17 @@ class AskOnceRuleTests(unittest.TestCase):
                 self.assertTrue(paragraphs[deciding + 1].startswith("**Restate, don't repeat:**"))
                 self.assertLess(body.index("**Restate, don't repeat:**"), body.index("\n## "))
 
-    def test_report_ending_restates_a_decision_already_open(self):
+    def test_the_old_one_line_and_marked_forms_are_gone_from_every_skill(self):
+        for path in sorted(SKILLS.glob("*/SKILL.md")):
+            text = path.read_text(encoding="utf-8")
+            for old in OLD_FORMS:
+                with self.subTest(skill=path.parent.name, old=old):
+                    self.assertNotIn(old, text)
+
+    def test_report_ending_shows_the_same_bubble_again(self):
         skill = read(CONDUCTOR)
-        self.assertIn("one already asked and unanswered is restated in one line and the turn ends "
-                      "`▌ STILL NEEDS YOU`", skill)
+        self.assertIn("its decision block once: one already asked and unanswered ends the turn on the "
+                      "same full bubble again", skill)
 
     def test_conductor_stays_under_the_limit(self):
         """Room was made by tightening: the whole file (frontmatter too) stays at 500 lines or fewer."""
@@ -89,32 +104,34 @@ class AskOnceRuleTests(unittest.TestCase):
         self.assertLess(len(text.split("\n---\n", 1)[1].splitlines()), 500)
 
 
-class AskOnceGuideTests(unittest.TestCase):
+class RestateGuideTests(unittest.TestCase):
     def setUp(self):
         self.section = journey_section("### Restate, don't repeat")
 
     def test_the_guide_section_exists_and_is_listed(self):
         text = JOURNEY.read_text(encoding="utf-8")
-        self.assertIn("  - [Restate, don't repeat](#restate-dont-repeat):", text)
+        self.assertIn("  - [Restate, don't repeat](#restate-dont-repeat): an open question is restated "
+                      "as its full bubble, never one line;", text)
         self.assertIn('<a id="ask-once"></a>', text)
         self.assertLess(text.index("## Question surface and host adaptation"), text.index("### Restate, don't repeat"))
         self.assertLess(text.index("### Restate, don't repeat"), text.index("## Visuals belong throughout"))
 
-    def test_restated_in_one_line_never_a_time_or_pointer(self):
-        for phrase in ("A question's full decision block and bubble are shown once.",
-                       "the turn states the question itself in one line with what yes does",
-                       "(“Release 0.205.0 — yes pushes and publishes it”), never “asked 10:20” and "
-                       "never a pointer to scroll back",
-                       "Put the question in full again only when a fact behind it changes",
+    def test_restated_as_the_full_bubble_never_a_line_time_or_pointer(self):
+        for phrase in ("A question's decision block is shown once.",
+                       "the turn ends on the same full bubble, written out again",
+                       "never a one-line summary, never “asked 10:20” and never a pointer to scroll back",
+                       "Put the decision block in full again only when a fact behind it changes",
                        "Then it is a fresh question, with its block, saying what changed.",
                        "Time passing is not a changed fact, and neither is a new turn, a roll or a new "
                        "report."):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.section)
 
-    def test_marked_endings_and_status_line(self):
-        for phrase in ("Its first line is `▌ NEEDS YOU`",
-                       "ends on `▌ STILL NEEDS YOU` and the one-line restatement, with no second bubble",
+    def test_turn_endings_have_no_marked_block(self):
+        for phrase in ("ends with one bubble per item waiting on them, each written out in full, "
+                       "followed by the picker where it applies",
+                       "There is no `NEEDS YOU` / `STILL NEEDS YOU` text block: the bubble is the marker",
+                       "“i think we need better question prompts still”",
                        "Every other turn ends with “Nothing needs you” plus what happens next",
                        "The quiet endings stay as they are: Switch Out's closing box and an agreed completion.",
                        "scripts/needs.py set --project <project> \"<short label>\"",
@@ -122,22 +139,22 @@ class AskOnceGuideTests(unittest.TestCase):
                        "so `cos.py ask` stays as it is."):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.section)
+        self.assertNotIn("Precedence: a scheduled", flat(JOURNEY.read_text(encoding="utf-8")))
 
-    def test_a_quiet_scheduled_check_is_one_line(self):
+    def test_a_quiet_scheduled_check_carries_the_bubble_without_a_picker(self):
         self.assertIn("finds nothing new ends on one line naming the next check and when it runs "
-                      "(“Nothing new; next check 14:05.”), never a question and never a repeat of the "
-                      "full block. When a question is open, that one line carries its one-line "
-                      "restatement (“Nothing new · still needs you: release 0.205.0 — yes publishes "
-                      "it · next check 14:05”).", self.section)
+                      "(“Nothing new; next check 14:05.”), never a new question and never a repeat of "
+                      "the decision block. When a question is open, that line is followed by its full "
+                      "bubble, with no picker, so the loop never holds on an answer", self.section)
 
     def test_fixed_questions_and_the_first_asking_are_untouched(self):
         self.assertIn("Switch In's question belongs to an arrival the person started: they ran Switch "
                       "In, so its question answers their own request and is not a repeat.", self.section)
         self.assertIn("An arrival a scheduled or automatic run starts asks nothing new: it restates any "
-                      "question still open in one line and ends on a named wait.", self.section)
+                      "question still open as its full bubble, with no picker, and ends on a named wait.",
+                      self.section)
         self.assertIn("A decision still gets its decision block the first time it is put", self.section)
         self.assertIn("A declined Switch Out keeps its own rule", self.section)
-        # The arrival question itself is unchanged.
         self.assertIn("For ordinary In, **“Start a Conductor session?”** ends the screen, once",
                       read(JOURNEY))
 
@@ -148,51 +165,78 @@ class AskOnceGuideTests(unittest.TestCase):
                       "window.", self.section)
 
     def test_switch_in_ruling_on_automatic_arrivals(self):
-        """Review r1 finding 2, the controller's ruling: the person's own arrival keeps its question;
-        a scheduled or automatic one asks nothing new."""
         guide = read(IN)
         self.assertIn("The question belongs to an arrival the person started. An arrival a scheduled or "
                       "automatic run starts asks nothing new: set `\"automatic\": true` in the summary, "
                       "which leaves every arrival question off the screen, the first-arrival one included",
                       guide)
-        self.assertIn("and no picker follows. After the unchanged screen, in the caller's own line, restate "
-                      "any question still open in one line and end on a named wait", guide)
+        self.assertIn("and no picker follows. After the unchanged screen, in the caller's own lines, "
+                      "restate any question still open as its full bubble, with no picker, and end on a "
+                      "named wait", guide)
         self.assertIn("`\"automatic\": true` appears only when a scheduled or automatic run, not the "
                       "person, started the arrival", guide)
-        self.assertIn("Its summary sets `\"automatic\": true`, so the rendered screen carries no question "
-                      "(not even the first-arrival one) and no picker", read(JOURNEY))
         self.assertIn("Ordinary In always supplies this question", guide)
-        self.assertNotIn("belongs to each arrival and is never a repeat", read(SWITCH))
 
-    def test_turn_endings_point_at_it(self):
+    def test_report_and_finish_endings_point_at_it(self):
         journey = read(JOURNEY)
-        self.assertIn("is restated in one line with what yes does and the turn ends `▌ STILL NEEDS YOU`, "
-                      "as [restate, don't repeat](#restate-dont-repeat) says.", journey)
-        self.assertIn("the turn restates it in one line with what yes does and ends `▌ STILL NEEDS YOU` "
-                      "([restate, don't repeat](#restate-dont-repeat)).", journey)
-        self.assertIn("a scheduled check that found nothing new is, when its one line names the next "
-                      "check and its time.", journey)
-
-    def test_precedence_is_stated_once(self):
-        self.assertIn("Precedence: a scheduled or recurring check with nothing new uses the one-line "
-                      "form below; every other turn with a question still open ends on the "
-                      "`▌ STILL NEEDS YOU` block.", self.section)
-        self.assertEqual(flat(JOURNEY.read_text(encoding="utf-8")).count("Precedence: a scheduled"), 1)
+        self.assertIn("again with its block: the turn ends on the same full bubble (and picker), as "
+                      "[restate, don't repeat](#restate-dont-repeat) says.", journey)
+        self.assertIn("still open does not get its decision block again: the turn ends on its same full "
+                      "bubble ([restate, don't repeat](#restate-dont-repeat)).", journey)
+        for old in OLD_FORMS[:3]:
+            with self.subTest(old=old):
+                self.assertNotIn(old, journey.replace("“▌ STILL NEEDS YOU: Mac credentials", ""))
 
     def test_feed_is_per_session(self):
         self.assertIn("`needs.py set` refuses without a session id", self.section)
         self.assertIn("shows this session's question plus the Asks table's open rows", self.section)
 
-    def test_readme_describes_the_restate_rule(self):
+    def test_readme_describes_the_rule(self):
         readme = read(README)
         what = readme[readme.index("## What Kerd lets you do"):readme.index("## What it writes")]
-        self.assertIn("**Kerd restates, it doesn't repeat.** The full question is shown once.", what)
-        self.assertIn("`▌ NEEDS YOU`", what.replace("`▌ NEEDS YOU`", "`▌ NEEDS YOU`"))
-        for phrase in ("STILL NEEDS YOU", "Nothing needs you", "\"💬 Needs you\" item in the status line",
-                       "Claude Code", "set on this machine at release"):
+        for phrase in ("**Every question is a clear bubble, with a picker when you're choosing.**",
+                       "readable without scrolling back", "a picker follows with the recommendation first",
+                       "never one line and never \"asked 10:20\"", "Nothing needs you",
+                       "\"💬 Needs you\" item in the status line", "set on this machine at release"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, what)
-        self.assertNotIn("You are asked once", what)
+        self.assertNotIn("STILL NEEDS YOU", what)
+
+
+class BubbleFormTests(unittest.TestCase):
+    """The bubble stands on its own, and a choice gets a picker (2026-11-29 09:45)."""
+
+    def setUp(self):
+        self.surface = journey_section("## Question surface and host adaptation")
+
+    def test_the_bubble_names_project_window_and_outcomes(self):
+        self.assertIn("`> 💬 **<Project>: <the question>? (answer in <window>)** Yes = <what happens> · "
+                      "No = <what happens>`", self.surface)
+        for phrase in ("**The bubble stands on its own.**", "No internal labels",
+                       "an open question (a missing fact, “What should the export show?”) has none",
+                       "Krutho: should the Mac app send the \"got it\" receipt"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.surface)
+
+    def test_a_choice_gets_a_picker_in_the_same_turn(self):
+        for phrase in ("**A picker whenever the person is choosing.**",
+                       "(`AskUserQuestion` in Claude Code) follows the bubble in the same turn",
+                       "The recommendation is the first option, marked “(Recommended)”",
+                       "One bubble and one picker question per item waiting on the person",
+                       "never holds its loop on a picker",
+                       "An open question with no options in hand (a missing fact) takes no picker."):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.surface)
+
+    def test_every_skill_entry_point_states_the_bubble_and_picker(self):
+        for path in sorted(SKILLS.glob("*/SKILL.md")):
+            text = flat(path.read_text(encoding="utf-8"))
+            if "**Asking the person:**" not in text:
+                continue
+            with self.subTest(skill=path.parent.name):
+                self.assertIn("standing on its own: the subject in product words, no internal labels, "
+                              "nothing that needs the scrollback", text)
+                self.assertIn("the host's native picker follows the bubble in the same turn", text)
 
 
 if __name__ == "__main__":
