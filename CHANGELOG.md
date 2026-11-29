@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.0
+
+**0.207.0: Every question is a clear bubble, with a picker when you're choosing.** A session that needs you used to end on a `▌ NEEDS YOU` block, and later turns shrank an open question to one grey line you could not place without scrolling back. Now each thing waiting on you gets one bold 💬 bubble that stands on its own: the project, the question in plain words, the window to answer in when it isn't this one, and what Yes and No each do. When you are choosing and the answer belongs in that window, a picker follows with the recommendation first, and you can always type something else. A question still open is shown again as the same full bubble; the longer decision explanation appears only the first time, or again when something behind it changes. Timed checks end on their next-check line followed by any open bubble, with no picker, so a loop never stops for an answer.
+
 ## 0.206.0
 
 **0.206.0: The weekly review comes first when it is due.** Switch In used to recommend Kerd's look back at recent sessions only when nothing else could move, so in busy projects it never led: across 34 arrivals in four projects it was recommended 0 times and picked 0 times. Now, once a review is 7 days old (or none has run, once the project has history), the first sitting after it falls due recommends it, and the work that would otherwise lead becomes the picker's next option. Passed over, it stays in Open work and always among the picker's options, and leads again at the next weekly due day. Switch In reads this from the session-log dates it already lists; nothing new is stored.

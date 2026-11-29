@@ -433,9 +433,13 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.206.0)
+## What's New (v0.207.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.207.0
+
+**0.207.0: Every question is a clear bubble, with a picker when you're choosing.** A session that needs you used to end on a `▌ NEEDS YOU` block, and later turns shrank an open question to one grey line you could not place without scrolling back. Now each thing waiting on you gets one bold 💬 bubble that stands on its own: the project, the question in plain words, the window to answer in when it isn't this one, and what Yes and No each do. When you are choosing and the answer belongs in that window, a picker follows with the recommendation first, and you can always type something else. A question still open is shown again as the same full bubble; the longer decision explanation appears only the first time, or again when something behind it changes. Timed checks end on their next-check line followed by any open bubble, with no picker, so a loop never stops for an answer.
 
 ### v0.206.0
 
