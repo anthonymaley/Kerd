@@ -84,12 +84,13 @@ Survivors appear as one grouped list, each a single line saying where it came
 from (“Tuesday's chat: exports keep the original file names”). One bubble asks
 about them as a group, standing on its own:
 
-> 💬 **<Project> weekly review: which of the N decisions found in last week's chats are settled as listed?** Settled = written into its record as the before → after shows · Drop = never raised again · Skip = left as it is
+> 💬 **<Project> weekly review: are these decisions from last week's chats settled — exports keep the original file names; reviews go to a fresh Codex reviewer?** Settle = written into its record as shown · Drop = never raised again · Skip = left as it is, not asked again
 
-Where the host has a picker, a multi-select picker follows with one option per
-decision (up to four; a longer list is answered by typing), each named by its
-subject, every option ticked as settled being the recommendation; free text stays
-open for drop, skip or detail.
+The bubble names each decision's subject, so it can be answered cold. Where the
+host has a picker, it follows with one single-choice question per decision (up to
+four), each offering Settle (Recommended), Drop and Skip, so every item gets its
+own answer and nothing is settled by default. A longer list is answered by typing,
+item by item; an item left unanswered stays open and is raised at the next review.
 
 Per item, the person's answer decides:
 

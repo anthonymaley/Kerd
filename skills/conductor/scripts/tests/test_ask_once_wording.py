@@ -166,6 +166,10 @@ class RestateGuideTests(unittest.TestCase):
                       "has a picker option, ahead of the other open items, labelled “Answer: <its "
                       "question>”", read(IN))
         self.assertIn("the answer is recorded as a fact, not a work choice", read(IN))
+        self.assertIn("The picker's four places go in this order: the recommendation, up to two waiting "
+                      "questions, the weekly review line when shown", read(IN))
+        self.assertIn("A third or later waiting question stays on screen in Open work, is answered by "
+                      "typing, and leads the next arrival's picker.", read(IN))
         self.assertIn("A decision still gets its decision block the first time it is put", self.section)
         self.assertIn("A declined Switch Out keeps its own rule", self.section)
         self.assertIn("For ordinary In, **“Start a Conductor session?”** ends the screen, once",

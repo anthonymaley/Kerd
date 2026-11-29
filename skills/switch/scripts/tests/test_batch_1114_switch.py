@@ -47,8 +47,8 @@ class OutSaveScope(unittest.TestCase):
         text = guide("references/out.md")
         self.assertIn("files the sitting created or changed and left uncommitted, tracked or untracked", text)
         self.assertIn("Never leave one unmentioned either. Ask it once, in Kerd's speech-bubble form", text)
-        self.assertIn("`> 💬 **These files of yours changed and aren't saved yet: tally.py, and "
-                      "requests-2026-11-14.csv, which the export made. Which should I save too?**`", text)
+        self.assertIn("`> 💬 **Tally project: these files of yours changed and aren't saved yet — tally.py, "
+                      "and requests-2026-11-14.csv, which the export made. Which should I save too?**`", text)
         self.assertIn("not asked about again. A tracked file they want left out cannot be preserved", text)
         self.assertIn("should never be saved, add one anchored, escaped rule for exactly its path to "
                       "`.gitignore`", text)

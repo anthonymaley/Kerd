@@ -38,9 +38,10 @@ saved-prompt and dispatch transitions; do not leave these facts until asked.
 
 At a decision, show the current stage, what is settled, what needs the person's
 input and what follows their reply—not “question 4 of 10”. Put the proposed answer
-and its qualifications above, then end on one speech-bubble question,
-`> 💬 **The question?**`, the same form as Switch's arrival question and every Kerd
-question. A ban on numbered choices is not a ban on progress or structure.
+and its qualifications above, then end on one speech-bubble question per item
+waiting, in the standalone form below
+([question surface](#question-surface-and-host-adaptation)), with a picker when the
+person is choosing. A ban on numbered choices is not a ban on progress or structure.
 Never simulate clickable controls, colours or native capabilities that are absent.
 
 No routine Correct / Change menu: recommend one answer and ask one direct question.

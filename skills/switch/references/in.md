@@ -231,9 +231,15 @@ person needs them to recognize the item. Keep a human-owned check or a pending
 decision in the list as what it is; do not dress it as agent work. A question
 still waiting on the person is never omitted from the screen and always has a
 picker option, ahead of the other open items, labelled “Answer: <its question>”;
-picking it answers nothing yet: the next turn shows that question's full bubble
-and its own picker, and the answer is recorded as a fact, not a work choice
-(without a picker, the person answers by typing). Other items
+picking it answers nothing yet: the next turn shows that question's full bubble,
+with its picker unless the usual exceptions apply (a missing fact with no options,
+an answer that belongs in another window), and the answer is recorded as a fact,
+not a work choice (without a picker, the person answers by typing). The picker's
+four places go in this order: the recommendation, up to two waiting questions, the
+weekly review line when shown, then other open items and “Something else” as room
+allows (the free-form answer is always open). A third or later waiting question
+stays on screen in Open work, is answered by typing, and leads the next arrival's
+picker. Other items
 omitted from the screen stay open behind the documents link; omission changes
 neither their status nor the saved priority.
 

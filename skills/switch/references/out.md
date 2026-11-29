@@ -520,7 +520,7 @@ lists them), do not join Out's save on its own judgement: name each one to
 the person in one question, saying which a tool made (an export, a report), and
 include only those they say to keep in the project history. Never leave one
 unmentioned either. Ask it once, in Kerd's speech-bubble form and plain words, for example
-`> 💬 **These files of yours changed and aren't saved yet: tally.py, and requests-2026-11-14.csv, which the export made. Which should I save too?**`.
+`> 💬 **Tally project: these files of yours changed and aren't saved yet — tally.py, and requests-2026-11-14.csv, which the export made. Which should I save too?**`, with a multi-select picker naming each file where the host has one.
 To the person, Out “saves”: it does not “commit by name”, and a project with no
 remote is “saved on this computer only”, never “no remote”. Git words reach the
 person only when they use git words themselves; the helper calls and records keep them.

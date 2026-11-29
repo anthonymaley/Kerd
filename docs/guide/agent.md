@@ -137,11 +137,11 @@ When reviews happen on this work, recorded with the Codex pairing, one or more o
 - end, at the end
 - on-request, only when you ask, and on its own
 
-> 💬 **Which review cadence should this Codex pairing record?**
+> 💬 **<Project>: when should the Codex reviewer paired with this session check the work — at checkpoints, before each push, at the end, or only when you ask?**
 ```
 
-Answer in words, or use the picker where your host has one. The picker carries
-the same options and never closes off a free-form answer.
+Answer in words, or use the picker that follows where your host has one. The picker
+carries the same options and never closes off a free-form answer.
 
 ## What it will not do
 
