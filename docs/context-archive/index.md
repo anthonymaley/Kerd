@@ -3,3 +3,4 @@
 - 2026-11-26 · `2026-11-26.md` · from CONTEXT.md: position blocks 2026-11-13 to 2026-11-23, older selections and the previous pickup section (verbatim).
 - 2026-11-27 · `2026-11-27.md` · from CONTEXT.md: the Phase line, the 11-27/11-26 selections and the previous pickup section; from TODO.md: the Needs-you ask row (verbatim, before rewrite).
 - 2026-11-28 · `2026-11-28.md` · from CONTEXT.md: the 0.204.0 position block, the Phase line, the 11-27 selection and the previous pickup section; from TODO.md: the weekly-review row (verbatim, before rewrite).
+- 2026-11-29 · `2026-11-29.md` · from CONTEXT.md: the 0.205.0 position block, the Phase line, the replaced restate ruling line, the 11-28 selection and the previous pickup section (verbatim).
