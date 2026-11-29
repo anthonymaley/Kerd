@@ -42,12 +42,15 @@ class StatusError(Exception):
 class NoRecord(StatusError):
     """A successful read found no run record: no managed Roll is recorded.
 
-    Kept apart from every other failure so Switch In can tell "no run" (exit 3)
-    from "could not tell" (exit 1), which it must never read as no run.
+    Kept apart from every other failure so Switch In can tell "no run" (exit 0
+    with the NO_RUN_LINE on stdout) from "could not tell" (exit 1), which it must
+    never read as no run. No run is the normal case, so it is not an error exit:
+    hosts label a nonzero exit "Error" (Claude Code showed "Error: Exit code 3" at
+    almost every Switch In before 0.207.1).
     """
 
 
-NO_RECORD_EXIT = 3
+NO_RUN_LINE = "No Roll run recorded for this worktree."
 
 
 def safe_text(value: str) -> str:
@@ -230,12 +233,10 @@ def main(argv: list[str] | None = None) -> int:
         root, git_dir = resolve_git_paths(args.project)
         record = read_record(git_dir)
         panel = make_panel(root, record)
-    except NoRecord as exc:
-        print(f"Roll status unavailable: {exc}", file=sys.stderr)
+    except NoRecord:
         marker = chat_marker_line(git_dir)
-        if marker:
-            print(marker)
-        return NO_RECORD_EXIT
+        print(NO_RUN_LINE + ("\n" + marker if marker else ""))
+        return 0
     except StatusError as exc:
         print(f"Roll status unavailable: {exc}", file=sys.stderr)
         marker = chat_marker_line(git_dir) if git_dir is not None else None

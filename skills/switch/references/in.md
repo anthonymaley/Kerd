@@ -35,9 +35,10 @@ Before any fast-forward or work proposal,
 check for a managed Roll record in this worktree with one read-only call,
 `python3 /path/to/switch/scripts/roll_status.py --project /absolute/project`,
 its output read whole: it looks up `roll/run.json` and the chat roll marker
-itself, so In needs no `git rev-parse --git-path` probe first. Exit 0 prints the
-recorded run; exit 3 means a successful read found none (“No Roll status record
-was found”), and only that is no run; any other exit is unknown state. A
+itself, so In needs no `git rev-parse --git-path` probe first. Exit 0 with the
+line “No Roll run recorded for this worktree.” means a successful read found
+none, and only that is no run; exit 0 with anything else prints the recorded run;
+any nonzero exit is unknown state, never no run. A
 `Chat roll marker:` line, with any exit, is the unclaimed chat roll below. Recorded running/held, blocked/failed/uncertain
 or handed_off/awaiting_destination state is not permission to adopt a controller, change
 its checkout or propose competing work. Keep restoration local/read-only, show

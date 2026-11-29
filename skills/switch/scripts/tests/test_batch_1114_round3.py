@@ -254,10 +254,12 @@ class OneRollProbe(unittest.TestCase):
         return subprocess.run([sys.executable, str(STATUS), "--project", str(self.repo)],
                               capture_output=True, text=True)
 
-    def test_no_record_is_exit_3_and_unreadable_is_not(self):
+    def test_no_record_is_a_quiet_exit_0_and_unreadable_is_not(self):
+        """0.207.1: no run is the normal case, so it is not an error exit."""
         result = self.status()
-        self.assertEqual(result.returncode, 3)
-        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "No Roll run recorded for this worktree.\n")
+        self.assertEqual(result.stderr, "")
         self.roll.mkdir(parents=True)
         (self.roll / "run.json").write_text("not-json", encoding="utf-8")
         self.assertEqual(self.status().returncode, 1)
@@ -266,7 +268,8 @@ class OneRollProbe(unittest.TestCase):
         self.roll.mkdir(parents=True)
         (self.roll / "chat.json").write_text(json.dumps({"state": "waiting"}), encoding="utf-8")
         result = self.status()
-        self.assertEqual(result.returncode, 3)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("No Roll run recorded for this worktree.", result.stdout)
         self.assertIn("Chat roll marker: an unclaimed chat roll is waiting", result.stdout)
         (self.roll / "run.json").write_text(json.dumps({"status": "paused", "next_action": "Resume."}),
                                             encoding="utf-8")
@@ -277,9 +280,12 @@ class OneRollProbe(unittest.TestCase):
     def test_in_uses_the_one_call(self):
         text = guide("references/in.md")
         self.assertIn("so In needs no `git rev-parse --git-path` probe first", text)
-        self.assertIn("exit 3 means a successful read found none", text)
+        self.assertIn("Exit 0 with the line “No Roll run recorded for this worktree.” means a "
+                      "successful read found none", " ".join(text.split()))
+        self.assertIn("any nonzero exit is unknown state, never no run", " ".join(text.split()))
         self.assertNotIn("check whether `git rev-parse --git-path roll/run.json` names", text)
-        self.assertIn("run `roll_status.py` once (exit 3 alone means no run", guide("SKILL.md"))
+        self.assertIn("run `roll_status.py` once (exit 0 with “No Roll run recorded” alone means no run",
+                      " ".join(guide("SKILL.md").split()))
 
 
 if __name__ == "__main__":
