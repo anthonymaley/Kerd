@@ -329,7 +329,7 @@ individually or skip; give the Recommendation (usually fix all) with its Why, th
 Cost (files touched), What we lose (any local variation the fix overwrites) and
 Input, then ask, naming the count:
 
-> 💬 **Fix all three findings — approve?**
+> 💬 **<Project> structure: fix all three findings Tend reported — approve?** Yes = Tend makes the three fixes in this repo · No = nothing changes
 
 ### 5. Fix flow
 

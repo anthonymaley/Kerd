@@ -129,7 +129,12 @@ class QuestionFormTests(unittest.TestCase):
         headings = {re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-")
                     for h in re.findall(r"^## (.+)$", text, flags=re.M)}
         self.assertIn(ANCHOR, headings)
-        self.assertRegex(text, r"(?m)^> 💬 \*\*[^*]+\?\*\*( Yes = .+ · No = .+)?$")
+        # An approval bubble carries its outcomes; an open question has none.
+        self.assertRegex(text, r"(?m)^> 💬 \*\*[^*]+ — approve\?\*\* Yes = .+ · No = .+$")
+        for line in re.findall(r"(?m)^> 💬 \*\*.+$", text):
+            if "approve?**" in line:
+                with self.subTest(approval=line[:60]):
+                    self.assertRegex(line, r" Yes = .+ · No = .+$")
         # Exact prose, compared whitespace-normalized so a rewrap is not a failure.
         prose = flat(text)
         for phrase in (

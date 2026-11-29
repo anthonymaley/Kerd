@@ -156,6 +156,12 @@ class RestateGuideTests(unittest.TestCase):
         self.assertIn("Nothing follows Switch Out's box: a question still open at Out is its full bubble "
                       "placed just above the box", self.section)
         self.assertIn("Switch In's arrival question stays fixed by design", self.section)
+        self.assertIn("A question still waiting from an earlier sitting is not dropped at arrival",
+                      self.section)
+        self.assertIn("its full bubble is placed just above the box and the box's next step names it",
+                      flat((SKILLS / "switch" / "references" / "out.md").read_text(encoding="utf-8")))
+        self.assertIn("a question still waiting on the person from an earlier sitting is one of them",
+                      read(IN))
         self.assertIn("A decision still gets its decision block the first time it is put", self.section)
         self.assertIn("A declined Switch Out keeps its own rule", self.section)
         self.assertIn("For ordinary In, **“Start a Conductor session?”** ends the screen, once",

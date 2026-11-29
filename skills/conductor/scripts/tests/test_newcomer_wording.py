@@ -240,7 +240,7 @@ class FinishNamesSwitchOut(unittest.TestCase):
                       "revision or requested change to delivered work included, the controlling "
                       "session runs Switch Out itself, unasked, and says so in plain words "
                       "naming `/kerd:switch out`", skill)
-        self.assertIn("`> 💬 **Put this down for today with /kerd:switch out?**`", skill)
+        self.assertIn("`> 💬 **<Project>: put this down for today with /kerd:switch out?** Yes = your place is saved for next time · No = the session stays open`", skill)
 
 
 class WeeklyReviewWaitsForHistory(unittest.TestCase):

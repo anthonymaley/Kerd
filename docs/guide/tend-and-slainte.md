@@ -47,7 +47,7 @@ Then, outside the table, the decision: the report is the problem and the facts, 
 fix all, pick individually or skip, and Tend gives its recommendation (usually fix all) with
 why, the cost, what the fix would overwrite, and who else checked it. Then:
 
-> 💬 **Fix all three findings — approve?**
+> 💬 **<Project> structure: fix all three findings Tend reported — approve?** Yes = Tend makes the three fixes in this repo · No = nothing changes
 
 Slainte's findings carry the same discipline about evidence. A real line from its own format: `medium | CLAUDE.md § Tests | Test count says 145, actual is 148 | find . -name "*.test.*" | wc -l → 148; CLAUDE.md line 67 says 145`.
 

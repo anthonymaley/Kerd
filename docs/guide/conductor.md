@@ -149,7 +149,7 @@ JOURNEY  [NOW: Shape] → Agree → Deliver → Complete
 - **What we lose:** the package grows from two documents to three.
 - **Input:** nobody yet.
 
-> 💬 **Add a short delivery guide to the package — approve?**
+> 💬 **Pitch package: add a short delivery guide so buyers can see how it would run — approve?** Yes = I draft it from the existing notes (about a day) · No = delivery stays out of the package
 ```
 
 One question, one recommended answer, no menu of alternatives. A clear yes settles

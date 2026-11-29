@@ -289,7 +289,7 @@ Scaffold creates the **spine** (MOC + Status + Weekly) and nothing else, seeded 
 
    Optional 6th, only if material clearly exists: **Sources:** existing docs, repos or references to read in first. → suggest a Sources slot + `/kerd:kivna in` import rather than asking content questions a source already answers.
 
-   Close with one bubble covering the batch, for example `> 💬 **What would you put in each of these?**`.
+   Close with one bubble covering the batch, for example `> 💬 **<Project> brief: what would you put in each of the five slots above (audience, outcome, tone, format, exclusions)?**`.
 
 3. **Create `[Name].md`** (MOC). Seed the opening, purpose, success criteria, and constraints from the intake answers (1, 2, 4). Links to `[Name] Status.md` and `[Name] Weekly.md` (the spine). Under 40 lines. Show the draft and get approval before writing.
 

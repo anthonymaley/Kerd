@@ -324,7 +324,10 @@ Out's closing box and an agreed completion. Nothing follows Switch Out's box: a
 question still open at Out is its full bubble placed just above the box, and the
 box's next step names it. Switch In's arrival question stays fixed by design: the
 rendered screen above it is its context, and its picker's descriptions say what
-each choice opens.
+each choice opens. A question still waiting from an earlier sitting is not dropped
+at arrival: Open work carries it as its own line in the bubble's standalone words
+(project, question, what Yes and No each do), and the picker offers it as an option;
+the arrival keeps its one bubble.
 
 **The status line.** Each session keeps its own label and sets and clears only that
 one (`needs.py set` refuses without a session id, `CLAUDE_CODE_SESSION_ID` or
@@ -530,7 +533,7 @@ a decision, the last line asks exactly that, in the same words:
 
 …the goal comparison, then the decision block…
 
-> 💬 **Merge `concert/export-fix` into main and push — approve?**
+> 💬 **Shop app: merge `concert/export-fix`, the export fix, into main and push — approve?** Yes = the fix joins main and goes to GitHub · No = it stays on its own branch, nothing is pushed
 ```
 
 This governs the shape of reports, not their honesty. A limit, a failed check or an
@@ -836,7 +839,7 @@ words and name the command, so a newcomer knows how to put work down another tim
 “That's done. I'm putting this down for today with `/kerd:switch out`, so
 `/kerd:switch in` picks it up next time.” Where the host gives no way to start a
 skill from the session, the turn ends on the one question that hands it over,
-`> 💬 **Put this down for today with /kerd:switch out?**`. (First-user
+`> 💬 **<Project>: put this down for today with /kerd:switch out?** Yes = your place is saved for next time · No = the session stays open`. (First-user
 walkthrough, 2026-11-13: a finished export ended on “tell me next week”, with no
 Out and no mention of it. Round 3, 2026-11-14: a finished revision of a brief
 ended on “in your working tree, not committed; nothing was pushed”, with no Out.

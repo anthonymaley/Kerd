@@ -224,7 +224,9 @@ eligible rows as the picker's other options. Still none: the recommendation is
 is due leads ahead of all of this, as [When the review leads](#compose-the-arrival-in-switch) says.
 
 **Open work** lists the items that move the work, one plain line each, in
-recommended order, with no file names, line numbers or internal labels unless the
+recommended order (a question still waiting on the person from an earlier sitting
+is one of them, in its bubble's standalone words: what it is about and what Yes
+and No each do), with no file names, line numbers or internal labels unless the
 person needs them to recognize the item. Keep a human-owned check or a pending
 decision in the list as what it is; do not dress it as agent work. Items
 omitted from the screen stay open behind the documents link; omission changes

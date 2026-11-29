@@ -29,7 +29,7 @@ CONDITIONS = (
     "this session owns the Out", "Out keeps its own save authority",
     "it still asks before saving the person's own files",
 )
-FALLBACK = "`> 💬 **Put this down for today with /kerd:switch out?**`"
+FALLBACK = "`> 💬 **<Project>: put this down for today with /kerd:switch out?** Yes = your place is saved for next time · No = the session stays open`"
 
 
 def flat(text):

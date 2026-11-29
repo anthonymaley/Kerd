@@ -430,7 +430,7 @@ names the guide section with its detail: open that section before the step.
   never limits Out, and Out keeps its own save authority: it still asks before
   saving the person's own files.
   Where the host gives no way to start the skill, the turn ends on the one question
-  `> 💬 **Put this down for today with /kerd:switch out?**`
+  `> 💬 **<Project>: put this down for today with /kerd:switch out?** Yes = your place is saved for next time · No = the session stays open`
   ([One clear finish](references/journey.md#one-clear-finish)). To a person who has
   not used git's words in this work, say what it means for their files (“saved on
   this computer”, “not saved yet”), never commit, uncommitted, push, branch, remote or

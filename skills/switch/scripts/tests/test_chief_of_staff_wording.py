@@ -169,8 +169,8 @@ class AsksWordingTests(unittest.TestCase):
         out = read(OUT)
         self.assertIn("an open decision the sitting asked that is not in the table goes in through "
                       "`cos.py ask`, with its default", out)
-        self.assertIn("Switch Out does not ask it again: the box's next step restates it in one "
-                      "line.", out)
+        self.assertIn("Switch Out does not put its decision block again: its full bubble is placed "
+                      "just above the box and the box's next step names it.", out)
 
 
 if __name__ == "__main__":
