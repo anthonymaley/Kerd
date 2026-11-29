@@ -99,6 +99,12 @@ def read_record(git_dir: Path) -> dict[str, Any]:
     try:
         raw = ledger_path.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
+        # Only a path that genuinely does not exist is "no run". A dangling
+        # symlink (the roll folder or run.json pointing nowhere) exists but
+        # cannot be read: that is unknown state, never no run.
+        roll_dir = ledger_path.parent
+        if os.path.lexists(ledger_path) or (os.path.lexists(roll_dir) and not roll_dir.is_dir()):
+            raise StatusError("The Roll status record could not be read.") from exc
         raise NoRecord("No Roll status record was found for this worktree.") from exc
     except (OSError, UnicodeError) as exc:
         raise StatusError("The Roll status record could not be read.") from exc

@@ -262,7 +262,32 @@ class OneRollProbe(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         self.roll.mkdir(parents=True)
         (self.roll / "run.json").write_text("not-json", encoding="utf-8")
-        self.assertEqual(self.status().returncode, 1)
+        result = self.status()
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("No Roll run recorded", result.stdout)
+
+    def test_a_dangling_symlink_is_unknown_never_no_run(self):
+        """Review r1 (0.207.1): a path that exists but cannot be read is not no run."""
+        self.roll.mkdir(parents=True)
+        (self.roll / "run.json").symlink_to(self.roll / "missing-target.json")
+        result = self.status()
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("No Roll run recorded", result.stdout)
+        (self.roll / "run.json").unlink()
+        self.roll.rmdir()
+        self.roll.symlink_to(self.repo / "no-such-roll-folder")
+        result = self.status()
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("No Roll run recorded", result.stdout)
+
+    def test_unknown_state_still_reports_the_chat_marker(self):
+        self.roll.mkdir(parents=True)
+        (self.roll / "chat.json").write_text(json.dumps({"state": "waiting"}), encoding="utf-8")
+        (self.roll / "run.json").write_text("not-json", encoding="utf-8")
+        result = self.status()
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("No Roll run recorded", result.stdout)
+        self.assertIn("Chat roll marker:", result.stdout)
 
     def test_the_chat_marker_is_reported_in_the_same_call(self):
         self.roll.mkdir(parents=True)
