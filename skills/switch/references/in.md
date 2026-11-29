@@ -224,9 +224,22 @@ eligible rows as the picker's other options. Still none: the recommendation is
 is due leads ahead of all of this, as [When the review leads](#compose-the-arrival-in-switch) says.
 
 **Open work** lists the items that move the work, one plain line each, in
-recommended order, with no file names, line numbers or internal labels unless the
+recommended order (a question still waiting on the person from an earlier sitting
+is one of them, in its bubble's standalone words: what it is about and what Yes
+and No each do), with no file names, line numbers or internal labels unless the
 person needs them to recognize the item. Keep a human-owned check or a pending
-decision in the list as what it is; do not dress it as agent work. Items
+decision in the list as what it is; do not dress it as agent work. A question
+still waiting on the person is never omitted from the screen and always has a
+picker option, ahead of the other open items, labelled “Answer: <its question>”;
+picking it answers nothing yet: the next turn shows that question's full bubble,
+with its picker unless the usual exceptions apply (a missing fact with no options,
+an answer that belongs in another window), and the answer is recorded as a fact,
+not a work choice (without a picker, the person answers by typing). The picker's
+four places go in this order: the recommendation, up to two waiting questions, the
+weekly review line when shown, then other open items and “Something else” as room
+allows (the free-form answer is always open). A third or later waiting question
+stays on screen in Open work, is answered by typing, and leads the next arrival's
+picker. Other items
 omitted from the screen stay open behind the documents link; omission changes
 neither their status nor the saved priority.
 
@@ -470,7 +483,7 @@ are prompts a new user cannot judge. Only when a tool cannot read stdin, or Out'
 carry phrases on a machine shared with other accounts ([out.md](out.md#leave-a-lean-start-point)),
 make the file with `mktemp`, remove it afterward, and say so.
 
-The complete stdout from this call **is the final assistant message**. Return
+For an ordinary arrival the person started, the complete stdout from this call **is the final assistant message**. Return
 it unchanged: no paraphrasing, added intro or second question. The screen is reply text: paste the rendered output into the message itself, before the picker in the same message; output left in a tool result has not been shown, since the host folds it away. Rendering is the
 last step of In, not material for another writing pass. If content needs
 correcting, change the summary and render again; use that latest complete
@@ -492,12 +505,13 @@ started. An arrival a scheduled or automatic run starts asks nothing new: set
 `"automatic": true` in the summary, which leaves every arrival question off the
 screen, the first-arrival one included, so the screen ends on its last content
 (attention, documents or open work), and no picker follows. After the unchanged
-screen, in the caller's own line, restate any question still open in one line
-and end on a named wait
-([restate, don't repeat](../../conductor/references/journey.md#restate-dont-repeat)). Where the host offers a native picker,
+screen, in the caller's own lines, end on a named wait line followed by the full
+bubble of any question still open, with no picker
+([restate, don't repeat](../../conductor/references/journey.md#restate-dont-repeat)). On an ordinary arrival, where the host offers a native picker,
 follow the rendered output with up to four options: **“Yes — <the recommended
-work>”**, naming the work it opens; up to two other open items from this
-arrival's weighing, each named by the work it opens with a one-line why; and
+work>”**, naming the work it opens; any “Answer: <question>” option for a question
+still waiting (above), then up to two other open items from this
+arrival's weighing, as room allows, each named by the work it opens with a one-line why; and
 **“Something else”**, which opens Conductor to ask what. The host's free-form
 route stays open. Picking any work opens Conductor at Shape for that work and
 approves none of its operations; where the picker carries descriptions, each

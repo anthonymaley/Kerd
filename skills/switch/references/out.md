@@ -316,7 +316,8 @@ Before saving, an open decision the sitting asked that is not in the table goes 
 through `cos.py ask`, with its default; one the sitting saw answered leaves through
 `cos.py ask --answered ID`, after the answer is recorded in its task's own record.
 An open decision stays in the table across the roll or the next sitting, and Switch
-Out does not ask it again: the box's next step restates it in one line.
+Out does not put its decision block again: its full bubble is placed just above the
+box and the box's next step names it.
 The same `check` validates both tables; its exit codes and warnings are as above.
 
 The session log mentions a reorder like any other change: the new order and why,
@@ -519,7 +520,7 @@ lists them), do not join Out's save on its own judgement: name each one to
 the person in one question, saying which a tool made (an export, a report), and
 include only those they say to keep in the project history. Never leave one
 unmentioned either. Ask it once, in Kerd's speech-bubble form and plain words, for example
-`> 💬 **These files of yours changed and aren't saved yet: tally.py, and requests-2026-11-14.csv, which the export made. Which should I save too?**`.
+`> 💬 **Tally project: these files of yours changed and aren't saved yet — tally.py, and requests-2026-11-14.csv, which the export made. Which should I save too?**`, with a multi-select picker naming each file where the host has one.
 To the person, Out “saves”: it does not “commit by name”, and a project with no
 remote is “saved on this computer only”, never “no remote”. Git words reach the
 person only when they use git words themselves; the helper calls and records keep them.
