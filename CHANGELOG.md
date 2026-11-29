@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.207.1
+
+**0.207.1: Switch In no longer shows a red "Error" when no roll is running.** Its roll check used to end with exit code 3 in the normal case, which Claude Code shows as "Error: Exit code 3" at almost every arrival. Now it ends quietly with "No Roll run recorded for this worktree." A record it cannot read, a broken link where the record or its folder should be, or an unknown state still ends with an error, and Switch In never reads that as "no run".
+
 ## 0.207.0
 
 **0.207.0: Every question is a clear bubble, with a picker when you're choosing.** A session that needs you used to end on a `▌ NEEDS YOU` block, and later turns shrank an open question to one grey line you could not place without scrolling back. Now each thing waiting on you gets one bold 💬 bubble that stands on its own: the project, the question in plain words, the window to answer in when it isn't this one, and what Yes and No each do. When you are choosing and the answer belongs in that window, a picker follows with the recommendation first, and you can always type something else. A question still open is shown again as the same full bubble; the longer decision explanation appears only the first time, or again when something behind it changes. Timed checks end on their next-check line followed by any open bubble, with no picker, so a loop never stops for an answer.
