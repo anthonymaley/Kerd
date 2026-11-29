@@ -280,6 +280,18 @@ class OneRollProbe(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertNotIn("No Roll run recorded", result.stdout)
 
+    def test_a_dangling_chat_marker_is_could_not_be_checked(self):
+        """Review r2 (0.207.1): a dangling chat.json is not an absent marker, with or without a run."""
+        self.roll.mkdir(parents=True)
+        (self.roll / "chat.json").symlink_to(self.roll / "missing-chat.json")
+        result = self.status()
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("Chat roll marker: could not be checked", result.stdout)
+        (self.roll / "run.json").write_text("not-json", encoding="utf-8")
+        result = self.status()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Chat roll marker: could not be checked", result.stdout)
+
     def test_unknown_state_still_reports_the_chat_marker(self):
         self.roll.mkdir(parents=True)
         (self.roll / "chat.json").write_text(json.dumps({"state": "waiting"}), encoding="utf-8")

@@ -222,9 +222,15 @@ def chat_marker_line(git_dir: Path) -> str | None:
     renames it). A marker that cannot be checked is reported, never taken as
     absent.
     """
+    marker = git_dir / "roll" / "chat.json"
     try:
-        os.stat(git_dir / "roll" / "chat.json")
+        os.stat(marker)
     except FileNotFoundError:
+        # A dangling symlink (the marker or the roll folder) exists but cannot
+        # be checked; only a genuinely absent path is no marker.
+        roll_dir = marker.parent
+        if os.path.lexists(marker) or (os.path.lexists(roll_dir) and not roll_dir.is_dir()):
+            return "Chat roll marker: could not be checked (not read as absent)."
         return None
     except OSError:
         return "Chat roll marker: could not be checked (not read as absent)."
