@@ -237,12 +237,12 @@ class RollStatusTests(unittest.TestCase):
         self.assertIn("Next action: Review red then stop now", result.stdout)
         self.assertEqual(len([line for line in result.stdout.splitlines() if "Next action:" in line]), 1)
 
-    def test_missing_record_is_nonzero_and_does_not_create_fallback(self) -> None:
+    def test_missing_record_is_a_quiet_no_run_and_does_not_create_fallback(self) -> None:
         before = snapshot(self.repo)
         result = self.run_status()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("No Roll status record", result.stderr)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "No Roll run recorded for this worktree.\n")
+        self.assertEqual(result.stderr, "")
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(snapshot(self.repo), before)
 
