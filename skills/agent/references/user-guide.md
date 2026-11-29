@@ -195,9 +195,9 @@ Missing means not defined, never guessed from the title or model. The existing
 A role is neither a permission grant nor appointment as the current Out owner.
 When pairing or starting a persistent partner, ask once for whatever is not
 yet recorded, never re-asking a recorded role or a recorded cadence. If
-neither is recorded, ask for both together, in one message: the options
-listed above, one speech-bubble question, `> 💬 **…?**`, as the last prose
-line, then the picker or pickers. For a missing role, follow the bubble,
+neither is recorded, ask for both in one message as two items: the options
+listed above, one bubble for the role and one for the cadence, the cadence
+bubble last, then one picker call carrying the two matching questions. For a missing role, follow the bubble,
 where the host offers one, with a native single-choice picker naming the
 four shortcuts — **Pairing partner**, **Implementation partner**,
 **Independent reviewer**, **Specialist adviser** — and leave anything else

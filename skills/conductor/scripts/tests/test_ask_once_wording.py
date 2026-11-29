@@ -32,8 +32,8 @@ RULE = (
     "naming the next check, never a new question; when one is open, its full bubble follows that line, "
     "with no picker, so the loop never holds (“Nothing new · next check 14:05”, then the bubble). "
     "Switch In's question belongs to an arrival the person started; an arrival a scheduled or automatic "
-    "run starts asks nothing new: it restates any question still open as its full bubble, with no "
-    "picker, and ends on a named wait — see [restate, don't repeat]({link}). "
+    "run starts asks nothing new: it ends on a named wait line followed by the full bubble of any "
+    "question still open, with no picker — see [restate, don't repeat]({link}). "
     "**Turn endings:** a turn that needs the person ends with one bubble per item waiting on them, each "
     "written out in full, then the picker where it applies; there is no `NEEDS YOU` text block, the "
     "bubble is the marker; every other turn ends “Nothing needs you” plus what happens next, or a named "
@@ -150,9 +150,12 @@ class RestateGuideTests(unittest.TestCase):
     def test_fixed_questions_and_the_first_asking_are_untouched(self):
         self.assertIn("Switch In's question belongs to an arrival the person started: they ran Switch "
                       "In, so its question answers their own request and is not a repeat.", self.section)
-        self.assertIn("An arrival a scheduled or automatic run starts asks nothing new: it restates any "
-                      "question still open as its full bubble, with no picker, and ends on a named wait.",
-                      self.section)
+        self.assertIn("An arrival a scheduled or automatic run starts asks nothing new: it ends on a named "
+                      "wait line followed by the full bubble of any question still open, with no picker, "
+                      "the same order as a quiet scheduled check.", self.section)
+        self.assertIn("Nothing follows Switch Out's box: a question still open at Out is its full bubble "
+                      "placed just above the box", self.section)
+        self.assertIn("Switch In's arrival question stays fixed by design", self.section)
         self.assertIn("A decision still gets its decision block the first time it is put", self.section)
         self.assertIn("A declined Switch Out keeps its own rule", self.section)
         self.assertIn("For ordinary In, **“Start a Conductor session?”** ends the screen, once",
@@ -171,8 +174,10 @@ class RestateGuideTests(unittest.TestCase):
                       "which leaves every arrival question off the screen, the first-arrival one included",
                       guide)
         self.assertIn("and no picker follows. After the unchanged screen, in the caller's own lines, "
-                      "restate any question still open as its full bubble, with no picker, and end on a "
-                      "named wait", guide)
+                      "end on a named wait line followed by the full bubble of any question still open, "
+                      "with no picker", guide)
+        self.assertIn("For an ordinary arrival the person started, the complete stdout", guide)
+        self.assertIn("On an ordinary arrival, where the host offers a native picker", guide)
         self.assertIn("`\"automatic\": true` appears only when a scheduled or automatic run, not the "
                       "person, started the arrival", guide)
         self.assertIn("Ordinary In always supplies this question", guide)
@@ -224,6 +229,8 @@ class BubbleFormTests(unittest.TestCase):
                        "The recommendation is the first option, marked “(Recommended)”",
                        "One bubble and one picker question per item waiting on the person",
                        "never holds its loop on a picker",
+                       "every item still gets its bubble, the most urgent first",
+                       "a later restatement is the bubble alone",
                        "An open question with no options in hand (a missing fact) takes no picker."):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.surface)

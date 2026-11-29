@@ -470,7 +470,7 @@ are prompts a new user cannot judge. Only when a tool cannot read stdin, or Out'
 carry phrases on a machine shared with other accounts ([out.md](out.md#leave-a-lean-start-point)),
 make the file with `mktemp`, remove it afterward, and say so.
 
-The complete stdout from this call **is the final assistant message**. Return
+For an ordinary arrival the person started, the complete stdout from this call **is the final assistant message**. Return
 it unchanged: no paraphrasing, added intro or second question. The screen is reply text: paste the rendered output into the message itself, before the picker in the same message; output left in a tool result has not been shown, since the host folds it away. Rendering is the
 last step of In, not material for another writing pass. If content needs
 correcting, change the summary and render again; use that latest complete
@@ -492,9 +492,9 @@ started. An arrival a scheduled or automatic run starts asks nothing new: set
 `"automatic": true` in the summary, which leaves every arrival question off the
 screen, the first-arrival one included, so the screen ends on its last content
 (attention, documents or open work), and no picker follows. After the unchanged
-screen, in the caller's own lines, restate any question still open as its full
-bubble, with no picker, and end on a named wait
-([restate, don't repeat](../../conductor/references/journey.md#restate-dont-repeat)). Where the host offers a native picker,
+screen, in the caller's own lines, end on a named wait line followed by the full
+bubble of any question still open, with no picker
+([restate, don't repeat](../../conductor/references/journey.md#restate-dont-repeat)). On an ordinary arrival, where the host offers a native picker,
 follow the rendered output with up to four options: **“Yes — <the recommended
 work>”**, naming the work it opens; up to two other open items from this
 arrival's weighing, each named by the work it opens with a one-line why; and

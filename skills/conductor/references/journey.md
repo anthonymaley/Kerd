@@ -165,7 +165,9 @@ question whose answer the recommendation depends on (“If we raise the wait to
 60 seconds, will the experience suffer as I suggest?”). The approval bubble
 repeats the Recommendation as the block states it, every operation included; it
 never asks something smaller or softer than the real decision, and it never
-appears without the block above it. That is what made the old questions loaded:
+appears without the block above it the first time it is asked, or when a fact
+behind it changes; a later restatement is the bubble alone
+([restate, don't repeat](#restate-dont-repeat)). That is what made the old questions loaded:
 “Review, commit, push and install 0.158.1?” with no problem, facts, cost or loss
 above it, and “Show the last copy and refresh in the background?” when the real
 decision was reversing a ruling and a two-day build. Both hid the decision's
@@ -241,7 +243,8 @@ gets its actual question, a pick-several choice still asks which, and Switch In�
 fixed “Start a Conductor session?” stays as it is. Ask with no list only when none
 are in hand.
 Withholding options Kerd already holds makes the person ask “options?”. The
-bubble is always the last prose line and holds the single question.
+bubble is always the last prose line and holds the single question; with several
+items waiting, each has its own bubble and the last bubble is the last prose line.
 
 **A picker whenever the person is choosing.** When the answer is a choice (yes/no
 and approvals included) and belongs in this window, the host's native picker
@@ -257,8 +260,9 @@ it, never narrows a question meant to stay open, and never broadens what an
 approval authorizes. Keep it to a few genuinely distinct options, and do not add
 an “Other” entry where the host supplies that route itself. It never replaces or
 precedes the bubble. One bubble and one picker question per item waiting on the
-person, up to the picker's limit (four in Claude Code); more items than that wait
-for the next turn, the most urgent first. Prose Yes / No alone is used only where
+person, up to the picker's limit (four in Claude Code). With more items than that,
+every item still gets its bubble, the most urgent first; the picker carries the
+first four, the rest are answered by typing and lead the next turn's picker. Prose Yes / No alone is used only where
 the host has no picker, or where the answer belongs in another window (the
 bubble then names that window), or on a scheduled or automatic check, which never
 holds its loop on a picker. An open question with no options in hand (a missing
@@ -316,7 +320,11 @@ meanwhile or why nothing else can move). There is no `NEEDS YOU` / `STILL NEEDS
 YOU` text block: the bubble is the marker (the person, 2026-11-29: “i think we need
 better question prompts still”; 2026-11-28 on the old one-line form: “this needs
 to be better, more visual, obvious”). The quiet endings stay as they are: Switch
-Out's closing box and an agreed completion.
+Out's closing box and an agreed completion. Nothing follows Switch Out's box: a
+question still open at Out is its full bubble placed just above the box, and the
+box's next step names it. Switch In's arrival question stays fixed by design: the
+rendered screen above it is its context, and its picker's descriptions say what
+each choice opens.
 
 **The status line.** Each session keeps its own label and sets and clears only that
 one (`needs.py set` refuses without a session id, `CLAUDE_CODE_SESSION_ID` or
@@ -338,8 +346,9 @@ A check that does find something reports it in the usual shape.
 This does not touch the questions that are fixed by design. Switch In's question
 belongs to an arrival the person started: they ran Switch In, so its question
 answers their own request and is not a repeat. An arrival a scheduled or automatic
-run starts asks nothing new: it restates any question still open as its full
-bubble, with no picker, and ends on a named wait. Its summary sets `"automatic": true`, so the rendered screen carries no question
+run starts asks nothing new: it ends on a named wait line followed by the full
+bubble of any question still open, with no picker, the same order as a quiet
+scheduled check. Its summary sets `"automatic": true`, so the rendered screen carries no question
 (not even the first-arrival one) and no picker, and the named wait is the
 caller's own line after it. A declined Switch Out keeps its own rule for when it comes back. A decision still gets its
 decision block the first time it is put; restating changes only what later turns

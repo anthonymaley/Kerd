@@ -21,7 +21,7 @@ QUESTION_CONTEXT_RULE = (
     "lose, Input (who else checked it, or nobody yet). Its bubble is the Recommendation sentence "
     "ending \u201c— approve?\u201d, every operation included, or one genuine question the "
     "recommendation depends on; never a smaller or softer question than the real decision, and "
-    "never without the block. A factual question or a small, "
+    "never without the block the first time it is asked (a later restatement is the bubble alone). A factual question or a small, "
     "easily undone step stays one line — see [the question form]({link})."
 )
 
@@ -154,8 +154,9 @@ class QuestionFormTests(unittest.TestCase):
                 self.assertIn("the last prose line of the message", prose)
                 self.assertIn(
                     flat(
-                        "when the person is choosing (yes/no and approvals included) and the "
-                        "answer belongs in this window, the host's native picker follows the "
+                        "when the person is choosing (yes/no and approvals included), the "
+                        "answer belongs in this window, the host has a picker and the turn is not "
+                        "a scheduled or automatic run, the host's native picker follows the "
                         "bubble in the same turn, carrying those same options each with its "
                         "outcome, the recommendation first and marked, a free-form answer "
                         "always open, never replacing or preceding it"
