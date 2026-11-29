@@ -99,7 +99,7 @@ Chief of staff: now `cosplay-3f` (2026-11-29; was cosplay-fb 2026-11-27, cosplay
 
 **Pickup reading set** (2026-11-29 11:1x): this file complete (position, continuation, rulings, team); `TODO.md` `## Now` (active list, Queue and Asks tables); `kivna/sessions/2026-11-29.md` (newest log); `notes:outside-the-repo.md` (live links outside the repo); `notes:question-rework/work.md` (0.207.0's asks, reviews and defaults). The next step's sources: `skills/switch/scripts/roll_status.py`, `skills/switch/references/in.md` (the `roll_status.py` paragraph under "## In"), TODO.md's Backlog row. Deeper: `docs/context-archive/index.md`, `docs/decisions.md`, `docs/backlog-archive.md`.
 
-**Notes commit:** `ff710dc9ad60213f0379cb7b8b53a87ece22bbb8` (pass as `--notes-commit`; vault repo root `~/development/home/eolas`, notes under `vault/`). The vault also holds apple-music's own unsaved notes (not Kerd's; left untouched), so its boundary check refuses on a dirty tree until that project saves them.
+**Notes commit:** `ff710dc9ad60213f0379cb7b8b53a87ece22bbb8` (pass as `--notes-commit`; vault repo root `~/development/home/eolas`, notes under `vault/`). The vault also holds apple-music's own unsaved notes (not Kerd's; left untouched); Kerd's boundary check covers only `vault/kerd/work` and passed.
 
 **Measured** 2026-11-29 11:1x: 61,443 bytes, about 15,361 tokens (estimate), over the 8,000 target; TODO `## Now` is the largest part (25 KB). Carried phrases in the set (the roll-check one in its own words). `read_args`:
 
