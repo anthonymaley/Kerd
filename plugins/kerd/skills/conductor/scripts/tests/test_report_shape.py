@@ -134,7 +134,8 @@ class ReportShapeTests(unittest.TestCase):
         body = example.split("```markdown", 1)[1].split("```", 1)[0]
         self.assertIn("**Needs you:** approve merging `concert/export-fix` into main and pushing.", body)
         self.assertTrue(body.strip().splitlines()[-1].startswith(
-            "> \U0001f4ac **Merge `concert/export-fix` into main and push \u2014 approve?**"))
+            "> \U0001f4ac **Shop app: merge `concert/export-fix`, the export fix, into main and push "
+            "\u2014 approve?** Yes = "))
 
     def test_skill_and_finish_point_at_the_section(self):
         self.assertIn(f"references/journey.md#{ANCHOR}", SKILL.read_text(encoding="utf-8"))

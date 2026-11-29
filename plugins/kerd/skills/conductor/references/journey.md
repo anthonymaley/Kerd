@@ -5,7 +5,7 @@ Contents:
 - [Make the conversation easy to use](#make-the-conversation-easy-to-use): report shape, task list, delegation grid, decisions and when views appear
 - [The conversation frame](#the-conversation-frame): what to show at entry, resume, decisions and stage changes
 - [Question surface and host adaptation](#question-surface-and-host-adaptation): the speech bubble, the decision block, pickers
-  - [Restate, don't repeat](#restate-dont-repeat): an open question is restated in one line with what yes does; the marked turn endings; quiet scheduled checks
+  - [Restate, don't repeat](#restate-dont-repeat): an open question is restated as its full bubble, never one line; turn endings; quiet scheduled checks
 - [Visuals belong throughout](#visuals-belong-throughout): the rendered-view default and the required tools
 - [Show the direction](#show-the-direction): drawing the product view and the direction summary
 - [Make answers feel consequential](#make-answers-feel-consequential): showing what an answer changed
@@ -38,9 +38,10 @@ saved-prompt and dispatch transitions; do not leave these facts until asked.
 
 At a decision, show the current stage, what is settled, what needs the person's
 input and what follows their reply—not “question 4 of 10”. Put the proposed answer
-and its qualifications above, then end on one speech-bubble question,
-`> 💬 **The question?**`, the same form as Switch's arrival question and every Kerd
-question. A ban on numbered choices is not a ban on progress or structure.
+and its qualifications above, then end on one speech-bubble question per item
+waiting, in the standalone form below
+([question surface](#question-surface-and-host-adaptation)), with a picker when the
+person is choosing. A ban on numbered choices is not a ban on progress or structure.
 Never simulate clickable controls, colours or native capabilities that are absent.
 
 No routine Correct / Change menu: recommend one answer and ask one direct question.
@@ -165,15 +166,30 @@ question whose answer the recommendation depends on (“If we raise the wait to
 60 seconds, will the experience suffer as I suggest?”). The approval bubble
 repeats the Recommendation as the block states it, every operation included; it
 never asks something smaller or softer than the real decision, and it never
-appears without the block above it. That is what made the old questions loaded:
+appears without the block above it the first time it is asked, or when a fact
+behind it changes; a later restatement is the bubble alone
+([restate, don't repeat](#restate-dont-repeat)). That is what made the old questions loaded:
 “Review, commit, push and install 0.158.1?” with no problem, facts, cost or loss
 above it, and “Show the last copy and refresh in the background?” when the real
 decision was reversing a ruling and a two-day build. Both hid the decision's
 size behind a short question and read as a trick to get a yes. The bubble is one speech-bubble line,
-`> 💬 **The question?**`, rendered as a quote bar, 💬 and the bold question. Each
-skill's entry point links here. It is the last prose line of the message; the
-block sits above it as ordinary Markdown, never inside it, and the bubble holds
-only the one question.
+`> 💬 **<Project>: <the question>? (answer in <window>)** Yes = <what happens> · No = <what happens>`,
+rendered as a quote bar, 💬, the bold question and, for a yes/no, what each answer
+does. Each skill's entry point links here. It is the last prose line of the
+message; the block sits above it as ordinary Markdown, never inside it, and the
+bubble holds only the one question and its answers' outcomes.
+
+**The bubble stands on its own.** Someone who has not read the scrollback knows
+from the bubble alone what it is about and what each answer does: the project
+name first when the person works across several sessions, the subject in product
+words, and the window to answer in when it is not this one (“answer in Krutho's
+window, tmux window 0”). No internal labels: no gate or task ids, no bare PR or
+issue numbers without what they are, no “the server change”. The Yes = / No =
+outcomes go on a yes/no or an approval; an open question (a missing fact, “What
+should the export show?”) has none. The example the person called right (2026-11-29):
+`> 💬 **Krutho: should the Mac app send the "got it" receipt for agent credentials it collects? (answer in Krutho's window, tmux window 0)** Yes = Krutho builds the Mac side as a follow-up PR before Release 50 · No = Krutho takes the server rule back out, so Mac credentials owe no receipt`;
+the one that failed: “▌ STILL NEEDS YOU: Mac credentials owe the automatic delivery
+receipt.”, where he had no clue what it was.
 
 Small questions stay small. A factual question the person can answer cold (“Where
 is your vault?”), or a tiny step that is easily undone, takes one line of context
@@ -228,18 +244,30 @@ gets its actual question, a pick-several choice still asks which, and Switch In�
 fixed “Start a Conductor session?” stays as it is. Ask with no list only when none
 are in hand.
 Withholding options Kerd already holds makes the person ask “options?”. The
-bubble is always the last prose line and holds the single question. Where the host offers one, a
-native single- or multi-select picker may follow it so the person can answer
-faster, including for an approval. After an approval bubble the picker carries only
-“Approve” and the host's free-form route, never the Known
-options, which are facts rather than a menu; after a genuine question it carries
-that question's own answers. The picker represents that same question: it
-carries the options already shown for that question, always leaves a free-form answer open, never
-narrows a question meant to stay open, and never broadens what an approval
-authorizes. Keep it to a few genuinely distinct options, and do not add an
-“Other” entry where the host supplies that route itself. It never replaces or
-precedes the bubble. Where no picker is available, the person answers the
-bubble normally. Do not hide an authority
+bubble is always the last prose line and holds the single question; with several
+items waiting, each has its own bubble and the last bubble is the last prose line.
+
+**A picker whenever the person is choosing.** When the answer is a choice (yes/no
+and approvals included) and belongs in this window, the host's native picker
+(`AskUserQuestion` in Claude Code) follows the bubble in the same turn, so the
+person clicks rather than types. The recommendation is the first option, marked
+“(Recommended)”; each option has a one-line description of what it does; the
+free-form answer always stays open. After an approval bubble the picker carries
+the approval and its refusal, each saying what happens (“Yes, build it
+(Recommended)” / “No, not now”), never the Known options, which are facts rather
+than a menu; after a genuine choice it carries that choice's own answers. The
+picker represents that same question: it carries the options already shown for
+it, never narrows a question meant to stay open, and never broadens what an
+approval authorizes. Keep it to a few genuinely distinct options, and do not add
+an “Other” entry where the host supplies that route itself. It never replaces or
+precedes the bubble. One bubble and one picker question per item waiting on the
+person, up to the picker's limit (four in Claude Code). With more items than that,
+every item still gets its bubble, the most urgent first; the picker carries the
+first four, the rest are answered by typing and lead the next turn's picker. Prose Yes / No alone is used only where
+the host has no picker, or where the answer belongs in another window (the
+bubble then names that window), or on a scheduled or automatic check, which never
+holds its loop on a picker. An open question with no options in hand (a missing
+fact) takes no picker. Do not hide an authority
 decision in a presentation-only control. Where a host renders no Markdown, keep
 the `💬` line as plain text and name that limitation once.
 
@@ -261,34 +289,48 @@ JOURNEY  [NOW: Shape] → Agree → Deliver → Complete
 - **What we lose:** the package grows from two documents to three.
 - **Input:** nobody yet.
 
-> 💬 **Add a short delivery guide to the package — approve?**
+> 💬 **Pitch package: add a short delivery guide so buyers can see how it would run — approve?** Yes = I draft it from the existing notes (about a day) · No = delivery stays out of the package and is answered in each meeting
 ```
+
+A picker then follows in the same turn: “Yes, add the guide (Recommended)” and
+“No, leave delivery out”, each with its one-line outcome.
 
 <a id="ask-once"></a>
 
 ### Restate, don't repeat
 
-A question's full decision block and bubble are shown once. Whenever an open
-question is mentioned in a later turn (a recurring check, a wake-up after a job, a
-report that lands while it is open), the turn states the question itself in one
-line with what yes does (“Release 0.205.0 — yes pushes and publishes it”), never
-“asked 10:20” and never a pointer to scroll back or a link to where it was put. The
-block and the bubble are not repeated, so the same bubble does not fill the screen
-every few minutes.
+A question's decision block is shown once. Whenever an open question is still
+waiting in a later turn (a recurring check, a wake-up after a job, a report that
+lands while it is open), the turn ends on the same full bubble, written out
+again (and, where the answer belongs in this window and the turn is not a
+scheduled check, its picker), never a one-line summary, never “asked 10:20” and
+never a pointer to scroll back or a link to where it was put. The decision block
+is not repeated: the bubble alone must say what it is about and what each answer
+does, which is why it stands on its own.
 
-Put the question in full again only when a fact behind it changes: the cost, the
-risk, the options, or something the recommendation depended on. Then it is a fresh
-question, with its block, saying what changed. Time passing is not a changed fact,
-and neither is a new turn, a roll or a new report.
+Put the decision block in full again only when a fact behind it changes: the cost,
+the risk, the options, or something the recommendation depended on. Then it is a
+fresh question, with its block, saying what changed. Time passing is not a changed
+fact, and neither is a new turn, a roll or a new report.
 
-**Marked turn endings.** A turn that needs the person ends with one marked block.
-Its first line is `▌ NEEDS YOU`; then what is needed and what yes does (and what no
-does); then the usual bubble. A later turn with the question still open ends on
-`▌ STILL NEEDS YOU` and the one-line restatement, with no second bubble. Every
-other turn ends with “Nothing needs you” plus what happens next, or a named wait
-(what it waits on, how the session resumes, what this turn did meanwhile or why
-nothing else can move). The quiet endings stay as they are: Switch Out's closing
-box and an agreed completion.
+**Turn endings.** A turn that needs the person ends with one bubble per item
+waiting on them, each written out in full, followed by the picker where it
+applies. Every other turn ends with “Nothing needs you” plus what happens next, or
+a named wait (what it waits on, how the session resumes, what this turn did
+meanwhile or why nothing else can move). There is no `NEEDS YOU` / `STILL NEEDS
+YOU` text block: the bubble is the marker (the person, 2026-11-29: “i think we need
+better question prompts still”; 2026-11-28 on the old one-line form: “this needs
+to be better, more visual, obvious”). The quiet endings stay as they are: Switch
+Out's closing box and an agreed completion. Nothing follows Switch Out's box: a
+question still open at Out is its full bubble placed just above the box, and the
+box's next step names it. Switch In's arrival question stays fixed by design: the
+rendered screen above it is its context, and its picker's descriptions say what
+each choice opens. A question still waiting from an earlier sitting is not dropped
+at arrival: Open work carries it as its own line in the bubble's standalone words
+(project, question, what Yes and No each do), never omitted, and the picker offers
+it as “Answer: <its question>”, which brings back its full bubble and picker on
+the next turn ([the arrival](../../switch/references/in.md#compose-the-arrival-in-switch));
+the arrival keeps its one bubble.
 
 **The status line.** Each session keeps its own label and sets and clears only that
 one (`needs.py set` refuses without a session id, `CLAUDE_CODE_SESSION_ID` or
@@ -299,26 +341,24 @@ when the answer arrives, or nothing needs them, run
 `needs.py clear --project <project>`. The status line reads that file and, with a
 chief of staff on, the `### Asks` table too, so `cos.py ask` stays as it is.
 
-Precedence: a scheduled or recurring check with nothing new uses the one-line form
-below; every other turn with a question still open ends on the `▌ STILL NEEDS YOU`
-block.
-
 A scheduled or recurring check (a loop, a timed scan, a chief of staff's tick) that
 finds nothing new ends on one line naming the next check and when it runs (“Nothing
-new; next check 14:05.”), never a question and never a repeat of the full block. When
-a question is open, that one line carries its one-line restatement (“Nothing new ·
-still needs you: release 0.205.0 — yes publishes it · next check 14:05”). A check
-that does find something reports it in the usual shape.
+new; next check 14:05.”), never a new question and never a repeat of the decision
+block. When a question is open, that line is followed by its full bubble, with no
+picker, so the loop never holds on an answer (“Nothing new · next check 14:05”, then
+`> 💬 **Kerd: release 0.205.0, the "Needs you" status line, to everyone who installs Kerd? (answer in Kerd's window)** Yes = it is pushed and published · No = it stays on this machine only`).
+A check that does find something reports it in the usual shape.
 
 This does not touch the questions that are fixed by design. Switch In's question
 belongs to an arrival the person started: they ran Switch In, so its question
 answers their own request and is not a repeat. An arrival a scheduled or automatic
-run starts asks nothing new: it restates any question still open in one line and
-ends on a named wait. Its summary sets `"automatic": true`, so the rendered screen carries no question
+run starts asks nothing new: it ends on a named wait line followed by the full
+bubble of any question still open, with no picker, the same order as a quiet
+scheduled check. Its summary sets `"automatic": true`, so the rendered screen carries no question
 (not even the first-arrival one) and no picker, and the named wait is the
 caller's own line after it. A declined Switch Out keeps its own rule for when it comes back. A decision still gets its
 decision block the first time it is put; restating changes only what later turns
-do while it is open.
+show while it is open: the bubble, not the block.
 
 With a chief of staff on, the open decision also goes in the project's `### Asks`
 table through `cos.py ask`, never by hand, so the chief of staff can see it is asked
@@ -429,8 +469,8 @@ Inline work with nothing dispatched keeps its plain treatment: no grid or Fit li
    on a bubble asking exactly what Needs you says, using only terms that already
    appear in the three lines; a consequential one keeps its decision block directly
    above the bubble. A decision already asked and still unanswered is not asked
-   again: it is restated in one line with what yes does and the turn ends
-   `▌ STILL NEEDS YOU`, as [restate, don't repeat](#restate-dont-repeat) says. When Needs you is “nothing”, the turn does not stop there: it
+   again with its block: the turn ends on the same full bubble (and picker), as
+   [restate, don't repeat](#restate-dont-repeat) says. When Needs you is “nothing”, the turn does not stop there: it
    keeps working, ends on a named wait for the job, as
    [a turn ends carrying on](#delivery-has-a-working-view-too) says, or ends on
    one of the quiet endings that section keeps (agreed completion, a pause the
@@ -496,7 +536,7 @@ a decision, the last line asks exactly that, in the same words:
 
 …the goal comparison, then the decision block…
 
-> 💬 **Merge `concert/export-fix` into main and push — approve?**
+> 💬 **Shop app: merge `concert/export-fix`, the export fix, into main and push — approve?** Yes = the fix joins main and goes to GitHub · No = it stays on its own branch, nothing is pushed
 ```
 
 This governs the shape of reports, not their honesty. A limit, a failed check or an
@@ -699,8 +739,8 @@ goal is clear and the authority already covers the next step, so the turn takes
 it; or the next step needs information, a decision or permission the person
 holds, and the turn ends on one question they can answer cold: what is blocked,
 what it is waiting for, and what follows each answer. A question already asked and
-still open is not asked again: the turn restates it in one line with what yes does
-and ends `▌ STILL NEEDS YOU` ([restate, don't repeat](#restate-dont-repeat)). Running out of steps in
+still open does not get its decision block again: the turn ends on its same full
+bubble ([restate, don't repeat](#restate-dont-repeat)). Running out of steps in
 the current item is not a reason to stop, and neither is the end of a document,
 a stage or a report. This holds in rehearsal as much as in the concert:
 rehearsal's own tasks — research, drafts, checks, reviews, the score being
@@ -802,7 +842,7 @@ words and name the command, so a newcomer knows how to put work down another tim
 “That's done. I'm putting this down for today with `/kerd:switch out`, so
 `/kerd:switch in` picks it up next time.” Where the host gives no way to start a
 skill from the session, the turn ends on the one question that hands it over,
-`> 💬 **Put this down for today with /kerd:switch out?**`. (First-user
+`> 💬 **<Project>: put this down for today with /kerd:switch out?** Yes = your place is saved for next time · No = the session stays open`. (First-user
 walkthrough, 2026-11-13: a finished export ended on “tell me next week”, with no
 Out and no mention of it. Round 3, 2026-11-14: a finished revision of a brief
 ended on “in your working tree, not committed; nothing was pushed”, with no Out.
