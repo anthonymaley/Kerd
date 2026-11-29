@@ -433,9 +433,13 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.207.0)
+## What's New (v0.207.1)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.207.1
+
+**0.207.1: Switch In no longer shows a red "Error" when no roll is running.** Its roll check used to end with exit code 3 in the normal case, which Claude Code shows as "Error: Exit code 3" at almost every arrival. Now it ends quietly with "No Roll run recorded for this worktree." A record it cannot read, a broken link where the record or its folder should be, or an unknown state still ends with an error, and Switch In never reads that as "no run".
 
 ### v0.207.0
 

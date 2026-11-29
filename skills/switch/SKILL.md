@@ -33,8 +33,8 @@ item names the guide section with its detail: open that section before the step.
 
 - A named handoff or trial resolves its own record, repo and branch first; missing
   or mismatched stops, never a fresh start ([In](references/in.md#in)).
-- Before any fast-forward or work proposal, run `roll_status.py` once (exit 3 alone
-  means no run; it reports the chat roll marker too); a recorded managed run is
+- Before any fast-forward or work proposal, run `roll_status.py` once (exit 0 with “No Roll run
+  recorded” alone means no run; it reports the chat roll marker too); a recorded managed run is
   inspected read-only with it: never adopted,
   its checkout unchanged, no competing work proposed, unknown state never read as no
   run; an unclaimed `roll/chat.json` is shown in ATTENTION, never acted on by
