@@ -170,7 +170,7 @@ one plain question after a short list of what would be added, and nothing is
 committed. On a project already set up, it is the drift report's question, for
 example:
 
-> 💬 **<Project> structure: fix all three findings Tend reported — approve?** Yes = Tend makes the three fixes in this repo · No = nothing changes
+> 💬 **<Project> structure: add the missing `## Now` section to TODO.md, move two stray plans into `docs/plans/` and restore the session-log folder — approve?** Yes = Tend makes those three changes in this repo · No = nothing changes
 
 Tend changes only what its report lists, and only after you approve. The
 not-yet-set-up path creates no template files, so it does not ask for a project

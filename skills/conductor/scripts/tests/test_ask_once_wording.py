@@ -162,6 +162,10 @@ class RestateGuideTests(unittest.TestCase):
                       flat((SKILLS / "switch" / "references" / "out.md").read_text(encoding="utf-8")))
         self.assertIn("a question still waiting on the person from an earlier sitting is one of them",
                       read(IN))
+        self.assertIn("A question still waiting on the person is never omitted from the screen and always "
+                      "has a picker option, ahead of the other open items, labelled “Answer: <its "
+                      "question>”", read(IN))
+        self.assertIn("the answer is recorded as a fact, not a work choice", read(IN))
         self.assertIn("A decision still gets its decision block the first time it is put", self.section)
         self.assertIn("A declined Switch Out keeps its own rule", self.section)
         self.assertIn("For ordinary In, **“Start a Conductor session?”** ends the screen, once",

@@ -329,7 +329,7 @@ individually or skip; give the Recommendation (usually fix all) with its Why, th
 Cost (files touched), What we lose (any local variation the fix overwrites) and
 Input, then ask, naming the count:
 
-> 💬 **<Project> structure: fix all three findings Tend reported — approve?** Yes = Tend makes the three fixes in this repo · No = nothing changes
+> 💬 **<Project> structure: add the missing `## Now` section to TODO.md, move two stray plans into `docs/plans/` and restore the session-log folder — approve?** Yes = Tend makes those three changes in this repo · No = nothing changes
 
 ### 5. Fix flow
 

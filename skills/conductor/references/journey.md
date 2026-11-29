@@ -326,7 +326,9 @@ box's next step names it. Switch In's arrival question stays fixed by design: th
 rendered screen above it is its context, and its picker's descriptions say what
 each choice opens. A question still waiting from an earlier sitting is not dropped
 at arrival: Open work carries it as its own line in the bubble's standalone words
-(project, question, what Yes and No each do), and the picker offers it as an option;
+(project, question, what Yes and No each do), never omitted, and the picker offers
+it as “Answer: <its question>”, which brings back its full bubble and picker on
+the next turn ([the arrival](../../switch/references/in.md#compose-the-arrival-in-switch));
 the arrival keeps its one bubble.
 
 **The status line.** Each session keeps its own label and sets and clears only that

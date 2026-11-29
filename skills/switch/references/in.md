@@ -228,7 +228,12 @@ recommended order (a question still waiting on the person from an earlier sittin
 is one of them, in its bubble's standalone words: what it is about and what Yes
 and No each do), with no file names, line numbers or internal labels unless the
 person needs them to recognize the item. Keep a human-owned check or a pending
-decision in the list as what it is; do not dress it as agent work. Items
+decision in the list as what it is; do not dress it as agent work. A question
+still waiting on the person is never omitted from the screen and always has a
+picker option, ahead of the other open items, labelled “Answer: <its question>”;
+picking it answers nothing yet: the next turn shows that question's full bubble
+and its own picker, and the answer is recorded as a fact, not a work choice
+(without a picker, the person answers by typing). Other items
 omitted from the screen stay open behind the documents link; omission changes
 neither their status nor the saved priority.
 
@@ -498,8 +503,9 @@ screen, in the caller's own lines, end on a named wait line followed by the full
 bubble of any question still open, with no picker
 ([restate, don't repeat](../../conductor/references/journey.md#restate-dont-repeat)). On an ordinary arrival, where the host offers a native picker,
 follow the rendered output with up to four options: **“Yes — <the recommended
-work>”**, naming the work it opens; up to two other open items from this
-arrival's weighing, each named by the work it opens with a one-line why; and
+work>”**, naming the work it opens; any “Answer: <question>” option for a question
+still waiting (above), then up to two other open items from this
+arrival's weighing, as room allows, each named by the work it opens with a one-line why; and
 **“Something else”**, which opens Conductor to ask what. The host's free-form
 route stays open. Picking any work opens Conductor at Shape for that work and
 approves none of its operations; where the picker carries descriptions, each

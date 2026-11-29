@@ -228,8 +228,10 @@ class QuestionFormTests(unittest.TestCase):
                       "operations", journey)
         in_out = flat((SKILLS / "switch" / "references" / "in.md").read_text(encoding="utf-8"))
         self.assertIn("follow the rendered output with up to four options: **“Yes — <the "
-                      "recommended work>”**, naming the work it opens; up to two other open "
-                      "items from this arrival's weighing, each named by the work it opens with "
+                      "recommended work>”**, naming the work it opens; any “Answer: <question>” "
+                      "option for a question still waiting (above), then up to two other open "
+                      "items from this arrival's weighing, as room allows, each named by the work "
+                      "it opens with "
                       "a one-line why; and **“Something else”**, which opens Conductor to ask "
                       "what", in_out)
         self.assertIn("Picking any work opens Conductor at Shape for that work and approves "

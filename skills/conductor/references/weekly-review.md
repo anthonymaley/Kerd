@@ -82,9 +82,14 @@ review record counts how many were dropped, and the screen does not.
 
 Survivors appear as one grouped list, each a single line saying where it came
 from (“Tuesday's chat: exports keep the original file names”). One bubble asks
-whether they are settled:
+about them as a group, standing on its own:
 
-> 💬 **Are these settled?**
+> 💬 **<Project> weekly review: which of the N decisions found in last week's chats are settled as listed?** Settled = written into its record as the before → after shows · Drop = never raised again · Skip = left as it is
+
+Where the host has a picker, a multi-select picker follows with one option per
+decision (up to four; a longer list is answered by typing), each named by its
+subject, every option ticked as settled being the recommendation; free text stays
+open for drop, skip or detail.
 
 Per item, the person's answer decides:
 
