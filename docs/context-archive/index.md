@@ -5,3 +5,4 @@
 - 2026-11-28 · `2026-11-28.md` · from CONTEXT.md: the 0.204.0 position block, the Phase line, the 11-27 selection and the previous pickup section; from TODO.md: the weekly-review row (verbatim, before rewrite).
 - 2026-11-29 · `2026-11-29.md` · from CONTEXT.md: the 0.205.0 position block, the Phase line, the replaced restate ruling line, the 11-28 selection and the previous pickup section (verbatim).
 - 2026-11-29 · `2026-11-29.md` · second Out: from CONTEXT.md, the Phase line, the 11:0x selection and the 11:1x pickup section (verbatim).
+- 2026-11-30 · `2026-11-30.md` · from CONTEXT.md: the Phase line, the records-spec selection, the session-log line and the previous pickup section (verbatim).
