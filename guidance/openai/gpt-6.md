@@ -2,19 +2,19 @@
 profile:
   provider: openai
   family: gpt-6
-  version: 2026-11-03
-  applicable_models: [gpt-6-astra, gpt-6-sol, gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna]
+  version: 2026-11-30
+  applicable_models: [gpt-6-astra, gpt-6-sol, gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna, gpt-6.2-astra, gpt-6.2-sol]
   official_sources:
     - url: https://developers.openai.com/api/docs/guides/latest-model
-      retrieved: 2026-11-03
+      retrieved: 2026-11-30
     - url: https://developers.openai.com/api/docs/models
-      retrieved: 2026-11-03
+      retrieved: 2026-11-30
     - url: https://learn.chatgpt.com/docs/models
-      retrieved: 2026-11-03
+      retrieved: 2026-11-30
     - url: https://developers.openai.com/api/docs/guides/model-selection
-      retrieved: 2026-11-03
+      retrieved: 2026-11-30
   last_evaluated: null
-  supersedes: gpt-6@2026-09
+  supersedes: gpt-6@2026-11-03
 ---
 
 # OpenAI GPT-6 family profile
@@ -33,6 +33,13 @@ The 2026-11-03 revision rewrites `tier-roles` and `effort-levels-by-tier` for
 `gpt-6.1-sol` and `gpt-6.1-terra`, which the models page and the API guide now list. The
 prior version is preserved in `archive/gpt-6-2026-09.md`. No other clause changed.
 
+The 2026-11-30 revision adds `gpt-6.2-astra` and `gpt-6.2-sol` and rewrites `tier-roles`
+and `effort-levels-by-tier` to match the models page, the API guide, the model-selection
+guide and the Codex models page as read that day. The prior version is preserved in
+`archive/gpt-6-2026-11-03.md`. No other clause changed. The pages do not mention
+`gpt-6-astra`, `gpt-6-sol` or `gpt-6.1-sol` as superseded; they are kept in
+`applicable_models` for jobs that name them.
+
 Clauses already covered by `openai/gpt-5-6.md` or `openai/shared.md` and not
 contradicted by what the fetched pages say — model suitability over cost,
 using native tool/schema mechanisms instead of prompt-prose schemas, and
@@ -41,17 +48,17 @@ changes for a GPT-6 job versus a GPT-5.6 one.
 
 ```yaml
 - id: tier-roles
-  applies_when: choosing among gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra and gpt-6-luna for a GPT-6 job
-  guidance: As of 2026-11-03 the models page lists four flagship models. gpt-6-astra is the most capable, for complex reasoning and coding. gpt-6.1-sol gives near-Astra performance at lower cost, for complex coding, computer use and professional work. gpt-6.1-terra is a fast, efficient model for visual reasoning, precise computer use and natural writing. gpt-6-luna is the fastest and most cost-effective, for focused, high-volume tasks. gpt-6-sol is no longer in that list; the API guide tells users already on it to review the migration guidance before switching to gpt-6.1-sol. The earlier statement that there is no GPT-6 Terra no longer holds. The guide says to compare gpt-6.1-terra with gpt-6.1-sol on the same inputs and reasoning effort, and, when moving from GPT-5.6 Terra, to compare both on representative images and workflows at the same effort.
+  applies_when: choosing among gpt-6.2-astra, gpt-6.2-sol, gpt-6.1-terra and gpt-6-luna for a GPT-6 family job
+  guidance: As of 2026-11-30 the models page lists four flagship models, and the API guide names gpt-6.2-astra and gpt-6.2-sol as the latest. gpt-6.2-astra is for the most demanding tasks. gpt-6.2-sol is for complex work at lower cost, and the model-selection guide says to start most API workflows with it at medium reasoning effort. gpt-6.1-terra is for interpreting visuals such as charts and screenshots. gpt-6-luna is for small, repeatable tasks. For software engineering, data analysis, deliverable creation, computer use and research decisions, the model-selection guide ranks the four in the order Astra, Sol, Terra, Luna. It says to run the same inputs through different models and settings and to choose the lightest setting that meets the quality bar. The Codex models page recommends the same four roles (gpt-6.2-sol for everyday coding). It also lists gpt-6-astra and gpt-6.1-sol as Codex IDs. The API models page and the model-selection guide do not list gpt-6-astra, gpt-6-sol or gpt-6.1-sol.
   basis: provider-guidance
-  source: official_sources[1]; official_sources[0]; official_sources[3]
+  source: official_sources[1]; official_sources[0]; official_sources[3]; official_sources[2]
   evaluation: pending
   review_trigger: first GPT-6 pilot or source change
 - id: effort-levels-by-tier
-  applies_when: setting reasoning effort for a GPT-6 model through the API
-  guidance: gpt-6-astra and gpt-6.1-sol do not support none; use low instead. gpt-6.1-sol supports low, medium (the default), high, xhigh and max. gpt-6.1-terra supports none, low, medium (the default), high, xhigh and max, and the guide says to start it at medium and raise it only if the quality gain justifies the extra time and tokens. gpt-6-sol and gpt-6-luna support none. The guide gives no upper-level list for gpt-6-astra or gpt-6-luna, so check the models page at dispatch for those. A request that used minimal should start at low, and the results should be compared rather than assuming minimal maps onto low.
+  applies_when: setting reasoning effort for a GPT-6 family model through the API
+  guidance: The models page lists low, medium, high, xhigh and max for gpt-6.2-astra and gpt-6.2-sol, and none, low, medium, high, xhigh and max for gpt-6.1-terra and gpt-6-luna. The API guide says to start new integrations at medium and to switch a request that used none or minimal to low. The model-selection guide gives these starting points - gpt-6-luna at low for small edits and field extraction with a clear expected result, and at extra high for problems with clear constraints; gpt-6.1-terra at medium for operating desktop apps and focused fixes that can be checked; gpt-6.2-sol at medium for bug fixes and features in existing code, and at extra high for multistep work that needs testing and revision; gpt-6.2-astra at low for turning a clear brief into finished work, at medium for complex projects where the approach changes, and at extra high for open-ended problems with trade-offs. Compare settings rather than assuming minimal maps onto low. The pages give no level list for gpt-6-astra, gpt-6-sol or gpt-6.1-sol, so check the models page at dispatch for those.
   basis: provider-guidance
-  source: official_sources[0]
+  source: official_sources[1]; official_sources[0]; official_sources[3]
   evaluation: pending
   review_trigger: effort sweep or source change
 - id: codex-effort-naming-is-separate
