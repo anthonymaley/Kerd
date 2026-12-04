@@ -34,4 +34,6 @@ These figures come from file sizes measured 2026-12-04, at about 4 bytes per tok
 - This morning's arrival reached about 146k tokens of context by the picker. Kerd's own share was about 21k at arrival and about 11k more after the pick; the rest was mostly fixed setup and project notes.
 - The same day, the open-work list's 30 "watch in real use" rows moved verbatim to `docs/watch.md`. That's about 4k fewer tokens per Kerd arrival.
 
+- His `/context` at 11:00, after the arrival, the shaping and Switch Out, showed 228.4k in total: messages 161.8k; fixed setup about 66k (system tools 36.1k, skills 9.9k, memory files 6.4k, custom agents 6k, MCP server instructions 4.2k, system prompt 3.1k). Deferred connector tools (383.6k, Vercel alone 234.6k) are not loaded, so turning connectors off saves only their names and instructions. About 20 of Kerd's agent definitions are older duplicates (`kerd:effort-*`, plain `kerd:haiku`), roughly 3k. The Switch main guide loaded twice in one sitting (In, then Out), about 8k each time, which this split also cuts.
+
 Risk: rules that sit behind a link can be skipped. The split must keep each detail section's trigger explicit in the common path, and the evals should cover one rare case, such as a named handoff.
