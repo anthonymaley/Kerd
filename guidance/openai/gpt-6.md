@@ -2,19 +2,19 @@
 profile:
   provider: openai
   family: gpt-6
-  version: 2026-11-03
-  applicable_models: [gpt-6-astra, gpt-6-sol, gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna]
+  version: 2026-12-14
+  applicable_models: [gpt-6.3-astra, gpt-6.2-astra, gpt-6.2-sol, gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra, gpt-6-luna]
   official_sources:
     - url: https://developers.openai.com/api/docs/guides/latest-model
-      retrieved: 2026-11-03
+      retrieved: 2026-12-14
     - url: https://developers.openai.com/api/docs/models
-      retrieved: 2026-11-03
+      retrieved: 2026-12-14
     - url: https://learn.chatgpt.com/docs/models
-      retrieved: 2026-11-03
+      retrieved: 2026-12-14
     - url: https://developers.openai.com/api/docs/guides/model-selection
-      retrieved: 2026-11-03
+      retrieved: 2026-12-14
   last_evaluated: null
-  supersedes: gpt-6@2026-09
+  supersedes: gpt-6@2026-11-03
 ---
 
 # OpenAI GPT-6 family profile
@@ -29,9 +29,16 @@ The third source above, `https://learn.chatgpt.com/docs/models`, is where
 Redirect) on 2026-09-23. It is the Codex CLI's own model/effort reference and
 is distinct from the API guide at `official_sources[0]`.
 
-The 2026-11-03 revision rewrites `tier-roles` and `effort-levels-by-tier` for
-`gpt-6.1-sol` and `gpt-6.1-terra`, which the models page and the API guide now list. The
-prior version is preserved in `archive/gpt-6-2026-09.md`. No other clause changed.
+The 2026-12-14 revision follows the models page and API guide moving to
+`gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra` and `gpt-6-luna`. It rewrites
+`tier-roles` and `effort-levels-by-tier`. The API guide at `official_sources[0]`
+now covers only `gpt-6.3-astra` and no longer carries the text behind four earlier
+clauses (`instructions-outrank-skill-framing`, `astra-asks-before-assuming`,
+`skip-tests-for-reversible-low-impact-changes`, `name-the-report-shape`); those
+four are replaced by five clauses taken from the page as it now reads
+(`keep-existing-prompt`, `task-completion`, `judgment-on-pushback`,
+`progress-updates`, `writing-for-others`). The prior version is preserved in
+`archive/gpt-6-2026-11-03.md`. `codex-effort-naming-is-separate` is unchanged.
 
 Clauses already covered by `openai/gpt-5-6.md` or `openai/shared.md` and not
 contradicted by what the fetched pages say — model suitability over cost,
@@ -41,17 +48,17 @@ changes for a GPT-6 job versus a GPT-5.6 one.
 
 ```yaml
 - id: tier-roles
-  applies_when: choosing among gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra and gpt-6-luna for a GPT-6 job
-  guidance: As of 2026-11-03 the models page lists four flagship models. gpt-6-astra is the most capable, for complex reasoning and coding. gpt-6.1-sol gives near-Astra performance at lower cost, for complex coding, computer use and professional work. gpt-6.1-terra is a fast, efficient model for visual reasoning, precise computer use and natural writing. gpt-6-luna is the fastest and most cost-effective, for focused, high-volume tasks. gpt-6-sol is no longer in that list; the API guide tells users already on it to review the migration guidance before switching to gpt-6.1-sol. The earlier statement that there is no GPT-6 Terra no longer holds. The guide says to compare gpt-6.1-terra with gpt-6.1-sol on the same inputs and reasoning effort, and, when moving from GPT-5.6 Terra, to compare both on representative images and workflows at the same effort.
+  applies_when: choosing among gpt-6.3-astra, gpt-6.2-sol, gpt-6.1-terra and gpt-6-luna for a GPT-6 job
+  guidance: As of 2026-12-14 the models page lists four flagship models, gpt-6.3-astra, gpt-6.2-sol, gpt-6.1-terra and gpt-6-luna, and the model-selection guide describes them. gpt-6.3-astra is the strongest tier, for complex coding, design and research. gpt-6.2-sol is the general-purpose tier for everyday work such as writing and testing code, drafting documents and multistep workflows. gpt-6.1-terra is the tier for visual reasoning and computer use. gpt-6-luna is the lightest tier, for frequent, bounded tasks such as small file edits, field extraction and routine triage. For most API workflows the guide suggests starting with gpt-6.2-sol at medium reasoning effort, moving up to gpt-6.3-astra for harder, higher-stakes work and down to gpt-6-luna for simple, repetitive tasks, and testing the same inputs across models and reasoning levels. The Codex models page also lists gpt-6.2-astra, gpt-6.1-sol and gpt-6-astra as earlier models. The models page and API guide do not list gpt-6-astra or gpt-6.1-sol, and the API guide names gpt-6.2-astra only as the model to migrate from. gpt-6-sol appears on none of the pages read. Check the models page at dispatch.
   basis: provider-guidance
-  source: official_sources[1]; official_sources[0]; official_sources[3]
+  source: official_sources[1]; official_sources[3]; official_sources[2]; official_sources[0]
   evaluation: pending
   review_trigger: first GPT-6 pilot or source change
 - id: effort-levels-by-tier
-  applies_when: setting reasoning effort for a GPT-6 model through the API
-  guidance: gpt-6-astra and gpt-6.1-sol do not support none; use low instead. gpt-6.1-sol supports low, medium (the default), high, xhigh and max. gpt-6.1-terra supports none, low, medium (the default), high, xhigh and max, and the guide says to start it at medium and raise it only if the quality gain justifies the extra time and tokens. gpt-6-sol and gpt-6-luna support none. The guide gives no upper-level list for gpt-6-astra or gpt-6-luna, so check the models page at dispatch for those. A request that used minimal should start at low, and the results should be compared rather than assuming minimal maps onto low.
+  applies_when: setting reasoning effort for a GPT-6 model, through the API or in Codex
+  guidance: The pages read on 2026-12-14 do not list which API reasoning-effort values each GPT-6 model supports, or their defaults. The gpt-6.3-astra guide names only max, in persistent reasoning, which lets Astra work on one task for up to 24 hours, and says that when moving from gpt-6.2-astra the reasoning effort can stay the same. For tasks that need many rounds of testing the model-selection guide suggests persistent reasoning in the Responses API instead of a fixed effort level. gpt-6.3-astra does not support Pro mode or Ultrafast mode. Do not carry the earlier per-model lists (which levels Astra, Sol and Terra accept and their defaults) forward as current; check the models page and the reasoning-effort guide for the chosen model at dispatch. In Codex, the models page suggests starting gpt-6.3-astra and gpt-6-astra at Light, gpt-6.2-sol at the effort the client selects, and gpt-6-luna at High; gpt-6-luna supports efforts up to Max but not Ultra.
   basis: provider-guidance
-  source: official_sources[0]
+  source: official_sources[0]; official_sources[3]; official_sources[2]
   evaluation: pending
   review_trigger: effort sweep or source change
 - id: codex-effort-naming-is-separate
@@ -61,34 +68,41 @@ changes for a GPT-6 job versus a GPT-5.6 one.
   source: official_sources[2]
   evaluation: pending
   review_trigger: Codex model/effort naming change or source change
-- id: instructions-outrank-skill-framing
-  applies_when: a GPT-6 brief carries Kerd guardrails, authority, or stop conditions
-  guidance: The guide's recommended prompt text tells GPT-6 that the user's instructions take precedence over guidance provided in a skill. Present Kerd's guardrails and stop conditions as the operator's direct instructions in the brief text itself, not as advisory background attributed to an embedded skill, so GPT-6 does not rank them below the task instructions.
+- id: keep-existing-prompt
+  applies_when: moving a brief or prompt to gpt-6.3-astra from gpt-6.2-astra or another model
+  guidance: Start with the existing prompt. Remove broad formatting, coding-style or frontend-design instructions one at a time, keeping any the application depends on, and compare each change on the same tasks with the production reasoning settings. Keep the conventions, design requirements and output formats the application relies on.
   basis: provider-guidance
   source: official_sources[0]
   evaluation: pending
-  review_trigger: first GPT-6 pilot or source change
-- id: astra-asks-before-assuming
-  applies_when: briefing a gpt-6-astra job, especially an unattended one
-  guidance: Astra is more likely than earlier models to stop and ask for clarification where they would have assumed. Autonomous continuation is something a prompt can ask for, not its default. For unattended work, put the facts it would otherwise ask about into the brief, and state which gaps it may resolve itself and which must come back. Provider guidance that asks it to act without pausing never expands Kerd's authority; keep stop conditions and approval boundaries literal.
+  review_trigger: first gpt-6.3-astra pilot or source change
+- id: task-completion
+  applies_when: briefing a gpt-6.3-astra job that may meet an obstacle
+  guidance: Define how the result is verified. If an obstacle arises, it should change approach within scope and continue unless a real constraint requires stopping. Ask it to check with the user before substituting a different result. If only part of the work is blocked, it should finish the rest and explain the gap.
   basis: provider-guidance
   source: official_sources[0]
   evaluation: pending
-  review_trigger: first GPT-6 pilot or source change
-- id: skip-tests-for-reversible-low-impact-changes
-  applies_when: the brief covers a reversible, low-impact change
-  guidance: The guide's recommended prompt text tells GPT-6 not to write tests for reversible, low-impact changes that mirror the implementation. Do not copy that line into a Kerd brief whose agreed quality bar wants tests; where tests are wanted, say which ones.
+  review_trigger: first gpt-6.3-astra pilot or source change
+- id: judgment-on-pushback
+  applies_when: a gpt-6.3-astra job may be challenged by the user or a reviewer
+  guidance: Ask it to evaluate pushback on its merits, which means defending sound reasoning, investigate when unsure, and acknowledge specific mistakes.
   basis: provider-guidance
   source: official_sources[0]
   evaluation: pending
-  review_trigger: first GPT-6 pilot or source change
-- id: name-the-report-shape
-  applies_when: the deliverable is prose or a report, not code
-  guidance: Astra tends toward detailed, formatted answers (lists, tables, Markdown) and can repeat phrases across sessions. State the report shape Kerd wants, including length and whether formatting is welcome, as an explicit instruction in the brief rather than relying on its default.
+  review_trigger: first gpt-6.3-astra pilot or source change
+- id: progress-updates
+  applies_when: a gpt-6.3-astra job runs long enough that a person wants updates
+  guidance: The guide's example asks for a brief update about every 60 seconds at a natural pause, and for no routine update when nothing has changed.
   basis: provider-guidance
   source: official_sources[0]
   evaluation: pending
-  review_trigger: first GPT-6 pilot or source change
+  review_trigger: first long gpt-6.3-astra job or source change
+- id: writing-for-others
+  applies_when: a gpt-6.3-astra job writes something another person will read
+  guidance: State the audience and the purpose in the brief. Ask it to leave out internal deliberation and background the reader does not need.
+  basis: provider-guidance
+  source: official_sources[0]
+  evaluation: pending
+  review_trigger: first gpt-6.3-astra prose deliverable or source change
 ```
 
 The pilot must test these as hypotheses against real GPT-6 runs before any
