@@ -9,6 +9,9 @@
 | 1 | slim-switch-in | [Slimmer Switch In (option 3)](docs/design/switch-in-slim.md) | Arrival loads ~6-8k of Kerd instructions instead of ~21k; release on his go | queued (after Sat 2026-12-05 17:00 reset) | ~1 sitting | — |
 | 2 | stall-design | [Ordinary decisions should not stall projects (design paper)](TODO.md) | Paper for his decision; nothing built | queued | ~1 sitting | — |
 | 3 | records-spec | [SAM/Intersect records-format spec](TODO.md) | Published spec with a format version | queued | unknown | — |
+| 5 | gpt-6-3-astra | GPT-6.3 Astra in Conductor's OpenAI guidance (Codex), like Opus 5.6 | Profile/row from OpenAI's docs; release on his go | queued (his ask 2026-12-21 17:08) | <1 sitting | opus-5-6 release |
+| 6 | gemini-neon-carbon | Gemini Neon and Carbon: Kerd's first Gemini guidance | Advice only: a Gemini profile and model-choice rows from Google's docs, no Gemini route (his picker yes 2026-12-21 17:2x); release on his go | queued (his ask 2026-12-21 17:08) | ~1 sitting | gpt-6-3-astra |
+| 4 | site-newer-features | Site: Capabilities section on the "Needs you" status line (0.205.0) and question bubbles with a picker (0.207.0) | Draft shown to him before any push; his yes 2026-12-12 | queued (after Sat 2026-12-12 17:00 reset) | <1 sitting | — |
 
 Updated: 2026-12-04T10:57:31-05:00
 
