@@ -433,9 +433,13 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.207.1)
+## What's New (v0.208.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.208.0
+
+**0.208.0: Conductor briefs Claude Opus 5.6 from its own profile.** Anthropic released Opus 5.6 on 2026-12-21. Conductor now has a profile for it (`anthropic/opus-5-6.md`), read from Anthropic's prompting guide, what's new page and overview. It builds on the Opus 5.5 profile and records only what changes: effort levels keep their names and medium default but are recalibrated, so 5.5's effort evidence does not carry over; reading jobs can read more than they need; writing is terser and can run past word limits; bare numbers at low or medium effort are worth working out; time estimates assume the model does the work; more refusals in biology, some LLM-development and some cryptography research. Anthropic's sample prompts are treated as wording to try when a behavior shows, not added to every brief, and the "fewer check-ins" text is not adopted by default because it weakens instruction-following. Model choice gains an Opus 5.6 row and says which Opus the `opus` name runs: 5.6 from Claude Code 2.1.354, 5.5 before it. The conducting-session advice (Opus 5.5 at medium) is unchanged.
 
 ### v0.207.1
 
