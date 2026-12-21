@@ -43,6 +43,10 @@ unchanged Fable 5.1 profile, because Claude Code's `fable` alias moved to Fable 
 the other way on 5.2. No Kerd comparison yet.
 No model default, pricing, native permission or account setting changed.
 
+The 2026-12-21 addition is an Opus 5.6 profile (`anthropic/opus-5-6.md`), from full reads of
+its prompting guide, what's new page and overview, plus the alias rows of Claude Code's model
+configuration page (read through a fetch worker; its effort section only in summary), beside the unchanged Opus 5.5 profile, which it builds on.
+
 ## What is stored
 
 - Concise interpretations of official guidance relevant to Kerd's work.
