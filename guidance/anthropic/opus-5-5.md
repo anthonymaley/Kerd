@@ -2,11 +2,11 @@
 profile:
   provider: anthropic
   family: opus-5-5
-  version: 2026-09-27
+  version: 2026-12-21
   applicable_models: [claude-opus-5-5]
   official_sources:
     - url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5
-      retrieved: 2026-09-27
+      retrieved: 2026-12-21
     - url: https://platform.claude.com/docs/en/build-with-claude/effort
       retrieved: 2026-09-24
     - url: https://platform.claude.com/docs/en/models/opus-5-5/overview
@@ -14,7 +14,7 @@ profile:
     - url: https://code.claude.com/docs/en/model-config
       retrieved: 2026-09-24
   last_evaluated: null
-  supersedes: opus-5-5@2026-09
+  supersedes: opus-5-5@2026-09-27
 ---
 
 # Claude Opus 5.5 profile
@@ -96,7 +96,7 @@ still hold unchanged.
   review_trigger: first loosely specified multi-source opus-5-5 job, or source change
 - id: safeguard-refusal-not-a-bug
   applies_when: a delegated claude-opus-5-5 job's result reports a decline or refusal instead of doing the work
-  guidance: A decline can come from a safety classifier rather than a bug: 5.5 runs safety classifiers for biology, cybersecurity dual-use activity, and reasoning extraction (asking it to reproduce its internal reasoning verbatim in the reply), though ordinary vulnerability review of Kerd's own code is explicitly allowed. If a brief ever wants the model's rationale, ask for it in its own words rather than a verbatim reasoning dump, since a reasoning-extraction decline gets no automatic fallback retry the way other categories do.
+  guidance: A decline can come from a safety classifier rather than a bug: 5.5 runs safety classifiers for biology, cybersecurity (high-risk dual-use activity), cryptography (a narrow safeguard returns a cryptanalysis refusal for research aimed at breaking widely used cryptography deployed in real-world systems, including legacy or deprecated schemes; using cryptography in software is not what it targets, and the Cyber Verification Program does not lift it) and reasoning extraction (asking it to reproduce its internal reasoning in the reply), though finding vulnerabilities in source code, which covers ordinary review of Kerd's own code, is explicitly allowed. If a brief ever wants the model's rationale, ask for it in its own words rather than a verbatim reasoning dump, since a reasoning-extraction decline gets no automatic fallback retry the way other categories do.
   basis: provider-guidance
   source: official_sources[0]
   evaluation: pending
