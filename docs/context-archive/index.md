@@ -8,3 +8,4 @@
 - 2026-11-30 · `2026-11-30.md` · from CONTEXT.md: the Phase line, the records-spec selection, the session-log line and the previous pickup section (verbatim).
 - 2026-12-04 · `2026-12-04.md` · three older position blocks, old Phase line, 2026-11-30 selected continuation and pickup section
 - 2026-12-21 · `2026-12-21.md` · from CONTEXT.md: the 2026-12-04 Newest position, Phase line, release-boundary line, 2026-12-04 selected continuation, session-log line and pickup section (verbatim).
+- 2026-12-22 · `2026-12-22.md` · from CONTEXT.md: the 0.208.0 Newest position, Phase line, release-boundary line, GPT-6.3 Astra selection with its two lines below, session-log line and pickup section; from TODO.md: the updates and model catalogue rows (verbatim).

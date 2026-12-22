@@ -7,6 +7,10 @@ is edited after it lands. Started 2026-09-11 at the first run of the lean-start 
 
 
 
+## Closed 2026-12-22 (Switch Out, 17:4x)
+
+**Done, shipped as 0.209.0** (his picker yes; main 887f1cf1, entry-gate CI 51188513818 green, `plugin` 9cadb037, `codex` 7a6cb57b): Queue rows `gpt-6-3-astra` (GPT-6.3 Astra, GPT-6.2 and Sonnet 5.6 advice) and `gemini-neon-carbon` (one Gemini page, advice only, no route). The online list was refreshed by PR #11. `notes:gpt-6-3-astra/work.md`.
+
 ## Closed 2026-11-14 (Switch Out, 17:3x)
 
 **Done, shipped as 0.199.0** (his "y" 17:06; main 6224b5ed, entry-gate CI 43648383817 green, `plugin` 04c5dbc8, `codex` d3edb66f, installed here at 04c5dbc8, 1.6 MB): the Now row "Slim install package" — `notes:batch-1114/package.md` (Shape and Shipped sections; scratch first-switch run clean, Codex review Safe). **Overtaken** (same release): the Backlog row "`release.py ship --plugin` stops falsely on a records-only commit" — under `"ref": "plugin"` the install check compares against the plugin tip, which moves only on a version bump; the scratch replay (records commit on main, install stayed at the tip, next ship exit 0) showed the false stop gone. Records-only commits now go to main with a plain `git push` (CLAUDE.md).
