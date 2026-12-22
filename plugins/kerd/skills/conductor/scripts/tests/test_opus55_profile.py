@@ -57,8 +57,11 @@ class Opus55ProfileTests(unittest.TestCase):
                 self.assertIn(sentence, self.profile)
 
     def test_conducting_session_advice_never_changes_the_session(self):
-        guide = read(GUIDANCE / "model-choice.md")
-        self.assertIn("Kerd recommends Opus 5.5 for the session that conducts, at medium effort by default", guide)
+        page = (GUIDANCE / "model-choice.md").read_text(encoding="utf-8")
+        guide = " ".join(page.split("**The conducting session:**", 1)[1].split("\n\n", 1)[0].split())
+        self.assertIn("Kerd recommends Opus 5.6 for the session that conducts, at medium effort by default", guide)
+        self.assertIn("it is untested on Kerd work", guide)
+        self.assertNotIn("Kerd recommends Opus 5.5", page)
         self.assertIn("Conductor never changes the current session's model or effort itself", guide)
 
 

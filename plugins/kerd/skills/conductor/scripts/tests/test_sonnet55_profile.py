@@ -20,8 +20,8 @@ class Sonnet55ProfileTests(unittest.TestCase):
         self.profile = read(GUIDANCE / "anthropic/sonnet-5-5.md")
 
     def test_new_family_beside_sonnet_5(self):
-        for fragment in ("family: sonnet-5-5", "version: 2026-10-08", "applicable_models: [claude-sonnet-5-5]",
-                         "supersedes: sonnet-5-5@2026-09-29", "last_evaluated: 2026-10-08"):
+        for fragment in ("family: sonnet-5-5", "version: 2026-12-22", "applicable_models: [claude-sonnet-5-5]",
+                         "supersedes: sonnet-5-5@2026-10-08", "last_evaluated: 2026-10-08"):
             self.assertIn(fragment, self.profile)
         self.assertIn("applicable_models: [claude-sonnet-5]", read(GUIDANCE / "anthropic/sonnet-5.md"))
         archived = read(GUIDANCE / "anthropic/archive/sonnet-5-5-2026-09.md")
@@ -55,12 +55,12 @@ class Sonnet55ProfileTests(unittest.TestCase):
         guide = read(GUIDANCE / "model-choice.md")
         self.assertIn("| Claude Sonnet 5.5 · `claude-sonnet-5-5` |", guide)
         self.assertIn("do not credit Sonnet 5.5 results to it, or its results to 5.5", guide)
-        self.assertIn("When the main conversation itself runs a Sonnet, a subagent asking for `sonnet` gets that exact model", guide)
+        self.assertIn("When the main conversation itself runs a Sonnet, a subagent asking for `sonnet` normally starts on that exact model; an allowlist or a fallback can still change it", guide)
         self.assertIn("report the observed model from `job_evidence.py`, never the alias", guide)
         self.assertIn("| Claude Haiku 5.5 · `claude-haiku-5-5` |", guide)
         self.assertIn("no matched Kerd comparison yet", guide)
         journey = read(REPO_ROOT / "skills/conductor/references/journey.md")
-        self.assertIn("| Check transport mutations | An agent | Sonnet (5.5 on the Anthropic API) | medium | Preparing |", journey)
+        self.assertIn("| Check transport mutations | An agent | Sonnet (5.6 on the Anthropic API) | medium | Preparing |", journey)
         self.assertIn("the report names the observed model from `job_evidence.py`, never the alias", journey)
 
     def test_sonnet_agents_carry_the_two_habit_lines(self):

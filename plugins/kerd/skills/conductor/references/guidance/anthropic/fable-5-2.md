@@ -2,7 +2,7 @@
 profile:
   provider: anthropic
   family: fable-5-2
-  version: 2026-11-12
+  version: 2026-12-22
   applicable_models: [claude-fable-5-2, claude-mythos-5-2]
   official_sources:
     - url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2
@@ -14,12 +14,16 @@ profile:
     - url: https://platform.claude.com/docs/en/build-with-claude/effort
       retrieved: 2026-11-12
     - url: https://code.claude.com/docs/en/model-config
-      retrieved: 2026-11-12
+      retrieved: 2026-12-22
   last_evaluated: null
-  supersedes: null
+  supersedes: fable-5-2@2026-11-12
 ---
 
 # Claude Fable 5.2 profile
+
+The 2026-12-22 version sends every refusal to a person, as in Kerd's other profiles, and updates the
+fallback models from Claude Code's model configuration page (prior version in `archive/`). Its other
+sources were not re-read.
 
 Fable 5.2 (released 2026-11-09) is a new profile, not a revision of Fable 5.1's:
 the provider's 5.2 guide is written from fresh testing and does not say 5.1
@@ -136,11 +140,18 @@ nothing for a native player.
   review_trigger: 'first Fable 5.2 refusal on a Kerd brief, or source change'
 - id: classifier-refusals-and-fallback
   applies_when: 'a coding, security-review or biology-adjacent job runs on Fable 5.2'
-  guidance: 'Safety classifiers can decline benign security and life-sciences work (`cyber`, `bio`). In Claude Code a flagged request can rerun on another model (cyber on Opus 4.8, biology on Opus 5), unless the fallback model is blocked; with `switchModelsOnFlag` set to ask, a player subagent fails instead of switching. A separate chain covers an overloaded model, and an allowlist or alias override can also change the model. Record the observed model with `job_evidence.py` and check the fallback notice and its timing before naming a cause: a job that fell back ran partly or wholly off Fable 5.2, and its turns after the switch work without 5.2''s earlier reasoning. A refusal on a benign job is a cue to rephrase, not a finding about the code.'
+  guidance: 'Safety classifiers can decline benign security and life-sciences work (`cyber`, `bio`). In Claude Code a flagged request can rerun on another model (on the Anthropic API: cyber on Opus 4.8, biology or LLM research on Opus 5, cryptanalysis on Fable 5.1 from Claude Code 2.1.345; Bedrock, Google Cloud''s Agent Platform and Foundry use the deployment''s own model IDs); if that model isn''t available to the account, it can rerun on another model or end in a refusal. A player subagent fails instead of switching when `switchModelsOnFlag` is set to ask, or when no fallback is available. A separate chain covers an overloaded model, and an allowlist or alias override can also change the model. Record the observed model with `job_evidence.py` and check the fallback notice and its timing before naming a cause: a job that fell back ran partly or wholly off Fable 5.2, and its turns after the switch work without 5.2''s earlier reasoning. A refusal is not a finding about the code.'
   basis: provider-guidance
   source: 'official_sources[0], official_sources[1], official_sources[4]'
   evaluation: pending
   review_trigger: 'first Fable 5.2 refusal or fallback on a Kerd job, or source change'
+- id: decline-goes-to-a-person
+  applies_when: a delegated claude-fable-5-2 job declines or refuses the work
+  guidance: "Don't reword the brief to get past the decline; report it as the job's result for a person to decide. This is Kerd policy, not provider guidance."
+  basis: invariant
+  source: Kerd authority rule (a decline is the person's to decide; Conductor's delegated-job rules)
+  evaluation: pending
+  review_trigger: a Kerd authority-rule change
 - id: progress-in-long-turns
   applies_when: 'a Fable 5.2 session works interactively with the person (conducting)'
   guidance: '5.2 can run long stretches of tool calls with nothing for the reader, and can start without saying what it is about to do. Say in a line what is about to happen before the first tool call, give a one-line update every few tool calls, and close with a recap that stands alone. Background players need none of this; the final report is what counts there.'
