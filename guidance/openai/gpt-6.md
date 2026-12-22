@@ -2,19 +2,25 @@
 profile:
   provider: openai
   family: gpt-6
-  version: 2026-11-03
+  version: 2026-12-21
   applicable_models: [gpt-6-astra, gpt-6-sol, gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna]
   official_sources:
-    - url: https://developers.openai.com/api/docs/guides/latest-model
-      retrieved: 2026-11-03
+    - url: https://developers.openai.com/api/docs/guides/latest-model/gpt-6-astra
+      retrieved: 2026-12-21
     - url: https://developers.openai.com/api/docs/models
-      retrieved: 2026-11-03
+      retrieved: 2026-12-21
     - url: https://learn.chatgpt.com/docs/models
-      retrieved: 2026-11-03
+      retrieved: 2026-12-21
     - url: https://developers.openai.com/api/docs/guides/model-selection
-      retrieved: 2026-11-03
+      retrieved: 2026-12-21
+    - url: https://developers.openai.com/api/docs/models/gpt-6.1-terra
+      retrieved: 2026-12-21
+    - url: https://developers.openai.com/api/docs/models/gpt-6-luna
+      retrieved: 2026-12-21
+    - url: https://developers.openai.com/api/docs/guides/reasoning
+      retrieved: 2026-12-21
   last_evaluated: null
-  supersedes: gpt-6@2026-09
+  supersedes: gpt-6@2026-11-03
 ---
 
 # OpenAI GPT-6 family profile
@@ -29,9 +35,15 @@ The third source above, `https://learn.chatgpt.com/docs/models`, is where
 Redirect) on 2026-09-23. It is the Codex CLI's own model/effort reference and
 is distinct from the API guide at `official_sources[0]`.
 
-The 2026-11-03 revision rewrites `tier-roles` and `effort-levels-by-tier` for
-`gpt-6.1-sol` and `gpt-6.1-terra`, which the models page and the API guide now list. The
-prior version is preserved in `archive/gpt-6-2026-09.md`. No other clause changed.
+This file covers GPT-6 Astra, Sol and Luna and GPT-6.1 Sol and Terra. GPT-6.2 and
+GPT-6.3 have their own files, [gpt-6-2.md](gpt-6-2.md) and [gpt-6-3.md](gpt-6-3.md);
+don't apply a clause here to them unless the behavior it describes is seen.
+
+The 2026-12-21 revision rewrites `tier-roles` and `effort-levels-by-tier`, because
+OpenAI's featured list moved on, and moves the first source to the GPT-6 guide's own
+address (the old one now shows GPT-6.3). `codex-effort-naming-is-separate` has its API
+scale corrected and gains Codex's starting efforts; the other clauses are unchanged. Prior
+versions are in `archive/gpt-6-2026-11-03.md` and `archive/gpt-6-2026-09.md`.
 
 Clauses already covered by `openai/gpt-5-6.md` or `openai/shared.md` and not
 contradicted by what the fetched pages say — model suitability over cost,
@@ -41,24 +53,24 @@ changes for a GPT-6 job versus a GPT-5.6 one.
 
 ```yaml
 - id: tier-roles
-  applies_when: choosing among gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra and gpt-6-luna for a GPT-6 job
-  guidance: As of 2026-11-03 the models page lists four flagship models. gpt-6-astra is the most capable, for complex reasoning and coding. gpt-6.1-sol gives near-Astra performance at lower cost, for complex coding, computer use and professional work. gpt-6.1-terra is a fast, efficient model for visual reasoning, precise computer use and natural writing. gpt-6-luna is the fastest and most cost-effective, for focused, high-volume tasks. gpt-6-sol is no longer in that list; the API guide tells users already on it to review the migration guidance before switching to gpt-6.1-sol. The earlier statement that there is no GPT-6 Terra no longer holds. The guide says to compare gpt-6.1-terra with gpt-6.1-sol on the same inputs and reasoning effort, and, when moving from GPT-5.6 Terra, to compare both on representative images and workflows at the same effort.
+  applies_when: choosing among the models this file covers
+  guidance: "As of 2026-12-21 the models page features GPT-6.3 Astra, GPT-6.2 Sol, gpt-6.1-terra and gpt-6-luna. From this file, gpt-6.1-terra is the current choice for visual reasoning, precise computer use and natural writing, and gpt-6-luna for focused, high-volume tasks. gpt-6-astra, gpt-6.1-sol and gpt-6-sol are earlier models, still in the full catalogue: use one when the person names it or a run is being reproduced, and otherwise read the GPT-6.3 or GPT-6.2 profile."
   basis: provider-guidance
   source: official_sources[1]; official_sources[0]; official_sources[3]
   evaluation: pending
   review_trigger: first GPT-6 pilot or source change
 - id: effort-levels-by-tier
   applies_when: setting reasoning effort for a GPT-6 model through the API
-  guidance: gpt-6-astra and gpt-6.1-sol do not support none; use low instead. gpt-6.1-sol supports low, medium (the default), high, xhigh and max. gpt-6.1-terra supports none, low, medium (the default), high, xhigh and max, and the guide says to start it at medium and raise it only if the quality gain justifies the extra time and tokens. gpt-6-sol and gpt-6-luna support none. The guide gives no upper-level list for gpt-6-astra or gpt-6-luna, so check the models page at dispatch for those. A request that used minimal should start at low, and the results should be compared rather than assuming minimal maps onto low.
+  guidance: "gpt-6-astra and gpt-6.1-sol do not support none; use low instead; gpt-6.1-sol defaults to medium. gpt-6.1-terra and gpt-6-luna support none, low, medium (the default), high, xhigh and max. gpt-6-sol supports none. The guide gives no upper-level list for gpt-6-astra, so check its model page at dispatch. A request that used minimal should start at low, with the results compared."
   basis: provider-guidance
-  source: official_sources[0]
+  source: official_sources[0]; official_sources[4]; official_sources[5]; official_sources[6]
   evaluation: pending
   review_trigger: effort sweep or source change
 - id: codex-effort-naming-is-separate
   applies_when: briefing a Codex CLI job (a kerd:agent Codex partner) rather than a direct API call
-  guidance: Codex's own reasoning-effort names (Low, Medium, High, Extra High, Max, and Ultra for automatic subagent delegation) come from a different product surface than the API's none/low/medium/high scale, and are not the same scale. State which surface (API or Codex) a brief's effort setting refers to, and do not map Codex effort names onto the API's effort names or onto Claude's effort levels — they are not equivalent.
+  guidance: Codex's own reasoning-effort names (Low, Medium, High, Extra High, Max, and Ultra for automatic subagent delegation) come from a different product surface than the API's effort scale (none through max, varying by model), and are not the same scale. State which surface (API or Codex) a brief's effort setting refers to, and do not map Codex effort names onto the API's effort names or onto Claude's effort levels — they are not equivalent. For Codex, OpenAI suggests starting Luna at high and GPT-6 Astra at low; Luna goes up to Max but has no Ultra.
   basis: provider-guidance
-  source: official_sources[2]
+  source: official_sources[2]; official_sources[6]
   evaluation: pending
   review_trigger: Codex model/effort naming change or source change
 - id: instructions-outrank-skill-framing
