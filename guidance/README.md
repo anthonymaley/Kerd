@@ -7,6 +7,17 @@ capability shortlist, evidence and selection method; then read the applicable
 prompt profile. Use local guidance first and refresh only relevant stale or
 missing facts, not a vendor-documentation tour during every task.
 
+On Claude Code, get a profile's path from the shared catalogue with
+`python3 <Conductor skill directory>/scripts/catalogue.py profile <provider>/<model>`
+(for example `anthropic/opus-5-5`), where the skill directory is the absolute base
+directory Conductor was loaded from, and read the file it names. It prints `path`, `source` and
+`reason`: a copy from the catalogue's `catalogue` branch, kept for seven days, or
+the profile shipped here when the catalogue can't be read. When `source` is
+`shipped` or `stale-cache`, say so in one clause on the startup view's Fit line
+when contributors are dispatched; inline work with nothing dispatched keeps this
+internal.
+Hosts without network (Codex by default) read the shipped profile here directly.
+
 Current model-specific files live directly under the provider folder. Files in
 `archive/` preserve prior run guidance; don't load them for new work unless
 reproducing that run. The GPT-5.6 profile's 2026-09-05 revision removes the older
@@ -25,7 +36,31 @@ full read of its prompting guide, beside the unchanged Sonnet 5 profile, because
 Code's `sonnet` alias moved to Sonnet 5.5 on 2026-09-28.
 The 2026-10-09 addition is a Haiku 5.5 profile (`anthropic/haiku-5-5.md`), from Anthropic's
 docs only, with no matched Kerd comparison yet.
+The 2026-11-12 addition is a Fable 5.2 profile (`anthropic/fable-5-2.md`), from full reads
+of its prompting guide, what's new page, migration guide and effort section, beside the
+unchanged Fable 5.1 profile, because Claude Code's `fable` alias moved to Fable 5.2
+(released 2026-11-09). It is a new family file, not a revision: several 5.1 clauses point
+the other way on 5.2. No Kerd comparison yet.
 No model default, pricing, native permission or account setting changed.
+
+The 2026-12-21 addition is an Opus 5.6 profile (`anthropic/opus-5-6.md`), from full reads of
+its prompting guide, what's new page and overview, plus the alias rows of Claude Code's model
+configuration page (read through a fetch worker; its effort section only in summary), beside the unchanged Opus 5.5 profile, which it builds on.
+
+The 2026-12-21 OpenAI additions are a GPT-6.3 Astra profile (`openai/gpt-6-3.md`) and a GPT-6.2
+profile (`openai/gpt-6-2.md`), from full reads of their guides, GPT-6.3 Astra's model page,
+the Codex models page and the model-selection guide, and the relevant parts of the other pages they cite. GPT-6.2 had been missed. The GPT-6 profile's
+tier and effort clauses were revised the same day (prior version in `openai/archive/`). No Kerd
+comparison yet.
+
+The 2026-12-22 additions are a Sonnet 5.6 profile (`anthropic/sonnet-5-6.md`), from full reads of
+its prompting guide and what's new page and the relevant parts of the other pages it cites, beside
+the Sonnet 5.5 profile, which it builds on; and one Gemini profile
+(`google/gemini.md`) for Carbon, Neon, Helium and 3.5 Flash-Lite. The Gemini profile is advice
+only: Kerd has no Gemini route. Neither has a Kerd comparison yet. The same day's Opus 5.6 version
+corrects which Opus runs where, the Fable 5.2 and 5.1 versions send a refusal to a person instead
+of rewording the brief, the Sonnet 5.5 and Fable 5.2 versions update Claude Code's fallback, and the shared Claude version updates only its model list (prior versions in
+`anthropic/archive/`).
 
 ## What is stored
 
@@ -45,7 +80,7 @@ Kerd uses, in Kerd's words, with direct provenance back to the official page.
 
 ```yaml
 profile:
-  provider: anthropic | openai
+  provider: anthropic | openai | google
   family: <stable local family key>
   version: YYYY-MM
   applicable_models: [<exact tested or declared model IDs>]
