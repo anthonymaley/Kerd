@@ -433,9 +433,21 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.208.0)
+## What's New (v0.209.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.209.0
+
+**Conductor has advice for the newest Claude, GPT and Gemini models.** From Claude Code 2.1.354, Kerd's Sonnet jobs
+normally run Sonnet 5.6, depending on your session and provider. Its new profile starts at medium effort and asks for a
+complete final report and changes that stay within the task. New profiles also cover GPT-6.3 Astra and GPT-6.2, and the
+GPT-6 profile's model and effort advice is updated. A Gemini page covers Carbon, Neon, Helium and 3.5 Flash-Lite as
+advice only: Conductor can say which one fits and write a brief you run yourself, but Kerd can't run Gemini. Kerd now
+recommends Opus 5.6 instead of Opus 5.5 for the session that conducts, still at medium effort, and still never changes
+your session itself. When your session runs an Opus, its Opus workers normally start on that same version; Conductor
+checks which model actually ran. If a Fable job is refused, it asks you instead of rewording the brief. The model facts
+come from the providers' pages read on 2026-12-21 and 2026-12-22; Kerd has not yet compared the newly covered models on its own work.
 
 ### v0.208.0
 

@@ -2,7 +2,7 @@
 profile:
   provider: anthropic
   family: sonnet-5-5
-  version: 2026-10-08
+  version: 2026-12-22
   applicable_models: [claude-sonnet-5-5]
   official_sources:
     - url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5
@@ -14,9 +14,9 @@ profile:
     - url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5
       retrieved: 2026-09-29
     - url: https://code.claude.com/docs/en/model-config
-      retrieved: 2026-09-29
+      retrieved: 2026-12-22
   last_evaluated: 2026-10-08
-  supersedes: sonnet-5-5@2026-09-29
+  supersedes: sonnet-5-5@2026-10-08
 ---
 
 # Claude Sonnet 5.5 profile
@@ -28,7 +28,8 @@ should say to a delegated Sonnet job (reader, reviewer, player or composer).
 Every provider-guidance clause is pending until a real brief uses it and its result is
 assessed. The 2026-10-08 revision (prior version in `archive/sonnet-5-5-2026-09.md`) adds one
 clause from Kerd's own effort checks, `grading-reader-at-medium`; provisional local guidance,
-not proof of equal recall.
+not proof of equal recall. The 2026-12-22 version updates only what `safeguard-refusal-not-a-bug` says about
+fallback in Claude Code (prior version in `archive/`).
 
 This is a new family, not a revision: `sonnet-5.md` stays the profile for
 `claude-sonnet-5`. The 5.5 guide says Sonnet 5 prompts should still work and
@@ -144,7 +145,7 @@ thinking off on Sonnet 5.5, so no thinking toggle applies on Kerd's route.
   review_trigger: first Sonnet 5.5 job that returns a reasoning_extraction decline, or source change
 - id: safeguard-refusal-not-a-bug
   applies_when: a delegated claude-sonnet-5-5 job's result reports a decline or refusal instead of doing the work
-  guidance: A decline can come from a safety classifier rather than a bug; its categories are cyber, bio, frontier_llm, reasoning_extraction and general_harms, and benign work can trigger general_harms. Finding vulnerabilities in source code is allowed. In Claude Code, a cyber-flagged Sonnet 5.5 request re-runs on Sonnet 5 (shown in the transcript), while a bio-flagged one ends in a refusal because Sonnet 5.5 has no biology fallback model; so a job may have run on a different model than planned, and its observed model must be reported.
+  guidance: A decline can come from a safety classifier rather than a bug; its categories are cyber, bio, frontier_llm, reasoning_extraction and general_harms, and benign work can trigger general_harms. Finding vulnerabilities in source code is allowed. In Claude Code on the Anthropic API, a cyber- or LLM-research-flagged Sonnet 5.5 request can re-run on Sonnet 5, while a bio-flagged one ends in a refusal because Sonnet 5.5 has no biology fallback model. A delegated job fails instead of re-running when switchModelsOnFlag is set to ask each time or no fallback is available. So a job may have run on a different model than planned, and its observed model must be reported.
   basis: provider-guidance
   source: official_sources[0]; official_sources[4]
   evaluation: pending

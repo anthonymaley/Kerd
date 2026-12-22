@@ -47,6 +47,21 @@ The 2026-12-21 addition is an Opus 5.6 profile (`anthropic/opus-5-6.md`), from f
 its prompting guide, what's new page and overview, plus the alias rows of Claude Code's model
 configuration page (read through a fetch worker; its effort section only in summary), beside the unchanged Opus 5.5 profile, which it builds on.
 
+The 2026-12-21 OpenAI additions are a GPT-6.3 Astra profile (`openai/gpt-6-3.md`) and a GPT-6.2
+profile (`openai/gpt-6-2.md`), from full reads of their guides, GPT-6.3 Astra's model page,
+the Codex models page and the model-selection guide, and the relevant parts of the other pages they cite. GPT-6.2 had been missed. The GPT-6 profile's
+tier and effort clauses were revised the same day (prior version in `openai/archive/`). No Kerd
+comparison yet.
+
+The 2026-12-22 additions are a Sonnet 5.6 profile (`anthropic/sonnet-5-6.md`), from full reads of
+its prompting guide and what's new page and the relevant parts of the other pages it cites, beside
+the Sonnet 5.5 profile, which it builds on; and one Gemini profile
+(`google/gemini.md`) for Carbon, Neon, Helium and 3.5 Flash-Lite. The Gemini profile is advice
+only: Kerd has no Gemini route. Neither has a Kerd comparison yet. The same day's Opus 5.6 version
+corrects which Opus runs where, the Fable 5.2 and 5.1 versions send a refusal to a person instead
+of rewording the brief, the Sonnet 5.5 and Fable 5.2 versions update Claude Code's fallback, and the shared Claude version updates only its model list (prior versions in
+`anthropic/archive/`).
+
 ## What is stored
 
 - Concise interpretations of official guidance relevant to Kerd's work.
@@ -65,7 +80,7 @@ Kerd uses, in Kerd's words, with direct provenance back to the official page.
 
 ```yaml
 profile:
-  provider: anthropic | openai
+  provider: anthropic | openai | google
   family: <stable local family key>
   version: YYYY-MM
   applicable_models: [<exact tested or declared model IDs>]

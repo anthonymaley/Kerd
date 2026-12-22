@@ -2,7 +2,7 @@
 profile:
   provider: anthropic
   family: fable-5-1
-  version: 2026-09-27
+  version: 2026-12-22
   applicable_models: [claude-fable-5-1, claude-mythos-5-1]
   official_sources:
     - url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1
@@ -10,14 +10,15 @@ profile:
     - url: https://platform.claude.com/docs/en/build-with-claude/effort
       retrieved: 2026-09-27
   last_evaluated: null
-  supersedes: fable-5-1@2026-09
+  supersedes: fable-5-1@2026-09-27
 ---
 
 # Claude Fable 5.1 profile
 
 The provider says Fable 5 prompts carry over to 5.1 unchanged; the clauses
 below record only the behaviour differences that change how Kerd briefs a
-delegated Fable 5.1 or Mythos 5.1 job.
+delegated Fable 5.1 or Mythos 5.1 job. The 2026-12-22 version changes only what happens
+after a refusal (prior version in `archive/`); its sources were not re-read.
 
 ```yaml
 - id: all-efforts-eligible
@@ -113,11 +114,18 @@ delegated Fable 5.1 or Mythos 5.1 job.
   review_trigger: low-effort research comparison or source change
 - id: safeguard-false-positive-triggers
   applies_when: a coding or review job may hit Fable 5.1's safety classifiers
-  guidance: Ask whether code has bugs rather than whether it compiles, give context or docs for a lesser-known language, and keep base64 data out of what tools return to the job. A refusal on a benign job is a trigger to rephrase along these lines, not a finding about the code.
+  guidance: When the job is to find bugs, ask whether the code has bugs rather than whether it compiles; when the agreed proof is that it compiles, keep that requirement as it is. Give context or docs for a lesser-known language, and keep base64 data out of what tools return to the job. Use this when first writing the brief. A refusal is not a finding about the code.
   basis: provider-guidance
   source: official_sources[0]
   evaluation: pending
   review_trigger: first refusal on a benign Kerd job, or source change
+- id: decline-goes-to-a-person
+  applies_when: a delegated claude-fable-5-1 job declines or refuses the work
+  guidance: "Don't reword the brief to get past the decline; report it as the job's result for a person to decide. This is Kerd policy, not provider guidance."
+  basis: invariant
+  source: Kerd authority rule (a decline is the person's to decide; Conductor's delegated-job rules)
+  evaluation: pending
+  review_trigger: a Kerd authority-rule change
 - id: targeted-edits
   applies_when: a small part of an existing file changes
   guidance: Prefer a surgical edit when it preserves the result; do not rewrite the whole file merely for convenience.

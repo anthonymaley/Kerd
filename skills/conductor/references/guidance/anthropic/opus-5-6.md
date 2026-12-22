@@ -2,7 +2,7 @@
 profile:
   provider: anthropic
   family: opus-5-6
-  version: 2026-12-21
+  version: 2026-12-22
   applicable_models: [claude-opus-5-6]
   official_sources:
     - url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6
@@ -12,9 +12,11 @@ profile:
     - url: https://platform.claude.com/docs/en/models/opus-5-6/overview
       retrieved: 2026-12-21
     - url: https://code.claude.com/docs/en/model-config
-      retrieved: 2026-12-21
+      retrieved: 2026-12-22
+    - url: https://code.claude.com/docs/en/sub-agents
+      retrieved: 2026-12-22
   last_evaluated: null
-  supersedes: null
+  supersedes: opus-5-6@2026-12-21
 ---
 
 # Claude Opus 5.6 profile
@@ -27,7 +29,8 @@ measured evidence (one code-review effort comparison, a frontend trial, a fan-ou
 credited to 5.6. The guide's sample prompts are written for applications that
 call the API; Claude Code builds its own requests, so on Kerd's native route
 (`kerd:opus-<effort>` agents) they are brief wording to try when the behavior
-shows, never text pasted into every brief.
+shows, never text pasted into every brief. The 2026-12-22 version corrects the
+`alias-and-route` clause only (prior version in `archive/`).
 
 ```yaml
 - id: effort-recalibrated
@@ -123,9 +126,9 @@ shows, never text pasted into every brief.
   review_trigger: a Kerd authority-rule change
 - id: alias-and-route
   applies_when: dispatching a kerd:opus-<effort> job or reporting which Opus ran
-  guidance: "Kerd's opus agents ask for the opus alias. Claude Code resolves it to Opus 5.6 from 2.1.354 on the Anthropic API, Bedrock, Google Cloud, Foundry and Claude Platform on AWS (set by the gateway in Claude apps gateway sessions); from 2.1.280 through 2.1.353 it is Opus 5.5 on those providers. ANTHROPIC_DEFAULT_OPUS_MODEL or a full model ID pins another version, an availableModels allowlist can substitute the newest allowed version, and with fast mode on a session defaulting to 5.6 can start on 5.5. The dispatch contract in model-jobs.md (Prepare work the chosen model can do well) still governs: an allowlist that permits no Opus runs the inherited model, and a forced subagent model makes native dispatch non-compliant. Record the requested alias and the observed model from job_evidence.py separately, never the alias as the model, and read the profile for the model that ran."
+  guidance: "Kerd's opus agents ask for the opus alias. Claude Code resolves it to Opus 5.6 from 2.1.354 on the Anthropic API, Claude Platform on AWS, Bedrock, Google Cloud and Foundry (set by the gateway in Claude apps gateway sessions); Mantle and some Bedrock regions can keep an earlier Opus. Through 2.1.353 it was Opus 5.5: from 2.1.280 on the Anthropic API, Claude Platform on AWS, Bedrock and Google Cloud's Agent Platform, and from 2.1.332 on Foundry. When the main conversation itself runs an Opus, the job normally starts on that same version, so a session conducted on Opus 5.5 gets Opus 5.5 workers; an allowlist or a fallback can still change it. ANTHROPIC_DEFAULT_OPUS_MODEL or a full model ID pins another version, an availableModels allowlist can substitute the newest allowed version, and with fast mode on a session defaulting to 5.6 can start on 5.5. The dispatch contract in model-jobs.md (Prepare work the chosen model can do well) still governs: an allowlist that permits no Opus runs the inherited model, and a forced subagent model makes native dispatch non-compliant. Record the requested alias and the observed model from job_evidence.py separately, never the alias as the model, and read the profile for the model that ran."
   basis: provider-guidance
-  source: official_sources[3]
+  source: official_sources[3]; official_sources[4]
   evaluation: pending
   review_trigger: a Claude Code alias change or source change
 ```
@@ -146,7 +149,7 @@ Kerd-owned example delta from the opus-5-5 rendering:
 ```yaml
 # native Claude Code dispatch (the Agent call names both keys)
 subagent_type: kerd:opus-medium
-model: opus          # resolves to claude-opus-5-6 from Claude Code 2.1.354; record the observed model
+model: opus          # usually claude-opus-5-6 from Claude Code 2.1.354 (see alias-and-route); record the observed model
 ```
 
 ```yaml
