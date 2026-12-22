@@ -591,21 +591,21 @@ visibility. Illustrative rows, not model defaults or jobs to manufacture:
 
 | Task | Who | Model requested | Effort | Status |
 | --- | --- | --- | --- | --- |
-| Check transport mutations | An agent | Sonnet (5.5 on the Anthropic API) | medium | Preparing |
-| Survey API callers | An agent | Opus 5.5 | high | Preparing |
+| Check transport mutations | An agent | Sonnet (5.6 on the Anthropic API) | medium | Preparing |
+| Survey API callers | An agent | Opus 5.6 | high | Preparing |
 | Review implementation (cadence: before-push) | Your Codex partner | Existing session; model unverified | Unverified | Waiting for implementation |
 
 Fit · Check transport mutations — needs a bounded, command-checkable edit; Sonnet
 at medium because the step is fully specified.
 Fit · Survey API callers — needs judgment across call sites that differ in intent;
-Opus 5.5 at high, above its medium default, because misclassifying a caller would mislead the design.
+Opus 5.6 at high, above its medium default, because misclassifying a caller would mislead the design.
 Fit · Review implementation — needs an independent reading by a different model;
 the established Codex partner, scheduled by its recorded review cadence.
 
 Both agent rows above name a concrete model family and a concrete effort level, because
 their `Agent` calls will carry that model and the matching `kerd:<model>-<effort>` (`kerd:haiku-<low|medium|high>` for Haiku 5.5; plain `kerd:haiku` only in a session that predates them); a
-family alias such as `sonnet` resolves by provider (Sonnet 5.5 on the Anthropic API,
-an older Sonnet elsewhere, or the main conversation's own Sonnet when it runs one),
+family alias such as `sonnet` resolves by Claude Code version and provider (Sonnet 5.6 from 2.1.354,
+an older Sonnet before that, or the main conversation's own Sonnet when it runs one),
 so the grid says where it resolves when known and the report names the observed
 model from `job_evidence.py`, never the alias. An
 inherited or unnamed model is not a valid plan for any native Claude dispatch,

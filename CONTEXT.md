@@ -51,7 +51,7 @@ Codex users install with `codex plugin marketplace add anthonymaley/Kerd --ref c
 - Conductor rolls its own Claude chat in tmux, never the person; nothing typed into Claude, no Stop hook (2026-09-24/25; 0.154.0–1).
 - When agreed work is finished with nothing outstanding, Claude runs Switch Out itself; never asks "Run Switch Out now?" (2026-10-03).
 - Claude sees its own context token count every session; when to Switch Out is otherwise his call (2026-09-24; 0.153.0, narrowed above).
-- Conductor runs on Opus 5.5 at medium by default; Kerd advises session setup, never changes it (2026-09-24; 0.152.0).
+- Conductor runs on Opus 5.6 at medium by default, untested on Kerd work; Kerd advises session setup, never changes it (2026-12-22; 0.209.0).
 - The explanatory and learning output styles are off on this machine (2026-09-24).
 - Conductor builds with its own host's workers and the other provider reviews; a cross-provider builder is an approved exception, called a trial (2026-09-24; 0.151.0).
 - The "prove Kerd first" hold is lifted; lifting it invites nobody and announces nothing (2026-09-23).

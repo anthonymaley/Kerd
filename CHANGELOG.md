@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.209.0
+
+**Conductor has advice for the newest Claude, GPT and Gemini models.** From Claude Code 2.1.354, Kerd's Sonnet jobs
+normally run Sonnet 5.6, depending on your session and provider. Its new profile starts at medium effort and asks for a
+complete final report and changes that stay within the task. New profiles also cover GPT-6.3 Astra and GPT-6.2, and the
+GPT-6 profile's model and effort advice is updated. A Gemini page covers Carbon, Neon, Helium and 3.5 Flash-Lite as
+advice only: Conductor can say which one fits and write a brief you run yourself, but Kerd can't run Gemini. Kerd now
+recommends Opus 5.6 instead of Opus 5.5 for the session that conducts, still at medium effort, and still never changes
+your session itself. When your session runs an Opus, its Opus workers normally start on that same version; Conductor
+checks which model actually ran. If a Fable job is refused, it asks you instead of rewording the brief. The model facts
+come from the providers' pages read on 2026-12-21 and 2026-12-22; Kerd has not yet compared the newly covered models on its own work.
+
 ## 0.208.0
 
 **0.208.0: Conductor briefs Claude Opus 5.6 from its own profile.** Anthropic released Opus 5.6 on 2026-12-21. Conductor now has a profile for it (`anthropic/opus-5-6.md`), read from Anthropic's prompting guide, what's new page and overview. It builds on the Opus 5.5 profile and records only what changes: effort levels keep their names and medium default but are recalibrated, so 5.5's effort evidence does not carry over; reading jobs can read more than they need; writing is terser and can run past word limits; bare numbers at low or medium effort are worth working out; time estimates assume the model does the work; more refusals in biology, some LLM-development and some cryptography research. Anthropic's sample prompts are treated as wording to try when a behavior shows, not added to every brief, and the "fewer check-ins" text is not adopted by default because it weakens instruction-following. Model choice gains an Opus 5.6 row and says which Opus the `opus` name runs: 5.6 from Claude Code 2.1.354, 5.5 before it. The conducting-session advice (Opus 5.5 at medium) is unchanged.

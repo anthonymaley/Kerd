@@ -6,14 +6,14 @@
 
 | Rank | Task id | Task | Outcome | Status | ETA | Depends on |
 |---|---|---|---|---|---|---|
-| 1 | gpt-6-3-astra | GPT-6.3 Astra in Conductor's OpenAI guidance (Codex), like Opus 5.6 | Profile/row from OpenAI's docs; release on his go | queued (his ask 2026-12-21 17:08) | <1 sitting | — (0.208.0 shipped) |
+| 1 | gpt-6-3-astra | GPT-6.3 Astra in Conductor's OpenAI guidance (Codex), like Opus 5.6 | New GPT, Claude Sonnet 5.6 and Gemini advice released as 0.209.0, online list refreshed | in progress (final review; release 0.209.0 approved 2026-12-22) | <1 sitting | — |
+| 2 | gemini-neon-carbon | Gemini Neon and Carbon: Kerd's first Gemini guidance | Gemini page and model list rows, advice only, released in 0.209.0 | in progress (final review; release 0.209.0 approved 2026-12-22) | ~1 sitting | gpt-6-3-astra |
 | 3 | slim-switch-in | [Slimmer Switch In (option 3)](docs/design/switch-in-slim.md) | Arrival loads ~6-8k of Kerd instructions instead of ~21k; release on his go | queued (after Sat 2026-12-05 17:00 reset) | ~1 sitting | — |
 | 4 | stall-design | [Ordinary decisions should not stall projects (design paper)](TODO.md) | Paper for his decision; nothing built | queued | ~1 sitting | — |
 | 5 | records-spec | [SAM/Intersect records-format spec](TODO.md) | Published spec with a format version | queued | unknown | — |
-| 2 | gemini-neon-carbon | Gemini Neon and Carbon: Kerd's first Gemini guidance | Advice only: a Gemini profile and model-choice rows from Google's docs, no Gemini route (his picker yes 2026-12-21 17:2x); release on his go | queued (his ask 2026-12-21 17:08) | ~1 sitting | gpt-6-3-astra |
 | 6 | site-newer-features | Site: Capabilities section on the "Needs you" status line (0.205.0) and question bubbles with a picker (0.207.0) | Draft shown to him before any push; his yes 2026-12-12 | queued (after Sat 2026-12-12 17:00 reset) | <1 sitting | — |
 
-Updated: 2026-12-21T17:45:00-05:00 (ranks by his 2026-12-21 order: Astra, then Gemini advice-only; row order in the table is not the rank)
+Updated: 2026-12-22T17:00:09-05:00
 
 - **You: updates after 0.208.0 (his hands, 2026-12-21).** Claude Code here is 2.1.352; `opus` and `sonnet` reach Opus 5.6 / Sonnet 5.6 only from 2.1.354. Update Claude Code, the Kerd plugin (0.208.0) and his Codex (on 0.188.1). Sonnet 5.6 has no Kerd profile yet (proposed after Gemini). `notes:opus-5-6/work.md`.
 

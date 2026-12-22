@@ -12,6 +12,7 @@ ruling so history is searchable by subject; find the entry by its opening words.
 
 ## Index of rulings, newest first
 
+1. CONDUCTOR RUNS ON OPUS 5.6, STILL AT MEDIUM EFFORT BY DEFAULT, MARKED UNTESTED ON KERD WORK; KERD STILL ADVISES THE SESSION SETUP AND NEVER CHANGES THE SESSION — Anthony, 2026-12-22 (picker); released 0.209.0. Replaces the model in the 2026-09-24 Opus 5.5 ruling below.
 1. TWO DEFAULTS THAT SHIPPED ON CLAUDE'S CALL STAY: `measure` REFUSES A SOURCE OUTSIDE `--scope` (0.194.0) AND `retire` REFUSES A BINDING UNDER AN HOUR OLD WHOSE LAUNCH IS UNCONFIRMED (0.193.0) — Anthony, 2026-11-14 11:51 ("y"; weekly review #5).
 1. INTERSECT IS THIS MACHINE'S DIAGRAM DEFAULT, ON WHITE PAPER FOR EVERY KERD USER; THE KERD LOOK STAYS SAVED AND REMAINS THE SITE'S LOOK; AFTER A diagram-design UPDATE, RELOAD intersect.md — Anthony, 2026-10-15 09:41 ("keep intersect"), white paper 2026-10-16 08:31; released 0.186.0. Replaces the 2026-09-21 Kerd-look ruling below ("the only diagram theme on this machine").
 1. A SONNET 5.5 READER THAT GRADES OR SCANS AGAINST A BRIEF, WITH CONDUCTOR CHECKING EVERY FINDING, RUNS AT MEDIUM; HIGH STAYS WHERE COMPLETENESS IS THE RESULT — Anthony, 2026-10-08 14:49; released 0.179.0.
@@ -33,7 +34,7 @@ ruling so history is searchable by subject; find the entry by its opening words.
 1. A PUBLIC REPO'S WORKING NOTES LIVE IN THE PRIVATE VAULT, SAVED LIKE ANY RECORD; KERD SETS `work_notes: "vault"` AND STAGES ITS COMMITS BY NAME ONLY — Anthony, 2026-09-25 16:18–16:26; released 0.157.0.
 1. CONDUCTOR ROLLS ITS OWN CLAUDE CHAT: AT A SAFE BOUNDARY PAST 50% OF THE DECLARED WINDOW IT SAVES ITS PLACE AND TMUX RESTARTS ITS PANE INTO A FRESH `claude` ON THE SAME MODEL, EFFORT AND PERMISSION MODE; NEVER THE PERSON, TMUX ONLY (ONE LINE TO RUN ELSEWHERE), NOTHING TYPED INTO CLAUDE, NO STOP HOOK — Anthony, 2026-09-24 21:24–22:13 and 2026-09-25 08:02; released in 0.154.0 and 0.154.1
 1. CLAUDE SEES ITS OWN CONTEXT READING, AUTOMATICALLY, IN EVERY SESSION: A KERD HOOK REPORTS TOKENS IN USE AT EVERY PROMPT AND PERIODICALLY DURING LONG TURNS; WHEN TO SWITCH OUT STAYS THE PERSON'S CALL — Anthony, 2026-09-24 15:27 and 15:28; released in 0.153.0. (Narrowed 2026-10-03 17:08 and 17:49: when the agreed work is finished, Claude runs Switch Out itself.) Supersedes the "no status-line bridge, no interactive notice" part of the 2026-09-15 context-pressure ruling.
-1. CONDUCTOR RUNS ON OPUS 5.5, AT MEDIUM EFFORT BY DEFAULT, AND IS SET UP FROM ANTHROPIC'S OWN GUIDANCE FOR IT; KERD ADVISES THE SESSION SETUP BUT NEVER CHANGES THE SESSION ITSELF — Anthony, 2026-09-24 13:01; released in 0.152.0
+1. **Superseded:** 2026-12-22 by the Opus 5.6 ruling above (model only). CONDUCTOR RUNS ON OPUS 5.5, AT MEDIUM EFFORT BY DEFAULT, AND IS SET UP FROM ANTHROPIC'S OWN GUIDANCE FOR IT; KERD ADVISES THE SESSION SETUP BUT NEVER CHANGES THE SESSION ITSELF — Anthony, 2026-09-24 13:01; released in 0.152.0
 1. THE EXPLANATORY AND LEARNING OUTPUT STYLES ARE OFF ON THIS MACHINE — Anthony, 2026-09-24 10:37, "y". Machine setup, not Kerd.
 1. CONDUCTOR BUILDS WITH ITS OWN HOST'S WORKERS AND THE OTHER PROVIDER REVIEWS; A CROSS-PROVIDER IMPLEMENTATION WORKER IS AN EXCEPTION THE PERSON ASKS FOR OR APPROVES, WITH A CONCRETE REASON, CALLED A TRIAL WITHOUT COMPARATIVE EVIDENCE; NO ROUTING FRAMEWORK OR PROVIDER QUOTAS — Anthony, 2026-09-24 09:10, "lets do"; released in 0.151.0
 1. THE 2026-09-13 "PROVE KERD FIRST" HOLD IS LIFTED: ROWS 1 TO 5 OF ITS VERIFICATION LIST EACH CARRY AN OBSERVATION; LAUNCH STEP 2 AND THE DEFERRED CODEX PICKUP ARE NO LONGER BLOCKED — Anthony, 2026-09-23 18:19, "y"; supersedes ruling 28
@@ -248,6 +249,13 @@ ruling so history is searchable by subject; find the entry by its opening words.
 193. TODO is forward-only
 ## Entries, newest first
 
+- **Conductor runs on Opus 5.6, still at medium effort by default — Anthony, 2026-12-22, picker answer "Yes, Opus 5.6
+  (Recommended)".** Anthropic released Opus 5.6 on 2026-12-21, calls it the model to start with for most workloads, and
+  charges the same as for 5.5; its default effort is medium. Claude Code's `opus` runs it from 2.1.354. The advice is
+  marked untested: Kerd has no comparison of 5.6 against 5.5 as conductor, and effort levels are calibrated differently.
+  Supersedes the model in the 2026-09-24 ruling; its other half stands: Kerd advises the session setup and never
+  changes the session itself. Released in 0.209.0.
+
 - **Two defaults that shipped on Claude's call stay as built (Anthony, 2026-11-14 11:51, "y" to keeping both).** From
   the first weekly review's #5 (`notes:weekly-review/2026-11-13.md`): behaviour that shipped without his look. `measure`
   refuses a project source outside `--scope` (0.194.0; before it `measure` never blocked), because the scoped check
@@ -356,7 +364,7 @@ ruling so history is searchable by subject; find the entry by its opening words.
   status-line bridge, no interactive notice" clause of the 2026-09-15 context-pressure ruling;
   its other parts stand: no compaction, and the person decides when an interactive session
   switches out.
-- **Conductor runs on Opus 5.5, at medium by default, set up from Anthropic's guidance —
+- **Superseded:** 2026-12-22 by the Opus 5.6 ruling (model only). **Conductor runs on Opus 5.5, at medium by default, set up from Anthropic's guidance —
   Anthony, 2026-09-24 13:01.** During the Opus 5.5 deep dive he wrote: "we should leverage 5.5
   as conductor as its more efficient but make sure we are getting the best out it based on
   guidance." Claude read the provider's Opus 5.5 prompting guide, effort page, model overview
