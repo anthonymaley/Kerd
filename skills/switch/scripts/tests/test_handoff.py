@@ -687,6 +687,10 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(handoff.HandoffError, "must be saved, unchanged"):
             handoff.prepare(self.dest, self.branch, "mine/rec.md", files=["notes:plan.md"], scope=["mine"],
                             preserve=["kivna/vault.json"])
+        with self.assertRaisesRegex(handoff.HandoffError, "must be saved, unchanged") as refused:
+            handoff.prepare(self.dest, self.branch, "mine/rec.md", files=["notes:plan.md"],
+                            preserve=["kivna/vault.json"])  # and with no scope
+        self.assertNotIn("scope", str(refused.exception))
 
     def test_scoped_config_refusal_comes_before_any_fast_forward(self):
         self.shared_vault()
@@ -1162,6 +1166,8 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(handoff.HandoffError,
                                     f"notes changed after this Out \\(recorded {saved}, now {changed}\\)"):
             handoff.pickup(self.dest, self.branch, "notes:plan.md", sync=True, notes_commit=saved)
+        self.assertEqual(self.git(vault, "rev-parse", "HEAD"), elsewhere)  # fetched and refused, never merged
+        handoff.pickup(self.dest, self.branch, "notes:plan.md", sync=True, notes_commit=changed)
         with self.assertRaisesRegex(handoff.HandoffError, "notes changed after this Out"):
             handoff.prepare(self.dest, self.branch, "record.md", sections=[("notes:plan.md", "## Now")],
                             notes_commit=saved)

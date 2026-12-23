@@ -20,7 +20,9 @@ CONDUCTOR = SKILLS / "conductor" / "SKILL.md"
 SWITCH = SKILLS / "switch" / "SKILL.md"
 AGENT = SKILLS / "agent" / "SKILL.md"
 IN = SKILLS / "switch" / "references" / "in.md"
-JOURNEY = SKILLS / "conductor" / "references" / "journey.md"
+# The detail moved from journey.md to questions.md when Conductor was split by stage.
+QUESTIONS = SKILLS / "conductor" / "references" / "questions.md"
+FINISH = SKILLS / "conductor" / "references" / "finish.md"
 README = ROOT / "README.md"
 
 RULE = (
@@ -54,12 +56,13 @@ def flat(text):
 def read(path):
     text = path.read_text(encoding="utf-8")
     if path == IN:
-        text += "\n" + (IN.parent / "in-detail.md").read_text(encoding="utf-8")
+        # Switch In is one guide plus the ones it opens for a flag; the rule may sit in any of them.
+        text = "\n".join(p.read_text(encoding="utf-8") for p in [IN, *sorted(IN.parent.glob("in-*.md"))])
     return flat(text)
 
 
-def journey_section(heading):
-    text = JOURNEY.read_text(encoding="utf-8")
+def guide_section(heading):
+    text = QUESTIONS.read_text(encoding="utf-8")
     start = text.index(heading + "\n")
     rest = text[start + len(heading) + 1:]
     end = re.search(r"^#{2,3} ", rest, re.M)
@@ -68,9 +71,9 @@ def journey_section(heading):
 
 class RestateRuleTests(unittest.TestCase):
     def test_conductor_switch_and_agent_carry_the_same_rule(self):
-        for path, link in ((CONDUCTOR, "references/journey.md#restate-dont-repeat"),
-                           (SWITCH, "../conductor/references/journey.md#restate-dont-repeat"),
-                           (AGENT, "../conductor/references/journey.md#restate-dont-repeat")):
+        for path, link in ((CONDUCTOR, "references/questions.md#restate-dont-repeat"),
+                           (SWITCH, "../conductor/references/questions.md#restate-dont-repeat"),
+                           (AGENT, "../conductor/references/questions.md#restate-dont-repeat")):
             with self.subTest(skill=path.parent.name):
                 text = path.read_text(encoding="utf-8")
                 self.assertEqual(text.count(RULE.format(link=link)), 1)
@@ -106,15 +109,14 @@ class RestateRuleTests(unittest.TestCase):
 
 class RestateGuideTests(unittest.TestCase):
     def setUp(self):
-        self.section = journey_section("### Restate, don't repeat")
+        self.section = guide_section("### Restate, don't repeat")
 
     def test_the_guide_section_exists_and_is_listed(self):
-        text = JOURNEY.read_text(encoding="utf-8")
-        self.assertIn("  - [Restate, don't repeat](#restate-dont-repeat): an open question is restated "
+        text = QUESTIONS.read_text(encoding="utf-8")
+        self.assertIn("- [Restate, don't repeat](#restate-dont-repeat): an open question is restated "
                       "as its full bubble, never one line;", text)
         self.assertIn('<a id="ask-once"></a>', text)
         self.assertLess(text.index("## Question surface and host adaptation"), text.index("### Restate, don't repeat"))
-        self.assertLess(text.index("### Restate, don't repeat"), text.index("## Visuals belong throughout"))
 
     def test_restated_as_the_full_bubble_never_a_line_time_or_pointer(self):
         for phrase in ("A question's decision block is shown once.",
@@ -131,15 +133,13 @@ class RestateGuideTests(unittest.TestCase):
         for phrase in ("ends with one bubble per item waiting on them, each written out in full, "
                        "followed by the picker where it applies",
                        "There is no `NEEDS YOU` / `STILL NEEDS YOU` text block: the bubble is the marker",
-                       "“i think we need better question prompts still”",
                        "Every other turn ends with “Nothing needs you” plus what happens next",
                        "The quiet endings stay as they are: Switch Out's closing box and an agreed completion.",
                        "scripts/needs.py set --project <project> \"<short label>\"",
-                       "`needs.py clear --project <project>`",
-                       "so `cos.py ask` stays as it is."):
+                       "`needs.py clear --project <project>`"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.section)
-        self.assertNotIn("Precedence: a scheduled", flat(JOURNEY.read_text(encoding="utf-8")))
+        self.assertNotIn("Precedence: a scheduled", flat(QUESTIONS.read_text(encoding="utf-8")))
 
     def test_a_quiet_scheduled_check_carries_the_bubble_without_a_picker(self):
         self.assertIn("finds nothing new ends on one line naming the next check and when it runs "
@@ -155,7 +155,7 @@ class RestateGuideTests(unittest.TestCase):
                       "the same order as a quiet scheduled check.", self.section)
         self.assertIn("Nothing follows Switch Out's box: a question still open at Out is its full bubble "
                       "placed just above the box", self.section)
-        self.assertIn("Switch In's arrival question stays fixed by design", self.section)
+        self.assertIn("Switch In’s fixed “Start a Conductor session?” stays as it is.", read(QUESTIONS))
         self.assertIn("A question still waiting from an earlier sitting is not dropped at arrival",
                       self.section)
         self.assertIn("its full bubble is placed just above the box and the box's next step names it",
@@ -170,10 +170,10 @@ class RestateGuideTests(unittest.TestCase):
                       "questions, the weekly review line when shown", read(IN))
         self.assertIn("A third or later waiting question stays on screen in Open work, is answered by "
                       "typing, and leads the next arrival's picker.", read(IN))
-        self.assertIn("A decision still gets its decision block the first time it is put", self.section)
-        self.assertIn("A declined Switch Out keeps its own rule", self.section)
-        self.assertIn("For ordinary In, **“Start a Conductor session?”** ends the screen, once",
-                      read(JOURNEY))
+        self.assertIn("it never appears without the block above it the first time it is asked, or when a "
+                      "fact behind it changes", read(QUESTIONS))
+        self.assertIn("A declined Switch Out is not asked again as filler", read(FINISH))
+        self.assertIn("The screen ends on the single question, as a bold speech-bubble blockquote", read(IN))
 
     def test_with_a_chief_of_staff_the_table_never_replaces_asking_here(self):
         self.assertIn("goes in the project's `### Asks` table through `cos.py ask`, never by hand",
@@ -197,14 +197,14 @@ class RestateGuideTests(unittest.TestCase):
         self.assertIn("Ordinary In always supplies this question", guide)
 
     def test_report_and_finish_endings_point_at_it(self):
-        journey = read(JOURNEY)
-        self.assertIn("again with its block: the turn ends on the same full bubble (and picker), as "
-                      "[restate, don't repeat](#restate-dont-repeat) says.", journey)
-        self.assertIn("still open does not get its decision block again: the turn ends on its same full "
-                      "bubble ([restate, don't repeat](#restate-dont-repeat)).", journey)
-        for old in OLD_FORMS[:3]:
-            with self.subTest(old=old):
-                self.assertNotIn(old, journey.replace("“▌ STILL NEEDS YOU: Mac credentials", ""))
+        # The report shape moved into SKILL.md, whose own restate rule sits above it.
+        self.assertIn("the turn ends on a bubble asking exactly that, in the same words, its decision block "
+                      "once: one already asked and unanswered ends the turn on the same full bubble again",
+                      read(CONDUCTOR))
+        for path in sorted((SKILLS / "conductor" / "references").glob("*.md")):
+            for old in OLD_FORMS[:3]:
+                with self.subTest(guide=path.name, old=old):
+                    self.assertNotIn(old, read(path))
 
     def test_feed_is_per_session(self):
         self.assertIn("`needs.py set` refuses without a session id", self.section)
@@ -226,7 +226,7 @@ class BubbleFormTests(unittest.TestCase):
     """The bubble stands on its own, and a choice gets a picker (2026-11-29 09:45)."""
 
     def setUp(self):
-        self.surface = journey_section("## Question surface and host adaptation")
+        self.surface = guide_section("## Question surface and host adaptation")
 
     def test_the_bubble_names_project_window_and_outcomes(self):
         self.assertIn("`> 💬 **<Project>: <the question>? (answer in <window>)** Yes = <what happens> · "

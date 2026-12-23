@@ -13,6 +13,7 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[4]
 ORCHESTRATION = REPO / "skills" / "conductor" / "references" / "orchestration.md"
+REVIEW = REPO / "skills" / "conductor" / "references" / "review.md"
 WEEKLY = REPO / "skills" / "conductor" / "references" / "weekly-review.md"
 AGENT_SKILL = REPO / "skills" / "agent" / "SKILL.md"
 USER_GUIDE = REPO / "skills" / "agent" / "references" / "user-guide.md"
@@ -24,13 +25,14 @@ def flat(path):
     """Whitespace-normalized text, so a rewrap of the prose is not a rule change."""
     text = path.read_text(encoding="utf-8")
     if path == SWITCH_IN:
-        text += "\n" + (path.parent / "in-detail.md").read_text(encoding="utf-8")
+        # Switch In is one guide plus the ones it opens for a flag; the rule may sit in any of them.
+        text = "\n".join(p.read_text(encoding="utf-8") for p in [path, *sorted(path.parent.glob("in-*.md"))])
     return " ".join(text.split())
 
 
 class ConductorPlansFreshReviewTests(unittest.TestCase):
     def setUp(self):
-        self.text = flat(ORCHESTRATION)
+        self.text = flat(REVIEW)
 
     def test_fresh_record_briefed_reviewer_is_the_default(self):
         for phrase in (
@@ -151,15 +153,15 @@ class ReviewDefaultPointersTests(unittest.TestCase):
             "a fresh Codex reviewer when Claude builds (the usual case in Claude Code), a fresh Claude reviewer when Codex builds. "
             "When the other provider can't start, it goes to a fresh reviewer on a different model of the same provider, said as such."
         )
-        orchestration = flat(ORCHESTRATION)
+        review = flat(REVIEW)
         model_choice = flat(REPO / "skills" / "conductor" / "references" / "guidance" / "model-choice.md")
-        self.assertIn(shared, orchestration)
+        self.assertIn(shared, review)
         self.assertIn(shared, model_choice)
-        self.assertNotIn("fresh Claude reviewer on a different model when Codex cannot start", orchestration)
+        self.assertNotIn("fresh Claude reviewer on a different model when Codex cannot start", review)
 
-    def test_execution_makes_reviews_the_exception(self):
-        text = flat(REPO / "skills" / "conductor" / "references" / "execution.md")
-        self.assertIn("reviews are the exception, going to a fresh, record-briefed reviewer by default", text)
+    def test_splitting_work_makes_reviews_the_exception(self):
+        # Moved with job splitting from execution.md to the staffing guide.
+        self.assertIn("Reviews are the exception: they go to a fresh, record-briefed reviewer by default.", flat(ORCHESTRATION))
 
 
 class WeeklyReviewCountsStallsTests(unittest.TestCase):

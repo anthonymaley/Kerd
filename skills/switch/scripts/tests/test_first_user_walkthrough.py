@@ -35,8 +35,6 @@ def flat(text):
 
 def guide(rel):
     text = (SWITCH / rel).read_text(encoding="utf-8")
-    if rel == "references/in.md":
-        text += "\n" + (SWITCH / "references/in-detail.md").read_text(encoding="utf-8")
     return flat(text)
 
 
@@ -122,11 +120,6 @@ class NoRemoteOutTests(unittest.TestCase):
                 self.assertIn(phrase, out)
         for gone in ("backup elsewhere", "Git has no remote copy"):
             self.assertNotIn(gone, out)
-        skill = guide("SKILL.md")
-        self.assertIn("a project or vault with no remote configured records `local_only`, seen as "
-                      "`boundary_local_only`", skill)
-        self.assertIn("or a committed or remote-verified save with `handoff_ready: true` and "
-                      "`boundary: \"local_only\"`", skill)
 
     def test_every_repo_gets_a_verdict_and_reads_fail_closed(self):
         # Review round 2, items 2 and 3, and the fail-closed sweep.
@@ -253,8 +246,6 @@ class MissingRecordsOutTests(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, out)
-        self.assertIn("A missing `kivna/sessions/<date>.md` or `TODO.md` (with a `## Now` section) is "
-                      "created by Out and named in the box", guide("SKILL.md"))
 
 
     def test_when_they_cannot_be_created_the_reading_set_uses_what_exists(self):
@@ -318,19 +309,15 @@ class FirstArrivalTests(unittest.TestCase):
 
     def test_the_guide_says_when(self):
         text = guide("references/in.md")
-        self.assertIn("set `first_arrival: true` and `restored: \"yes\"`", text)
-        # Review round 1, items 7 and 8: the evidence, and the exception to "always render".
-        for phrase in (
-            "only when successful reads confirm that `CONTEXT.md`, `TODO.md` and `kivna/sessions/` "
-            "are all absent and no work record is linked or known.",
-            "A location that cannot be inspected (an unreadable folder, a failed read) is not absence: "
-            "use `restored: \"partial\"` with the gap in `restore_note`, and never `first_arrival`.",
-            "except on a first arrival (`first_arrival: true`), where the one plain line replaces them all;",
-        ):
-            with self.subTest(phrase=phrase):
-                self.assertIn(phrase, text)
-        self.assertIn("“Kerd has nothing saved here yet. Tell me what you want to work on and "
-                      "Conductor will shape it with you.”", text)
+        # The arrival script gathers the evidence (test_arrive.py); the renderer writes the one line (above).
+        self.assertIn("- `first_arrival`: `true` only when that fact is yes, with `restored: \"yes\"`, "
+                      "even beside a `Note:`", text)
+        self.assertIn("Unknown: `restored: \"partial\"`, the reason in `restore_note`.", text)
+        by_hand = guide("references/in-blocked.md")
+        self.assertIn("6. **First arrival** only when successful looks show no `CONTEXT.md`, no `TODO.md`, no "
+                      "`kivna/sessions/` and no work record. A place you couldn't look in is not empty: "
+                      "`restored: \"partial\"`.", by_hand)
+        self.assertIn("Never set `first_arrival` on a partial arrival.", by_hand)
 
 
 class OwnerIsYouTests(unittest.TestCase):
@@ -344,17 +331,15 @@ class OwnerIsYouTests(unittest.TestCase):
                 self.assertNotIn("Tony:", text)
 
     def test_owner_placeholders_say_you(self):
-        text = guide("references/in.md")
-        self.assertNotIn("<Person>", text)
+        text = guide("references/in-team.md")
+        self.assertNotIn("<Person>", text + guide("references/in.md"))
         self.assertIn("“You: retire N stale pairings (<aliases or count>), set aside, recoverable”", text)
         self.assertIn("“You: look at the Codex <role> window", text)
 
     def test_the_rule_is_stated(self):
         text = guide("references/in.md")
-        self.assertIn("The person at the keyboard is “You:”, not their name, nickname or account name.", text)
-        self.assertIn("A named owner appears only when the records name someone else as that item's owner.",
-                      text)
-        self.assertIn("(“You: check the stats panel on the TV”)", text)
+        self.assertIn("“You:” marks what the person at the keyboard owns, never their name; name another owner "
+                      "only when the records do.", text)
 
 
 class InlineCodeTests(unittest.TestCase):
@@ -396,12 +381,14 @@ class InlineCodeTests(unittest.TestCase):
 class HandoverExampleTests(unittest.TestCase):
     """P2 review: model/effort evidence is for dispatched jobs, not inline work."""
 
-    def test_model_effort_evidence_is_conditional(self):
+    def test_the_handover_asks_for_no_model_or_effort_evidence(self):
+        """Conductor's own guide says which jobs show it, so In's example says nothing about it."""
         text = guide("references/in.md")
-        self.assertIn("with current model/effort evidence only for jobs dispatched to contributors "
-                      "(one task Conductor does itself gets one plain line instead; a saved preference "
-                      "for less technical detail drops the stage label too)", text)
-        self.assertNotIn("Shape, current model/effort evidence, owner", text)
+        self.assertIn("“Start the approved alert design from the restored record. Design only; no "
+                      "deployment. Don't repeat pickup.”", text)
+        self.assertNotIn("effort evidence", text)
+        orchestration = guide("../conductor/references/orchestration.md")
+        self.assertIn("**Work Conductor does itself gets one plain line**", orchestration)
 
 
 class PhaseCarriesTests(unittest.TestCase):
@@ -412,11 +399,11 @@ class PhaseCarriesTests(unittest.TestCase):
         self.assertIn("write the same words into the start point's current section as one line, "
                       "`Phase: <phase>`, before the last commit", guide("references/out.md"))
         text = guide("references/in.md")
-        self.assertIn("when the item has none, the `Phase:` line the start point records (Out writes it "
-                      "there), and `null` only when neither exists", text)
-        self.assertIn("or the start point's recorded `Phase:` line when the item has none", text)
-        self.assertIn("a start point that cannot be read is a restoration gap (`restored: \"partial\"`), "
-                      "not a missing phase", text)
+        self.assertIn("- `phase`: the recommended item's stage, else the `Phase` fact.", text)
+        self.assertIn("`unknown: <reason>` goes in ATTENTION as not known, never as none.", text)
+        # An unreadable start point is a gap in the restore, not a project with no phase.
+        self.assertIn("`partial` or `no` only for a real gap in them, named in `restore_note`; a start point "
+                      "that couldn't be read is always one.", text)
 
 
 if __name__ == "__main__":

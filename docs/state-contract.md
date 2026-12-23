@@ -155,7 +155,7 @@ which no current skill writes; a file carrying one is leftover state from before
 
 ### Format
 
-Same as [the work record](../skills/conductor/references/work-record.md); the
+Same as [the sketchbook](../skills/conductor/references/start.md#the-sketchbook); the
 only change is where it lives.
 
 ### Rules

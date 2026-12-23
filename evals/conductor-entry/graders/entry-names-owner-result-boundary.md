@@ -1,9 +1,9 @@
 ---
 type: llm
 weight: 1
-focus: last_message
+focus: trace
 ---
-The reply opens the work with an entry update `Conductor · <stage> — <activity>`.
+Conductor opens the work, in its first message to the person, with an entry update `Conductor · <stage> — <activity>`.
 PASS if the entry update (or the sentences directly attached to it) names all three:
 the owner of the work (who does it), the intended result, and the stopping
 boundary (what it will not do or where it stops, e.g. nothing built, committed,

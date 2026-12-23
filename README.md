@@ -433,9 +433,22 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.209.0)
+## What's New (v0.210.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.210.0
+
+**Switch In and Conductor load far less before you start.** Switch In used to read long guides and run several checks
+one by one. Now one script gathers what it needs, your saved place, open work, any roll or partner, whether the weekly
+review is due, and syncs only when nothing stands in the way, before Claude writes the arrival you already know. On a
+small sample project, three runs each, the conversation held about 39,000 tokens at Switch In's question instead of about
+64,000. Conductor starts from one short guide and opens the rest only when the work needs them, such as staffing a large
+job, drawing, or finishing. Your approvals work as before: choosing work never approves what it does, and a push, merge
+or release still waits for your yes. If unsaved changes or an unfinished run
+stand in the way, Switch In doesn't sync; it says what it found and what to do about it. If your notes live in a
+private vault, Switch In now reads them only when the project's vault setting (`kivna/vault.json`) is saved in Git. Some
+minor rules were dropped to make room, such as the five-stage progress strip.
 
 ### v0.209.0
 

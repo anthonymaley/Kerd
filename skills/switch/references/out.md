@@ -63,7 +63,7 @@ particular partner has read it; Agent resolves live identities separately.
 
 The owner is the session the person asked to run Out, or the session controlling
 the agreed work when it starts Out itself at the end of finished work (Conductor's
-[One clear finish](../../conductor/references/journey.md#one-clear-finish)); a
+[One clear finish](../../conductor/references/finish.md#one-clear-finish)); a
 contributing partner session never starts one. If another Out owner is
 already known, return this session's account to that owner instead of rewriting
 shared pointers. If both sessions were asked to own the closeout, the person
@@ -158,7 +158,7 @@ from it, whether or not Conductor ran: for each piece of work the sitting moved
 forward, the Out owner adds what the sitting settled and the record is missing.
 Reuse any existing record for that work. Where substantial work has none, the Out
 owner starts one at `docs/work/<slug>/work.md` from Conductor's
-[writing aid](../../conductor/references/work-record.md); a small fix needs none.
+[writing aid](../../conductor/references/start.md#the-sketchbook); a small fix needs none.
 When `kivna/vault.json` sets `work_notes`, start it instead at
 `<notes root>/<slug>/work.md` in the private vault repo and point to it as
 `notes:<slug>/work.md`.
@@ -291,9 +291,9 @@ decisions and authority even when the next action looks simple.
 
 ### Tidy the chief of staff's queue table
 
-Only when this sitting's signal is on: its Switch In's `prepare` or `pickup`
-output carried `chief_of_staff` with `"on": true`
-([Carry the chief of staff signal](in-detail.md#carry-the-chief-of-staff-signal)). With
+Only when this sitting's signal is on: its Switch In printed `Chief of staff: on`,
+or `prepare` or `pickup` output carried `chief_of_staff` with `"on": true`
+([Carry the chief of staff signal](in-chief-of-staff.md#carry-the-chief-of-staff-signal)). With
 the signal off or absent, a cold start or a hand pickup included, none of this
 exists: no `cos.py` call, no table, nothing said.
 

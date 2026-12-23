@@ -13,17 +13,14 @@ ROOT = Path(__file__).resolve().parents[4]
 
 CONDUCTOR = "skills/conductor/SKILL.md"
 RECORD = "skills/conductor/references/work-record.md"
-IN = "skills/switch/references/in.md"
+IN = "skills/switch/references/in-chief-of-staff.md"
 OUT = "skills/switch/references/out.md"
 CONTRACT = "docs/state-contract.md"
 README = "README.md"
 
 
 def read(rel):
-    text = (ROOT / rel).read_text(encoding="utf-8")
-    if rel == IN:
-        text += "\n" + (ROOT / "skills/switch/references/in-detail.md").read_text(encoding="utf-8")
-    return " ".join(text.split())
+    return " ".join((ROOT / rel).read_text(encoding="utf-8").split())
 
 
 class ChiefOfStaffWordingTests(unittest.TestCase):
@@ -113,10 +110,9 @@ class ChiefOfStaffWordingTests(unittest.TestCase):
     def test_role_needs_the_signal_on(self):
         """Review finding 4: ROLE only when on and is_cos_repo."""
         text = read(IN)
-        self.assertIn("`on: true` and `is_cos_repo: true` (this is the chief of staff's own "
-                      'project, and the config covers it): put `"role": "chief of staff"`', text)
-        self.assertIn("With `on: false` (the chief of staff's repo skipped, opted out or not in "
-                      "`projects`) there is no role", text)
+        # The script prints that phrase only when the signal is on and is_cos_repo is true.
+        self.assertIn("**“this is the chief of staff's own project”:** put `\"role\": \"chief of staff\"`", text)
+        self.assertIn("Leave `role` out everywhere else, and when the signal is off.", text)
         self.assertIn("“chief of staff” when the file covers that project too", read(README))
 
     def test_out_runs_check_and_mentions_reorders(self):
@@ -158,8 +154,14 @@ class AsksWordingTests(unittest.TestCase):
                       "`relay ok`.", record)
         self.assertIn("A relayed answer to a `this window` row is a report of what the person said "
                       "elsewhere, not their answer here", record)
-        self.assertIn("`relay` (present only when on) is the project's `chief_of_staff_relay` rule", in_guide)
+        self.assertIn("`relay`, given only when on, is the project's `chief_of_staff_relay` rule", in_guide)
+        self.assertIn("counts for a decision, never for a push, release, install or live change", in_guide)
         self.assertIn("so it reads as `none`; put one line in `warnings` saying so.", in_guide)
+        # The guide's cues are the words the arrival script prints.
+        script = read("skills/switch/scripts/arrive.py")
+        for cue in ("this is the chief of staff's own project", "config error", "relay warning", "two queue lists"):
+            self.assertIn(f"**“{cue}”:**", in_guide)
+            self.assertIn(cue, script)
         readme = read(README)
         self.assertIn('`"chief_of_staff_relay": "decisions"` lets an answer you give the chief of staff '
                       "count for a decision, never for a push, release, install or live change", readme)

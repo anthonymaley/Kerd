@@ -1,7 +1,16 @@
 # Slimmer Switch In
 
 **Decision for Anthony:** should Switch In load only what an ordinary arrival needs, with the rare cases moved behind links?
-**Status:** proposed 2026-12-04, nothing built. Building and releasing it need your go.
+**Status:** built in a changed form and approved for release as 0.210.0 on 2026-12-23. See `docs/design/lighter-start-release.md`.
+
+## What changed since this was proposed
+
+On 2026-12-22 you approved building two things in place of option 3, after Claude, Codex and Gemini each advised against building it as written:
+
+1. **Conductor's start first.** Picking work loaded about 173 KB of Conductor's guides, far more than Switch In itself. A yes now loads two files, and each other guide opens at the moment it is needed. Rules that protect your approval stay in the file that always loads.
+2. **Switch In around a script.** One command, `handoff.py arrive`, gathers the arrival's facts and notes. It checks everything, then updates, then reads. The guides keep only what needs judgment, with four short guides for rare cases.
+
+The old and new versions were compared on the same project; the results are in `docs/design/lighter-start-release.md`. The proposal below is kept as it was written.
 
 ## In short
 

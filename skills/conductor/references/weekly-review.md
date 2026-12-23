@@ -23,7 +23,7 @@ project using Kerd: it reviews that project's work, not Kerd. It covers the
 last 7 days, or the window the person names. It runs as ordinary Conductor work,
 offered by Switch In's open work when the last review is 7 days old or more, or none
 has run, once the project has history: at least 3 session logs and 7+ days since
-the start of the project's history as [Switch In's lookup](../../switch/references/in.md#in)
+the start of the project's history as [Switch In's lookup](../../switch/references/in-blocked.md)
 reads it: the oldest dated session log, or CONTEXT.md's first commit when older
 (fewer than 3 logs: not offered). Switch In recommends it first at the first
 sitting after it falls due each week, and keeps it among the picker's options
@@ -46,7 +46,7 @@ outside the window and nothing from other projects enters the review. The review
 writes nothing until the person says go.
 
 Its report opens with Conductor's three lines, **Found**, **Needs you** and
-**Unsure** (the [shape of every report](journey.md#the-shape-of-every-report)),
+**Unsure** (the [shape of every report](../SKILL.md#the-shape-of-every-report)),
 then ranks items by the time each would save the person. At most five items are
 on screen; the rest go in the [review record](#the-review-record).
 

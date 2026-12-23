@@ -16,8 +16,6 @@ def read(rel):
 class OutBoxWordingTests(unittest.TestCase):
     def test_each_file_carries_its_fragment(self):
         for rel, fragment in (
-            ("skills/switch/SKILL.md",
-             "its shape copied from the guide; nothing follows its closing line;"),
             ("skills/switch/references/out.md",
              "The box is the last thing in the message: its closing line ends Out, and nothing "
              "follows it: no note, footer, commit trailer or remark about a preserved file."),
@@ -31,8 +29,8 @@ class OutBoxWordingTests(unittest.TestCase):
         self.assertLess(out.index("save the vault repo first and take its commit"),
                         out.index("Then prove the boundary, after the last commit"))
         self.assertIn("Never write anything after a passed check.", out)
-        self.assertIn("write its commit into the start point before the project's last commit",
-                      read("skills/switch/SKILL.md"))
+        self.assertIn("write it into the start point beside the pickup reading set (\"Notes commit: <sha>\") "
+                      "before the project's last commit", out)
 
     def test_boundary_output_is_read_whole(self):
         # 2026-10-06 eval: `boundary 2>&1 | tail -15` cut the status and the box
@@ -42,9 +40,7 @@ class OutBoxWordingTests(unittest.TestCase):
                       read("skills/switch/references/out.md"))
         self.assertIn("an unseen status is not recorded, never passed.",
                       read("skills/switch/references/out.md"))
-        self.assertIn("its output read whole (never through `tail`, `head` or `grep`); "
-                      "only `passed`, seen as `boundary_ok` in that call's own result,",
-                      read("skills/switch/SKILL.md"))
+        self.assertIn("✓ needs a passed boundary", read("skills/switch/SKILL.md"))
 
 
 if __name__ == "__main__":

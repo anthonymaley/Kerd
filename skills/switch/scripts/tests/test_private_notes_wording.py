@@ -30,19 +30,25 @@ class PrivateNotesWordingTests(unittest.TestCase):
     def test_each_file_carries_its_fragment(self):
         for rel, fragment in (
             # In: prepare by default; by hand otherwise, notes: entries never skipped (0.162.1).
-            ("skills/switch/SKILL.md",
-             "Where `prepare` cannot run, or the caller already supplied the records, read the "
-             "same set by hand, every `notes:` entry from the notes root included; an entry is "
-             "never skipped because it lives outside the repo."),
+            ("skills/switch/references/in-blocked.md",
+             "A `notes:<path>` entry is read from the notes root (`work_notes` in "
+             "`kivna/vault.json`), never skipped because it lives outside the repo;"),
+            # In, by hand with no helper: nothing checks the notes, so they are named, not read.
+            ("skills/switch/references/in-blocked.md",
+             "The notes can't be checked then: don't read them; name each `notes:` entry as not restored."),
             # In: a notes: entry is read from the notes root, not the repo.
             ("skills/switch/references/in.md",
-             "A reading-set entry written `notes:<path>` "
-             "is read from the notes root (`kivna/vault.json`'s `work_notes`), not the repo."),
+             "(a `notes:` one with `handoff.py --project … prepare --record notes:<path>`, plus the "
+             "facts' `--notes-commit`, `--preserve` and `--scope`)"),
             # In: reading one fetches the vault and refuses unsaved/missing notes.
-            ("skills/switch/references/in.md",
-             "Reading one also fetches the vault repo that holds it: refuse to read unsaved "
-             "vault notes, or a vault missing the commit Out recorded, rather than showing a "
-             "stale or partial sketchbook."),
+            ("skills/switch/references/in-blocked.md",
+             "refuse unsaved notes, or a vault missing the recorded commit."),
+            ("skills/switch/references/in-blocked.md",
+             "When only the saved commit is missing here, running the script with `--sync` under the "
+             "usual Git agreement can fetch it."),
+            ("skills/switch/references/in-blocked.md",
+             "Nothing from them is shown, so don't open them another way: an unconfirmed "
+             "sketchbook may be old or half written."),
             # Out: measure warns rather than refuses an untracked source; prepare refuses one,
             # a notes: source must be tracked, and only a --preserve'd project record is
             # still readable by pickup (the 2026-09-09 ruling).
@@ -79,16 +85,6 @@ class PrivateNotesWordingTests(unittest.TestCase):
              "When `kivna/vault.json` sets `work_notes`, start it instead at "
              "`<notes root>/<slug>/work.md` in the private vault repo and point to it as "
              "`notes:<slug>/work.md`."),
-            # SKILL.md: the git helper's two capabilities, stated once at the top.
-            ("skills/switch/SKILL.md",
-             "warns rather than refuses a file Git does not "
-             "track — `prepare` refuses an untracked source and a `notes:` source must be "
-             "tracked in the vault, while pickup can still read a project record the project "
-             "deliberately keeps out of Git, named with `--preserve`"),
-            ("skills/switch/SKILL.md",
-             "When a project keeps its working notes in the vault (`kivna/vault.json`'s "
-             "`work_notes`), Out saves and pushes that vault repo the same way and the "
-             "boundary check covers both repos."),
             # kivna: recognizes the key, does not own the folder, correct topology.
             ("skills/kivna/SKILL.md",
              "the notes root is `<vault>/<folder>/work`, the `work/` folder inside the "

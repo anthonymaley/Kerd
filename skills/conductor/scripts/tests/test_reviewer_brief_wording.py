@@ -18,8 +18,7 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[4]
 REFS = REPO / "skills" / "conductor" / "references"
-EXECUTION = REFS / "execution.md"
-ORCHESTRATION = REFS / "orchestration.md"
+REVIEW = REFS / "review.md"
 
 
 def flat(text):
@@ -76,7 +75,7 @@ def section(text, heading):
 
 class ReviewerBriefTests(unittest.TestCase):
     def test_review_section_names_the_problems(self):
-        review = flat(section(EXECUTION.read_text(encoding="utf-8"), "## Review, prove and improve"))
+        review = flat(section(REVIEW.read_text(encoding="utf-8"), "## Review, prove and improve"))
         for phrase in (
             "**Name the problems that hide past one round.** A review brief names these beside the coverage rule.",
             "search every file the change touches, and any file that repeats the changed claim, for the old claim, not only the diff",
@@ -89,10 +88,10 @@ class ReviewerBriefTests(unittest.TestCase):
 
     def test_routing_points_at_the_named_problems(self):
         orchestration = flat(section(
-            ORCHESTRATION.read_text(encoding="utf-8"), "### Plan independent review from the pairing"))
+            REVIEW.read_text(encoding="utf-8"), "## Plan independent review from the pairing"))
         self.assertIn(
             "the diff and the rules that apply, and the problems "
-            "[review, prove and improve](execution.md#review-prove-and-improve) asks for by name.",
+            "[review, prove and improve](#review-prove-and-improve) asks for by name.",
             orchestration,
         )
 

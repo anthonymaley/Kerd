@@ -683,7 +683,7 @@ def shown_question(summary, arrival):
         # work its one line just invited.
         question = dict(question or {}, text=FIRST_ARRIVAL_QUESTION)
     if summary.get("automatic") is True:
-        # Nobody asked for this arrival, so it asks nothing new (journey.md: ask once).
+        # Nobody asked for this arrival, so it asks nothing new (questions.md: ask once).
         question = ({key: value for key, value in question.items() if key != "text"}
                     if isinstance(question, dict) else None)
     return question
