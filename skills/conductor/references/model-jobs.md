@@ -8,7 +8,10 @@ Contents:
 - [Send it without adding project infrastructure](#send-it-without-adding-project-infrastructure): naming the model, contribution and edit rights before sending
 - [Receive, use and keep moving](#receive-use-and-keep-moving): background requests, results and carrying on
 
-Read when preparing a delegated job. For a direct “ask Claude/Codex”, use
+Read this for a helper from another provider or through a command-line tool, for first-time
+setup, when the host forces or limits models, or when Agent sends you here to prepare a request.
+An ordinary native helper needs only [the staffing guide](orchestration.md), whose grid, brief and
+review rules apply here too. For a direct “ask Claude/Codex”, use
 `/kerd:agent` (sibling `../../agent/SKILL.md`) to resolve the established partner
 or show session choices before dispatch. If Agent is absent from the
 installation, disclose the missing partner route; do not silently substitute
@@ -28,17 +31,17 @@ or ask the user to staff every job. Then load only the chosen model's guidance.
 
 Choose the model for the contribution and available tools. Assess suitable
 available pairs before retaining or inheriting the controller's settings; the
-current pair is one candidate, not the default. That assessment happens every
-time; state the brief task-based reason for retaining or inheriting it visibly
-when contributors are dispatched, and keep it internal for one task done inline. Check installed CLI
+current pair is one candidate, not the default. That assessment happens for every
+job given to a helper, never for work Conductor does itself; state the brief
+task-based reason for retaining or inheriting a pair in its Fit line. Check installed CLI
 help and known account availability when the route is unfamiliar; don't probe
 with paid jobs merely to list models. Prefer a different suitable model for
 independent assessment. Do not silently replace a specifically requested model.
 When a job is dispatched with a different model, effort or route than its plan
-recorded, state why in a Fit line
-([startup contract](orchestration.md#one-visible-startup-view)) before sending.
+recorded, state why in its Fit line
+([where the grid goes](orchestration.md#one-visible-startup-view)).
 
-Read the applicable local provider/model guidance linked from execution.md.
+Read the applicable profile in [local guidance](guidance/README.md).
 Use only clauses relevant to this job and actual model. Record the selected
 profile/version, or the absence of a matching profile. A CLI default is not an
 observed model identity. Do not claim that a prompt is optimized merely because
@@ -276,8 +279,7 @@ subagent and label it a Claude review (or vice versa).
 
 ## Send it without adding project infrastructure
 
-Use [the live work view](journey.md#keep-the-tasks-visible-while-the-work-unfolds)
-for this handoff. Before sending, name the chosen model, its contribution and
+Show this handoff in the live work view. Before sending, name the chosen model, its contribution and
 whether it may edit. After launch is confirmed, update the task to running.
 On return, show the useful findings and what happens next; do not leave a
 successful cross-model contribution hidden in a final evidence document.
@@ -302,8 +304,8 @@ python3 /path/to/conductor/scripts/ask.py --project /path/to/project run \
 
 Omit `--background` for foreground work, never for a dispatch a go covers: that
 starts in the background so its row can end the response that sends it, or, on a
-route that cannot, its row is shown as the turn's first text before any tool call
-([where the grid goes](orchestration.md#one-visible-startup-view)). Omit model/effort only when deliberately
+route that cannot, its row is shown as the turn's first text before any tool call,
+or the response says why it couldn't be ([where the grid goes](orchestration.md#one-visible-startup-view)). Omit model/effort only when deliberately
 using native defaults; record that choice and any unknown resolved value.
 Omit `--write` for review. Add it only for an authorized editing job, with the
 file boundary stated in its prompt. Claude workers have file tools, not Bash
@@ -357,7 +359,7 @@ This retires the bridge alias, not somebody's open terminal or native history.
 
 On a failed request, inspect `status REQUEST` before retrying. Reusing an identical
 request ID returns its existing result; another dispatch is a new request, not a
-hidden rerun. Apply execution.md's score-failure distinction before sending it:
+hidden rerun. Decide first [whether the step or the work failed](review.md#when-a-step-fails):
 a sound step keeps the same semantics and gains useful failure evidence plus only
 supported dispatch changes; a known defective passage returns immediately to
 its author instead (Composer or Conductor). Keep the unsuccessful-attempt count for the same step and

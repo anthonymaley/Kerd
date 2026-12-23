@@ -103,5 +103,5 @@ of the changed tree before being cleared.
 The path checks establish existence only. You and the reviewer must judge
 whether the evidence actually supports rejecting or correcting the finding.
 
-For unusual judgment, consult the packaged execution.md assessment guidance
+For unusual judgment, consult the packaged review.md assessment guidance
 on demand. Do not load the interactive dashboard/interview guides.
