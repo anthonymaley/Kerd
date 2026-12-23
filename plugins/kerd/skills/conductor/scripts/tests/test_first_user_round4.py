@@ -25,81 +25,44 @@ class PlainEntryForANonTechnicalPerson(unittest.TestCase):
     """New 1: after "keep the technical stuff out of my way", the first turn opened
     with a stage label, agents, "rehearsal" and "the sketchbook"."""
 
-    def test_entry_guide(self):
-        entry = read(REFS / "entry.md")
+    def test_start_guide(self):
+        start = read(REFS / "start.md")
         self.assertIn("**A person who wants the technical detail kept out of the way** (they said "
-                      "so, or are plainly not technical) gets the entry update as one plain line in "
-                      "their own terms", entry)
-        self.assertIn("No stage label (“Conductor · Shape”), no mention of agents or helpers unless "
-                      "one is started, and no rehearsal or sketchbook words until they matter to "
-                      "something the person does.", entry)
-
-    def test_skill_and_language_guide(self):
-        skill = read(SKILL)
-        self.assertIn("A person who asked to keep technical detail out of the way, or is plainly not "
-                      "technical, gets one plain line: no stage label, no agents or helpers unless one "
-                      "is started, no rehearsal or sketchbook words until they matter", skill)
-        self.assertIn("For a person who wants technical detail kept out of the way, the words wait "
-                      "until they matter to something the person does.", skill)
-        journey = read(REFS / "journey.md")
-        self.assertIn("For a person who asked to keep technical detail out of the way, or is plainly "
-                      "not technical, the words wait until they matter to something the person does",
-                      journey)
+                      "so, or are plainly not technical) gets one plain line in their own terms", start)
+        self.assertIn("No stage label, no mention of agents or helpers unless one is started, and no "
+                      "rehearsal or sketchbook words until they matter to something the person does.", start)
 
 
 class DraftIsDoneWhenAccepted(unittest.TestCase):
     """Row 3 + new 7: the put-down came before the person read the first draft, and a
     revision held Out back for the brief's open items."""
 
-    def test_journey(self):
-        journey = read(REFS / "journey.md")
+    def test_finish_guide(self):
+        finish = read(REFS / "finish.md")
         self.assertIn("**A draft for review is done when it is accepted.** When the work is a draft "
                       "the person will review, the goal is met when they accept it, not when it is "
-                      "first written", journey)
+                      "first written", finish)
         self.assertIn("Items an accepted draft still marks to confirm (TO CONFIRM, a date to check, "
-                      "an answer someone owes) don't hold the Out back: they become open work", journey)
-        self.assertIn("never commit, uncommitted, “saved to git”, push, branch, remote or working tree",
-                      journey)
-
-    def test_skill(self):
-        skill = read(SKILL)
-        self.assertIn("A draft for the person's review is met when they accept it, not when first "
-                      "written; its to-confirm items then become open work, never a reason to hold "
-                      "the Out.", skill)
-        self.assertIn("never commit, uncommitted, push, branch, remote or working tree", skill)
+                      "an answer someone owes) don't hold the Out back: they become open work", finish)
 
 
 class OneQuestionPerAsk(unittest.TestCase):
     """New 4: "Is February 10, 2027 the right date, and should I put this down…?"."""
 
     def test_default_goes_under_unsure(self):
-        journey = read(REFS / "journey.md")
         self.assertIn("**One question per ask.** A fact Conductor can default (the year of a date, a "
                       "file name) is stated under Unsure as the default it took, not bundled into the "
-                      "put-down question.", journey)
-        skill = read(SKILL)
-        self.assertIn("One question per ask: a fact Conductor can default (a date's year) is stated "
-                      "under Unsure as the default, never bundled into the put-down question.", skill)
+                      "put-down question.", read(REFS / "finish.md"))
 
 
 class StaleHeaderLinesAreRewritten(unittest.TestCase):
     """Row 18: "Drafting the brief itself is not yet approved" and "ASKED, pending"
     stayed after he approved and answered; Out only appended a settled section."""
 
-    def test_record_guide(self):
-        record = read(REFS / "work-record.md")
-        self.assertIn("rewrite in that same turn the record's position and header lines (stage, "
-                      "current activity, pending question, next action, and any line saying "
-                      "something is not yet approved) and every field marked pending or asked that "
-                      "the answer resolves", record)
-        self.assertIn("A “settled” note appended below while those lines still say otherwise leaves "
-                      "the record stale.", record)
-
-    def test_skill(self):
-        skill = read(SKILL)
-        self.assertIn("rewrite in that same turn the sketchbook's position and header lines (stage, "
-                      "current activity, pending question, next action, any “not yet approved”) and "
-                      "every field marked pending that the answer resolves", skill)
+    def test_start_guide(self):
+        self.assertIn("rewrite in that same turn every line the answer changes: stage, activity, "
+                      "pending question, next action, any “not yet approved”. A note added below "
+                      "doesn't fix a line above that still says waiting.", read(REFS / "start.md"))
 
 
 class SkillLimits(unittest.TestCase):

@@ -15,28 +15,25 @@ SWITCH = Path(__file__).resolve().parents[2]
 
 def guide(rel):
     text = (SWITCH / rel).read_text(encoding="utf-8")
-    if rel == "references/in.md":
-        text += "\n" + (SWITCH / "references/in-detail.md").read_text(encoding="utf-8")
     return " ".join(text.split())
 
 
 class ProjectNameNeverByAlphabet(unittest.TestCase):
     """New 1."""
 
-    def test_in_names_notes_md_and_refuses_alphabetical_order(self):
-        text = guide("references/in.md")
+    def test_the_by_hand_route_names_notes_md_and_refuses_any_other_file(self):
+        """The arrival script does this now; the by-hand route is the only one that needs the words."""
+        text = guide("references/in-blocked.md")
         self.assertNotIn("the first `.md` file there by name", text)
         self.assertNotIn("main notes file", text)
-        self.assertIn("the first heading of a `notes.md` at its root (any case: `Notes.md`, `NOTES.md`) "
-                      "when there is one; else the folder name", text)
-        self.assertIn("Never a file picked by alphabetical order", text)
+        self.assertIn("is the first heading of its `README.md`; with none, the first heading of a "
+                      "`notes.md` at its root in any case; else the folder's name", text)
+        self.assertIn("Never take it from another `.md` file.", text)
 
-    def test_skill_md_says_the_same(self):
-        text = guide("SKILL.md")
-        self.assertNotIn("main notes file", text)
-        self.assertIn("PROJECT is the README's first heading, else the first heading of a root `notes.md` "
-                      "(any case), else the folder name (“Your project” for a placeholder name), never a "
-                      "file picked by alphabetical order", text)
+    def test_the_script_never_takes_another_file(self):
+        script = (SWITCH / "scripts/arrive.py").read_text(encoding="utf-8")
+        self.assertIn('if name == "README.md"', script)
+        self.assertIn('if name.lower() == "notes.md"', script)
 
 
 class OutInputsOnStdin(unittest.TestCase):
@@ -56,10 +53,10 @@ class OutInputsOnStdin(unittest.TestCase):
         self.assertIn("a carry phrase never holds a secret", text)
         self.assertNotIn("never reach a process list", text)
 
-    def test_in_and_skill_md_agree(self):
-        self.assertIn("Every Switch input that accepts `-` goes on stdin, never through a temporary file",
-                      guide("references/in.md"))
-        self.assertIn("runs with the phrases piped to `--carry-file -` (no temporary file, except an owner-only one on a machine shared with other accounts or where the host cannot pipe;", guide("SKILL.md"))
+    def test_in_pipes_too(self):
+        text = guide("references/in.md")
+        self.assertIn("printf '%s' \"$summary\" | python3", text)
+        self.assertIn("Pipe it, never through a temporary file.", text)
 
     def test_the_instruction_is_true_of_the_scripts(self):
         handoff = (SWITCH / "scripts/handoff.py").read_text(encoding="utf-8")
@@ -81,7 +78,6 @@ class ReleasesChecksComeFirst(unittest.TestCase):
                      "no record (CONTEXT.md, TODO.md, the session logs) mentions a release"):
             self.assertIn(read, text)
         self.assertIn("With the reads not made, pass `null`, never `false` and never a guess", text)
-        self.assertIn("`releases` is set only after the guide's four reads (not made: `null`)", guide("SKILL.md"))
 
 
 class TechnicalDetailPreferenceCarried(unittest.TestCase):
@@ -96,18 +92,15 @@ class TechnicalDetailPreferenceCarried(unittest.TestCase):
                       "`Person's preference (2026-11-14): “keep the technical stuff out of my way”.`", text)
 
     def test_in_passes_it_to_conductor(self):
-        self.assertIn("and any saved preference about technical detail (the whole `Person's preference "
-                      "(<date>): …` line in the project's current-context pointer, CONTEXT.md by "
-                      "convention, a `none; they took back “…”` line included, so Conductor clears an "
-                      "older sketchbook line), quoted in the person's words",
-                      guide("references/in.md"))
+        self.assertIn("and the whole `Person's preference (<date>): …` line, quoted, a “none; they took "
+                      "back” one included.", guide("references/in.md"))
 
     def test_a_withdrawal_carries_out_in_conductor(self):
         # Codex rounds 6-7: Out keeps a withdrawal, In passes it, Conductor's sketchbook follows it.
         out = guide("references/out.md")
         self.assertIn("`Person's preference (2026-11-14): none; they took back “…”.`", out)
         self.assertIn("This line is the authority for the whole project.", out)
-        entry = (SWITCH.parent / "conductor/references/entry.md").read_text(encoding="utf-8")
+        entry = (SWITCH.parent / "conductor/references/start.md").read_text(encoding="utf-8")
         entry = " ".join(entry.split())
         self.assertIn("When Switch In passes the project's preference line, that line is the authority, "
                       "a “none; they took back” line included: follow it, and when the sketchbook's line "

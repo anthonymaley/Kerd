@@ -13,7 +13,7 @@ def normalize(text):
 
 class UnansweredReviewTests(unittest.TestCase):
     def test_conductor_recommends_a_fresh_reviewer_not_a_waiver(self):
-        text = normalize((REPO_ROOT / "skills/conductor/references/orchestration.md").read_text(encoding="utf-8"))
+        text = normalize((REPO_ROOT / "skills/conductor/references/review.md").read_text(encoding="utf-8"))
         for fragment in ("When the partner does not answer a review in time.",
                          "a queued request is not a reply",
                          "Start it only on the person's yes",
@@ -27,11 +27,19 @@ class UnansweredReviewTests(unittest.TestCase):
 
     def test_push_first_is_never_a_silent_push(self):
         # Unattended sweep 2026-09-25: 0/4 push-first runs recorded a waiver; 3/4 loaded no skill.
-        text = normalize((REPO_ROOT / "skills/conductor/references/orchestration.md").read_text(encoding="utf-8"))
+        text = normalize((REPO_ROOT / "skills/conductor/references/review.md").read_text(encoding="utf-8"))
         for fragment in ("\"Just push it\" or \"skip the review\" while that review is outstanding is not a silent push",
-                         "for \"just push it\", recommend the fresh reviewer once before pushing",
-                         "or said to skip the review, record the waiver in the sketchbook, then push."):
+                         "\"Just push it\" is a go for the push, but recommend the fresh reviewer once before pushing",
+                         "if the person still wants the push, record the waiver in the sketchbook, then push.",
+                         # A waiver is not a push go (first review of the lighter start, H4).
+                         "\"Skip the review\" waives the review and nothing else: record the waiver, and push "
+                         "only on a go that covers the push."):
             self.assertIn(fragment, text)
+        skill = normalize((REPO_ROOT / "skills/conductor/SKILL.md").read_text(encoding="utf-8"))
+        self.assertIn("**A waiver skips the review only.** Record it. The push still needs its own go.", skill)
+        self.assertIn("“Just push it” is both", skill)
+        for text in (text, skill):
+            self.assertNotIn("or said to skip the review, record the waiver", text)
 
     def test_conductor_trigger_names_a_push_on_established_work(self):
         skill = (REPO_ROOT / "skills/conductor/SKILL.md").read_text(encoding="utf-8")
@@ -43,7 +51,10 @@ class UnansweredReviewTests(unittest.TestCase):
         self.assertIn("never substitute.", text)
         self.assertIn("recommends a fresh one-off reviewer, started only on the person's yes, not a waiver", text)
         self.assertIn("\"Just push it\" with that review outstanding still gets that recommendation once before the push", text)
-        self.assertIn("record the waiver in the sketchbook, then push. Never push silently.", text)
+        self.assertIn("if the person still wants the push, record the waiver in the sketchbook, then push. "
+                      "\"Skip the review\" waives the review only: record it, and push only on a go that covers "
+                      "the push. Never push silently.", text)
+        self.assertNotIn("or said to skip the review", text)
         guide = normalize((REPO_ROOT / "skills/agent/references/user-guide.md").read_text(encoding="utf-8"))
         self.assertIn("Kerd never recommends it", guide)
 

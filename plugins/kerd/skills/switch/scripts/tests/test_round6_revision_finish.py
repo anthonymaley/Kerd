@@ -68,8 +68,7 @@ def scaffold_file(name):
 class HandoffCarriesOnlyStatedExclusions(unittest.TestCase):
     def test_rule_is_in_enter_conductor_once(self):
         text = IN.read_text(encoding="utf-8")
-        section = text[text.index("### Enter Conductor from the answer"):
-                       text.index("### Welcome back: the screen summary")]
+        section = text[text.index("## Enter Conductor from the answer"):]
         self.assertEqual(flat(section).count(HANDOFF_RULE), 1)
         self.assertEqual(flat(text).count(HANDOFF_RULE), 1)
 

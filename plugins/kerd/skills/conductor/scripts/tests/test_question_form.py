@@ -11,7 +11,8 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[4]
 SKILLS = REPO / "skills"
-JOURNEY = SKILLS / "conductor" / "references" / "journey.md"
+# The detail moved from journey.md to questions.md when Conductor was split by stage.
+QUESTIONS = SKILLS / "conductor" / "references" / "questions.md"
 ANCHOR = "question-surface-and-host-adaptation"
 QUESTION_CONTEXT_RULE = (
     "**Putting a decision to the person:** a consequential question — its answer commits to work, "
@@ -54,14 +55,14 @@ class QuestionFormTests(unittest.TestCase):
                 self.assertIn("**Asking the person:**", text)
                 self.assertIn("`> 💬 **<Project>: the question? (answer in <window>, when not this one)** Yes = <what happens> · No = <what happens>`", text)
                 self.assertIn("a genuine question is open (\u201cWhat should it show?\u201d), never \u201cX, or Y?\u201d", text)
-                self.assertIn("journey.md#" + ANCHOR, text)
-                relative_journey = (
-                    "references/journey.md"
+                self.assertIn("questions.md#" + ANCHOR, text)
+                relative_questions = (
+                    "references/questions.md"
                     if path.parent.name == "conductor"
-                    else "../conductor/references/journey.md"
+                    else "../conductor/references/questions.md"
                 )
                 expected = QUESTION_CONTEXT_RULE.format(
-                    link=relative_journey + "#" + ANCHOR
+                    link=relative_questions + "#" + ANCHOR
                 )
                 self.assertEqual(text.count(expected), 1)
 
@@ -73,7 +74,7 @@ class QuestionFormTests(unittest.TestCase):
                     "a check the person runs, its expected result already written above, asks whether that result happened",
                     path.read_text(encoding="utf-8"),
                 )
-        prose = flat(JOURNEY.read_text(encoding="utf-8"))
+        prose = flat(QUESTIONS.read_text(encoding="utf-8"))
         for phrase in (
             "the bubble asks whether it did, naming that result",
             "it reads as a pop quiz and makes the person report detail the session knows",
@@ -84,7 +85,7 @@ class QuestionFormTests(unittest.TestCase):
 
     def test_the_linked_section_states_the_decision_block(self):
         """Static wording guard; it does not prove a model follows the form."""
-        prose = flat(JOURNEY.read_text(encoding="utf-8"))
+        prose = flat(QUESTIONS.read_text(encoding="utf-8"))
         for phrase in (
             "it is open, never a two-way pick",
             "is put as a **decision block** immediately above its bubble",
@@ -97,8 +98,7 @@ class QuestionFormTests(unittest.TestCase):
             "it never appears without the block above it",
             "it does not need a ceremonial block",
             "the Recommendation and the bubble still carry exactly one proposal",
-            "The ordinary Switch In **“Start a Conductor session?”** arrival is exempt from "
-            "the decision block",
+            "Switch In's arrival is exempt from the decision block:",
             "choosing work opens Shape for it only",
             "block's Recommendation sentence ending **“— approve?”**",
             "After an approval bubble the picker carries the approval and its "
@@ -125,7 +125,7 @@ class QuestionFormTests(unittest.TestCase):
                     self.assertNotIn(flat(legacy), text)
 
     def test_the_linked_section_exists_and_shows_the_form(self):
-        text = JOURNEY.read_text(encoding="utf-8")
+        text = QUESTIONS.read_text(encoding="utf-8")
         headings = {re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-")
                     for h in re.findall(r"^## (.+)$", text, flags=re.M)}
         self.assertIn(ANCHOR, headings)
@@ -138,7 +138,8 @@ class QuestionFormTests(unittest.TestCase):
         # Exact prose, compared whitespace-normalized so a rewrap is not a failure.
         prose = flat(text)
         for phrase in (
-            "the last prose line and holds the single question",
+            "It holds one of two questions",
+            "the last prose line of the message, with the block above it as ordinary Markdown",
             "the host's native picker (`AskUserQuestion` in Claude Code) follows the bubble in the same turn",
             "never replaces or precedes the bubble",
             # The two bounds that stop a picker becoming a menu or widening consent.
@@ -184,24 +185,23 @@ class QuestionFormTests(unittest.TestCase):
         for path in sorted(SKILLS.glob("*/SKILL.md")):
             with self.subTest(skill=path.parent.name):
                 self.assertIn(clause, flat(path.read_text(encoding="utf-8")))
-        journey = flat(JOURNEY.read_text(encoding="utf-8"))
+        questions = flat(QUESTIONS.read_text(encoding="utf-8"))
         self.assertIn(flat("When the question chooses among them (which work, which route), the "
                            "bubble asks about that recommendation (“Start with the export fix?”); "
-                           "an open question after the list reads as ignoring it."), journey)
+                           "an open question after the list reads as ignoring it."), questions)
         # Codex review 2026-10-06 11:51: options never settle a missing fact; the
         # preserved exceptions are pinned so the rule cannot swallow them.
         for kept in ("Options do not settle a missing fact: a fact the work needs still gets its "
                      "actual question, a pick-several choice still asks which, and Switch In’s "
                      "fixed “Start a Conductor session?” stays as it is.",
                      "A missing fact still needs its actual question, not confirmation of a guess."):
-            self.assertIn(flat(kept), journey)
+            self.assertIn(flat(kept), questions)
         self.assertIn(flat("Ask with no list only when none are in hand."),
-                      journey)
+                      questions)
         sites = {
-            SKILLS / "conductor" / "SKILL.md":
-                "ask about that recommendation instead (“Start with <it>?”)",
-            SKILLS / "conductor" / "references" / "entry.md":
-                "ask about that recommendation instead (“Start with <it>?”)",
+            SKILLS / "conductor" / "references" / "start.md":
+                "list it above the bubble with one recommendation and ask about that "
+                "recommendation instead (“Start with <it>?”)",
             SKILLS / "conductor" / "references" / "understanding.md":
                 "While no work is chosen yet and recorded candidate work exists, list it with one "
                 "recommendation and ask about that recommendation instead (“Start with <it>?”). "
@@ -212,20 +212,15 @@ class QuestionFormTests(unittest.TestCase):
             with self.subTest(outcome_site=path.name):
                 text = flat(path.read_text(encoding="utf-8"))
                 self.assertIn(flat(phrase), text)
-        self.assertIn("with no guessed brief", flat((SKILLS / "conductor" / "SKILL.md").read_text(encoding="utf-8")))
+        self.assertIn("and wait. Write no guessed brief.", flat((SKILLS / "conductor" / "references" / "start.md").read_text(encoding="utf-8")))
 
     def test_the_arrival_bubble_may_carry_a_picker(self):
         """Switch's arrival is the most-asked Kerd question; its picker allowance
-        was withdrawn once by mistake and is guarded in both places that state it."""
-        journey = flat(JOURNEY.read_text(encoding="utf-8"))
-        # Each phrase runs past the permission into the bound that makes it safe:
-        # a permission alone would survive being narrowed back to "only if asked".
-        self.assertIn("A native picker may follow the rendered output with up to four "
-                      "options, “Yes — <the recommended work>”, up to two other open items "
-                      "each with a one-line why, and “Something else”", journey)
-        self.assertIn("so the renderer's output stays unchanged", journey)
-        self.assertIn("each work option opens Shape for that work and approves none of its "
-                      "operations", journey)
+        was withdrawn once by mistake. Switch's In guide states it; Conductor's question
+        guide points there instead of keeping a second copy."""
+        questions = flat(QUESTIONS.read_text(encoding="utf-8"))
+        self.assertIn("Its screen and picker are Switch's own ([the arrival]"
+                      "(../../switch/references/in.md#welcome-back-the-screen-summary)).", questions)
         in_out = flat((SKILLS / "switch" / "references" / "in.md").read_text(encoding="utf-8"))
         self.assertIn("follow the rendered output with up to four options: **“Yes — <the "
                       "recommended work>”**, naming the work it opens; any “Answer: <question>” "
@@ -243,24 +238,23 @@ class QuestionFormTests(unittest.TestCase):
                       "for the screen: a picker with no screen in the reply above it is a "
                       "skipped arrival.", in_out)
         # The standing two-option rule was replaced in 0.167.0; it must not come back.
-        for text in (journey, in_out):
+        for text in (questions, in_out):
             self.assertNotIn("exactly two options", text)
         # The Yes names the work it opens, so it cannot read as approving an
         # unnamed task's operations; Something else still routes through Conductor.
-        for text in (journey, in_out):
-            self.assertIn("Yes — <the recommended work>", text)
+        self.assertIn("Yes — <the recommended work>", in_out)
+        for text in (questions, in_out):
             self.assertNotIn("Not now", text)
 
     def test_the_arrival_screen_is_reply_text_before_the_picker(self):
         """2026-10-03/04: arrivals rendered the screen in a shell call, left it in
         the folded tool result and opened with the picker, so the person saw a
-        question and no summary. The rule is stated wherever the picker is."""
+        question and no summary. The rule is stated wherever Switch states the picker."""
         rule = ("The screen is reply text: paste the rendered output into the message "
                 "itself, before the picker in the same message; output left in a tool "
                 "result has not been shown, since the host folds it away.")
         for path in (SKILLS / "switch" / "SKILL.md",
-                     SKILLS / "switch" / "references" / "in.md",
-                     JOURNEY):
+                     SKILLS / "switch" / "references" / "in.md"):
             with self.subTest(path=path.relative_to(REPO)):
                 self.assertIn(rule, flat(path.read_text(encoding="utf-8")))
 

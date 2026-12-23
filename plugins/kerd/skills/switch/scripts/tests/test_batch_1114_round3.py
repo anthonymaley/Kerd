@@ -72,12 +72,10 @@ class PersonOwnedWork(unittest.TestCase):
     def test_in_recommends_the_persons_first_item(self):
         text = guide("references/in.md")
         self.assertIn("**Watching is not work that can move.**", text)
-        self.assertIn("When every open item that can move is the person's own, recommend the first of "
-                      "them plainly", text)
-        self.assertIn("say “can move”, never “can be built” or “buildable”", text)
+        self.assertIn("a task the person does themselves, can be. When only the person's own can move, "
+                      "recommend their first plainly.", text)
+        self.assertIn("Say “can move”, never “can be built”.", text)
         self.assertNotIn("nothing in Now can be built", text)
-        self.assertIn("when every open item that can move is theirs, recommend their first plainly",
-                      guide("SKILL.md"))
 
 
 class PlainWordsAtOut(unittest.TestCase):
@@ -190,8 +188,10 @@ class AttentionRisks(unittest.TestCase):
     """#13."""
 
     def test_ordinary_risks_stay_out_of_attention(self):
-        self.assertIn("A risk the record does not mark urgent or imminent (“unanswered FAQ items could "
-                      "make sales improvise”) stays in the sketchbook", guide("references/in.md"))
+        # An ordinary risk (“unanswered FAQ items could make sales improvise”) never reaches ATTENTION.
+        self.assertIn("risks the records mark urgent or imminent and nothing has resolved, dated as saved; "
+                      "no other risk, and nothing merely owed.",
+                      guide("references/in.md"))
 
 
 class KerdLinesInContext(unittest.TestCase):
@@ -314,15 +314,16 @@ class OneRollProbe(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Chat roll marker:", result.stdout)
 
-    def test_in_uses_the_one_call(self):
-        text = guide("references/in.md")
-        self.assertIn("so In needs no `git rev-parse --git-path` probe first", text)
-        self.assertIn("Exit 0 with the line “No Roll run recorded for this worktree.” means a "
-                      "successful read found none", " ".join(text.split()))
-        self.assertIn("any nonzero exit is unknown state, never no run", " ".join(text.split()))
-        self.assertNotIn("check whether `git rev-parse --git-path roll/run.json` names", text)
-        self.assertIn("run `roll_status.py` once (exit 0 with “No Roll run recorded” alone means no run",
-                      " ".join(guide("SKILL.md").split()))
+    def test_in_needs_no_probe_of_its_own(self):
+        """The arrival script asks roll_status.py (test_arrive.py runs that); by hand it is still one call."""
+        self.assertNotIn("roll/run.json", guide("references/in.md"))
+        self.assertNotIn("roll_status.py", guide("references/in.md"))
+        by_hand = guide("references/in-blocked.md")
+        self.assertIn("1. **Roll first**, before any fetch or proposal: `python3 "
+                      "\"$SKILL_DIR/scripts/roll_status.py\" --project /abs/project`, read whole.", by_hand)
+        self.assertIn("Exit 0 with only “No Roll run recorded for this worktree.” means no run.", by_hand)
+        self.assertIn("any other exit is unknown, never no run", by_hand)
+        self.assertIn("Unknown is never no run.", guide("references/in-roll.md"))
 
 
 if __name__ == "__main__":

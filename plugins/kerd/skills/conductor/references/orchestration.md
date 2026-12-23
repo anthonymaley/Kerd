@@ -1,421 +1,222 @@
-# Assess and show the work before starting
+# Staffing: before a helper starts
 
-Contents:
+Read this when you are about to start a helper (an agent, a Codex job, a partner), or to show a go that will.
+It covers the split, the model, who writes the steps, the grid and the send. Work Conductor does itself needs
+none of it.
 
-- [Establish suitability from available evidence](#establish-suitability-from-available-evidence): the task's requirement and suitable model/effort pairs
-- [Write the score before assigning executable work](#write-the-score-before-assigning-executable-work): the four responsibilities
-  - [Choose who writes the steps](#choose-who-writes-the-steps): the composer routes
-  - [Make every score step independently executable](#make-every-score-step-independently-executable): what a score step states
-  - [Size roles and advise the controller by the work](#size-roles-and-advise-the-controller-by-the-work): controller sizing
-  - [Plan independent review from the pairing](#plan-independent-review-from-the-pairing): fresh reviewers by default, partners' review cadence and an unanswered review
-- [One visible startup view](#one-visible-startup-view): one plain line for a task done inline; the grid, Fit lines and rows for every dispatch
-- [Prepare, send and assess visibly](#prepare-send-and-assess-visibly): sending, local guidance and assessing returns
+- [Split the work](#split-the-work)
+- [Fit the model to the job](#fit-the-model-to-the-job)
+- [Write the steps first](#write-the-steps-first)
+- [Plan independent review from the pairing](#plan-independent-review-from-the-pairing): planned reviews are grid rows; the rules are in the review guide
+- [One visible startup view](#one-visible-startup-view): the grid, Fit lines, and where they go
+- [Prepare, send and check](#prepare-send-and-check)
 
-For a substantial build, design or workflow request, new or existing, offer
-Conductor and useful proposed contributions; small fixes run directly. An explicit Conductor request opens it
-without another invitation; ongoing guided work never needs a repeat offer.
-Once selected, assess every task: a user-visible job/result, not each tool call
-or microstep. Include small edits, questions, research and reviews within guided
-work. Reassess material scope, dependency, evidence or route changes. Reuse settled
-choices and guidance on unchanged work/resume; no repeated intake, profile reads
-or model/account/billing surveys. Reconcile resumed jobs before dispatching.
+## Split the work
 
-## Establish suitability from available evidence
+Separate jobs by the question or result each can finish: a survey of callers, an analysis of
+captured measurements, a separate piece of building, an independent check of a design. Conductor
+keeps direction, consequential decisions, integration and judging what comes back. Don't save helpers
+for the final review only.
 
-Start with the task's outcome, consequences of error, tools, context, authority,
-success check and supplied resource limits. Assess the requirement and suitable
-available pairs before deciding to retain the current controller or inherit it
-for a worker; capability alone is not a reason to use the highest pair. Consider
-the current controller and each useful contribution using [model choice](guidance/model-choice.md).
-When contributors are dispatched, state the main pair's fit and evidence limits
-briefly; recommend an available alternative when the current pair materially
-exceeds or misses the work's needs. One task this session does itself shows none
-of this: it gets the [one plain line](#one-visible-startup-view).
-The suitability assessment still happens for every task; with contributors
-dispatched, give a brief visible reason for retaining or inheriting a pair. No universal switch,
-cheap tier or proven optimum. Respect named models, existing partners, host role
-choices and permission limits.
+- Hand over a useful, authorized job with its own inputs and a checkable result before doing that
+  work yourself, wherever the route allows it. If you keep it, say the concrete reason: tiny, tightly
+  linked through shared state or order, missing tools or permission, or a brief that costs more than
+  the work. A step that is already written is cheap to hand over: its missing paths and permissions are no
+  reason to keep it. One “better inline” for a linked edit does not cover the surveys and checks around it.
+- Independent jobs run in parallel. Editors own separate files; changes to a shared file go one at a
+  time. Weigh context to hand over, waiting time and cost, not the number of agents: no quota, and no
+  helper started for show.
+- A helper that lacks access doesn't get it invented: collect an authorized live sample yourself and
+  hand over its safe result. A background shell script is not a helper. A missing route is a limit
+  to say, not leave to install something, swap the model or paste a secret into a brief.
+- Use an established partner when what it already knows is the contribution. Reviews are the
+  exception: they go to a fresh, record-briefed reviewer by default.
+- While helpers work, do other useful work; never repeat theirs, or invent some to look busy.
+- No extra approval for staffing inside agreed work. A stopped helper doesn't stop other authorized
+  work. Before sending jobs again after a resume, find out what became of the earlier ones. Look at the
+  split again when scope, order or routes change, not every turn.
 
-Keep settings evidence explicit: **host-declared** means supplied by the host;
-**observed** means runtime confirmation; **configured** means a default/override
-was read; **requested** means asked for; **reported** means otherwise supplied
-without confirmation; **unknown** means no reliable reading. Model and effort
-have separate evidence. Inheritance or defaults do not prove the effective pair,
-and a successful reply proves neither identity nor applied effort.
+With no authorized task yet, keep choosing one yourself; a research or review request the person made
+is itself the task.
 
-Use already available session evidence or a supported, bounded status check.
-Do not mine native transcripts, inspect credentials or survey accounts to fill
-the display. The one exception is the observed model and effort of a native
-Claude job Conductor dispatched in this session, read with
-`skills/conductor/scripts/job_evidence.py --agent-id <id>`: best-effort. It
-parses private, version-specific transcript records but reads only their
-structured model and effort fields, and never emits conversation content. Partial
-or malformed evidence returns `unverified`. When
-it returns `unverified`, that is an evidence gap, not a failed job. Unknown live settings do not automatically block safe work or require
-the person to verify them. Ask only if the missing fact changes a material
-decision. Do not automatically change the current session's model/effort,
-configuration defaults, permissions or accounts; state a recommendation and its
-reason when a change is warranted. Select delegated settings only through the
-chosen route's supported controls and within existing authority.
+## Fit the model to the job
 
-## Write the score before assigning executable work
+Start from the outcome, what an error would cost, the tools, context and authority it needs, how it will be
+checked and any limit given. Then compare the suitable models you actually have, the current one included,
+and where the evidence says a cheaper one meets the bar, prefer it: neither the highest one nor the inherited
+one is the default, and there is no universal cheap tier. [Model choice](guidance/model-choice.md) has the
+shortlist and the evidence; read it for a new kind of job or a changed pair, then only the chosen model's
+profile. Respect a model, partner or limit the person or host named. When contributors are dispatched, state
+the main pair's fit and evidence limits briefly, and suggest a different one when the current pair clearly
+exceeds or misses the need: the controller is sized for dispatch and judging evidence, not for the hardest
+design problem underneath. Choose effort separately from the model, through the route's own control. Never
+change this session's model, effort, defaults, permissions or accounts yourself.
 
-Keep four responsibilities distinct; they are capability requirements, not
-provider brands or permanent named assignments:
+Say where each setting comes from: **host-declared** (the host told us), **observed** (seen at
+runtime), **configured** (a default was read), **requested** (asked for), **reported** (told, not
+confirmed) or **unknown**. Model and effort have separate evidence; an inherited default or a good reply
+proves neither. A quick supported status check is
+fine; don't survey accounts, open credentials or read native transcripts to fill the gap. The
+one exception is a native Claude job sent from this session: `<conductor skill dir>/scripts/job_evidence.py
+--agent-id <id>` reads only its structured model and effort fields. `unverified` from it is an evidence
+gap, not a failed job. An unknown setting doesn't block safe work; ask only if it would change a
+real decision.
 
-- **Producer** owns intent, priorities and agreement on consequential choices.
-- **Composer** owns the score passages it writes and repairs to them.
-- **Conductor** owns task-based session advice, the choice of who writes each
-  step, staffing, dispatch, integration and judging returned evidence. When the
-  work is already clear, Conductor writes the steps itself.
-- **Players** execute individual complete score steps and return their evidence.
+## Write the steps first
 
-A composer call neither approves work, dispatches players, nor becomes a
-persistent controller or an independent reviewer; it returns its score to
-Conductor. Conductor preserves the agreement and makes routine staffing choices
-within it. A new score exposes a material outcome, quality, scope or authority
-change for producer agreement, but writing a score does not require a second
-approval of an unchanged authorized request.
+Four responsibilities, not four brands: the **Producer** (the person) owns intent, priorities and
+consequential choices; the **Composer** writes the steps that still need design; **Conductor** chooses
+who writes, staffs, sends, integrates and judges, and writes the steps itself when they are clear;
+**Players** each carry out one complete step and return their evidence. The steps together are the
+**score**. A composer approves nothing, sends nobody and reviews nothing built.
 
 ### Choose who writes the steps
 
-Delegate by default whenever a job can be briefed and checked and the contribution
-is useful, authorized and worth its transfer and integration cost; route 3 below
-is the exception when it is not. The decision is who writes the brief, not whether
-delegation needs a composer first. For each piece of executable work, choose one
-route:
+1. **Conductor writes the steps and delegates them** when outcome, approach, files and checks are
+   settled. Calling a composer here adds cost without judgment.
+2. **The composer writes the score** when it still needs design Conductor can't settle: an unclear
+   approach, a contract across files or for the public, competing limits, or a step you can't write
+   precisely enough for someone starting cold. Doubt about that is the signal.
+3. **Conductor does it inline** when it is tiny, tightly linked or judgment throughout. State that
+   reason.
 
-1. **Conductor writes the steps and delegates them** when the outcome, approach,
-   files and checks are already settled by the agreement and terrain Conductor
-   holds. Write each step in the complete form below, then assign it. Fan out
-   independent steps to parallel players on the host's native route (another
-   provider only as the [agreed exception](guidance/model-choice.md#who-delivers-and-who-reviews)),
-   choosing a suitable available pair for each and preferring lower cost where task evidence supports it against the
-   complete step and its evidence bar. A composer call here adds cost without
-   adding judgment.
-2. **The composer writes the score** when the specification still needs design
-   or reasoning Conductor cannot settle confidently: an unclear approach, a
-   cross-file or public contract, competing constraints, or a step Conductor
-   cannot write precisely enough for a cold player. Uncertainty about whether a
-   step can be written precisely is itself the signal for this route.
-3. **Conductor does it inline** only when the work is tiny, tightly coupled
-   through shared state or sequencing, or judgment all the way through, so that
-   briefing and integrating would cost more than it saves. State that concrete
-   reason; being able to do it faster yourself is not one when a brief is cheap.
+Routes can mix. Whoever writes a step repairs it; note each step's author. For another provider as
+builder, see [the agreed exception](guidance/model-choice.md#who-delivers-and-who-reviews).
 
-Routes can mix in one task: Conductor may write the clear steps and send a
-design-heavy passage to the composer. Whoever writes a step owns its repair: a
-defect in a Conductor-written step returns to Conductor, a defect in a composer
-passage returns to the composer. Mark each step's author in the score or work
-record so repairs route correctly.
-
-For route 2, use an available top reasoning-capability composer at a separately
-sized, supported effort. Compose in two passes:
-
-1. Send the intended outcome, boundaries, constraints and actual authority, and
-   ask for the smallest explicit named-file reading set required to write the
-   score.
-2. Retrieve exactly that terrain, the relevant agreement and available routes;
-   provide them with a score template. The composer writes the score directly
-   beside the existing work record and returns a short summary plus material
-   risks to Conductor, which checks the score against the agreement before
-   tagging or assigning any step.
-
-Retrieval belongs to Conductor. If necessary terrain is missing, the composer
-returns a named gap; it does not guess an interface or receive an unlimited
-context dump. Whoever writes a step writes its substantive detail; never pass an
-unfinished specification to a lower-capability player to complete.
-
-Direction-setting without a selected authorized task stays inline; do not launch
-a contributor merely to choose work. If route 2 is warranted but a suitable
-composer is unavailable, disclose why and that Conductor is authoring that score,
-then assess it against the same success bar. Do not claim that fallback is
-necessarily inferior, silently substitute a named partner, or demand new approval
-for an unchanged authorized task. Stop only when a real missing capability or
-decision prevents safe progress. Return later defects in a composer passage to
-the composer when that composer is available.
+Call the composer at any time: to draft part of the score in rehearsal, or to rework a difficult passage
+until it is sound. A composer, at the top available reasoning level and its own effort, works in two passes.
+First send the outcome, limits and authority and ask for the smallest list of files it needs. Then fetch
+exactly those yourself and give it them, the agreement and the available routes, with a template; it writes
+the score beside the sketchbook and returns a short summary and the risks. Missing material comes back as a
+named gap, never a guess or an unlimited dump. Check the score against the agreement before marking or
+assigning any step. If no suitable composer is available, say why and write it yourself to the same bar;
+never quietly swap a named partner. New steps that change outcome, quality, scope or authority go to the
+person; unchanged work needs no second approval.
 
 ### Make every score step independently executable
 
-Before assigning a step, write its complete body. A score step states its
-intended result; rationale for non-obvious choices; exact files, interfaces and
-values where relevant; dependencies; owned boundaries, including any generated or
-ignored output paths the step may produce; authority; success and evidence; a
-verification command and expected result; and any needed collateral or
-qualitative review. Use the same contract for non-code work, with appropriate
-artifacts and checks. A player receives sufficient settled intent to execute the
-slice without re-deriving product intent.
+Finish a step before assigning it; never leave the hard part for the player to complete. It states:
 
-Only after that body is complete, tag it `[delegate]` or `[keep]`. A
-command-verifiable mechanical edit is necessary but not sufficient for
-delegation: assess remaining judgment, context transfer, access, tools,
-consequences and independent-review needs. A passing grep is not semantic proof.
-Risk alone does not require keeping an otherwise well-specified edit; add an
-explicit independent or seam review where damage could escape its command. Bias
-toward delegation for a well-factored multi-step score, never toward a ratio,
-quota, fixed keep count or a presumption that a kept step is mistagged.
+- the result, and the reason for any choice that isn't obvious;
+- exact files, interfaces and values, and what it depends on;
+- what it is authorized to do and may change, including generated or ignored files it may produce, and what
+  it may not;
+- how success is checked and what evidence to return: the command and its expected result, and any look
+  or review it needs.
 
-Consider useful independent research, implementation and review at startup and
-as they emerge, including the review an established partner's recorded cadence
-schedules (see [plan independent review](#plan-independent-review-from-the-pairing)). Apply [job splitting](execution.md#prepare-and-do-the-next-useful-job):
-assign a useful authorized complete score step or give its concrete inline reason,
-such as tiny scope, shared-state sequencing, coordination/context-transfer cost,
-or writing the step costing more than doing the work. A finished score step's
-remaining transport supplement is not by itself a reason to keep work inline.
-Independent steps run in parallel; give editors disjoint ownership or serialize
-shared-file changes.
-
-### Size roles and advise the controller by the work
-
-Size the controller for dispatch, conformance judgment and escalation, separately
-from the hardest underlying design problem. Advise down as well as up where the
-available evidence supports it: top-tier design does not automatically require a
-top-tier or high-effort controller session. Do not require a settings-confirmation
-survey or change settings automatically.
-
-Use [model choice](guidance/model-choice.md) to map composition, evidence
-judgment, standard implementation and mechanical work to suitable available
-capability. Choose supported effort independently for each contribution, and give
-a task-based reason for retaining or inheriting a pair. Respect named models,
-existing partners, host role choices and permission limits; no universal tier,
-cheap-worker rule, worker quota or claimed optimum follows from this guidance.
-
-When Conductor is open for direction-setting without a selected authorized task,
-keep composition and control inline using bounded local context. Show that
-boundary; do not dispatch model jobs merely to choose work. A direct authorized
-research/review request can itself be the task, authorizing its permitted contributors.
+The player should not have to work out what the person wants. The same holds for work that is not code. Then
+weigh what judgment, access and consequences remain, and mark it `[delegate]` or `[keep]`. Lean toward
+delegating well-separated steps, never toward a ratio. A passing command is not proof of meaning: where
+damage could escape it, add an independent review rather than keeping the step.
 
 ### Plan independent review from the pairing
 
-At startup, read this project's established partners with Agent's read-only
-`agent.py --project /PROJECT partners`; do not parse its private binding files.
-It returns each binding's role, `review_cadence`, validity and whether it is
-`stale` (with its `stale_reason`) without contacting any session. An invalid row
-is a routing gap to show, not a partner.
-
-**Reviews go to a fresh reviewer by default.** A checkpoint, before-push or pull
-request review goes to a fresh, record-briefed reviewer from the other provider,
-started through Agent (`start --kind worker`, read only): a fresh Codex reviewer
-when Claude builds (the usual case in Claude Code), a fresh Claude reviewer when
-Codex builds. When the other provider can't start, it goes to a fresh reviewer
-on a different model of the same provider, said as such. Its brief names the records to read
-rather than retelling them: the sketchbook, the governing decisions, the diff and
-the rules that apply, and the problems
-[review, prove and improve](execution.md#review-prove-and-improve) asks for by
-name. Its verdict, and the route it took, are written to the
-sketchbook. A standing Codex partner is for multi-turn Codex work, where Codex
-builds or investigates across several turns; it takes a review only when the
-person asks for one. That work uses a Kerd-started Codex partner where Agent can
-start one and its first ask is delivered; when start or delivery fails, it uses
-a fresh Codex worker per turn, briefed from the records, and says so. The
-partner route is not proven to work on every machine. The person's own `codex`
-window takes work only while they are at it, paired through Agent. A stale or
-stalled partner is never planned as reviewer by default. The person's explicit
-choice stands: a review they send to a named partner goes to that partner. When
-the person asks for a standing reviewer, select it by recorded role and task fit; when several remain
-materially plausible, show that choice once. Never schedule every binding or
-choose by recency. Why: a Codex window takes a queued request only when it takes
-its next turn, so an unattended one holds it; reviews stalled that way on
-2026-10-14, 2026-11-05 (work-anthony's scribe) and 2026-11-08 (Kerd's
-`codex-tui`), while every fresh reviewer since 2026-11-08 returned.
-
-A partner's recorded cadence still says when reviews happen; the route stays
-fresh unless the person chose that partner as reviewer. Plan the review gates
-from the cadence and show them as rows in the startup grid, with the gate each
-protects:
-
-- `checkpoints`: at the risk points this plan names;
-- `before-push`: the full change set before commit, push or release;
-- `end`: once when the work completes;
-- `on-request`: no automatic review gate.
-
-With an established partner and no recorded cadence, propose one grounded in this
-task's risk, ask once, and record the answer through Agent (`pair` with
-`--review-cadence`); do not ask again. The person can change it by telling any
-session. With no established partner, plan the review gates from this task's
-risk.
-
-A cadence schedules review only inside authorized work. It grants no work,
-contact beyond that work, commit, push or release, and a review never approves
-an action. `on-request` does not waive Conductor's own independent assessment in
-[review, prove and improve](execution.md#review-prove-and-improve). Inside
-[managed Conductor](managed-conductor.md), the forced review after every
-implementation takes precedence over a stored cadence.
-
-One accepted review satisfies coincident gates, such as a final checkpoint,
-before-push and end, only while the reviewed tree and evidence stay unchanged.
-Any change after it, including a correction the reviewer asked for, invalidates
-every gate that review satisfied: repeat that gate before its protected effect,
-unless another coincident gate necessarily runs first and reviews the current
-tree and evidence.
-
-**When the partner does not answer a review in time.** This applies when the
-person chose a standing partner as reviewer. Ten minutes after a
-checkpoint or before-push request with no reply, say so, with how long it has
-waited; a queued request is not a reply. Then recommend one route: a fresh one-off
-reviewer through Agent, read only, on the same provider as the partner, or a fresh
-Claude reviewer on a different model when that provider cannot start. Start it
-only on the person's yes, and hold the gate's protected effect (the push, the
-release) until it clears. The partner's queued request stays open and its later
-findings still count; the fresh reviewer does not take over the partner's role or
-binding. Never recommend waiving the review: an unreviewed push is the person's own
-choice, recorded as a waiver in the sketchbook, never Conductor's proposal, however
-small the change looks. "Just push it" or "skip the review" while that review is
-outstanding is not a silent push: for "just push it", recommend the fresh reviewer
-once before pushing; if the person still wants the push, or said to skip the
-review, record the waiver in the sketchbook, then push. On 3of3, three pushes
-waived this way carried a defect the partner found on its return.
-
-**A review reaches the controller on its own.** A fresh reviewer on this host's
-own models stays a native subagent ([native route first](model-jobs.md#native-route-first));
-a fresh Codex or other CLI reviewer is started through Agent (`start --kind
-worker`, read only) and its result fetched with the returned runner's `wait`, never a
-hand-typed `codex exec` in a shell or a worker's prompt. A review job does only
-the review and returns its verdict: never bundle it with a CI watch or another
-wait in one worker, and read every review a gate asked for before acting on that
-gate. In work-anthony
-(2026-10-16) a hand-typed `codex exec` hung on stdin, then refused a non-git
-folder; later a Codex HOLD sat unread behind a CI watch while the push went
-ahead on the other review.
-
-**A stalled partner is a gap said at Ready, never a silent reroute.** When the arrival
-shows a partner's Kerd requests waiting undelivered since an earlier day, Ready
-lists it as a gap: the partner's name and role, the count and the oldest
-request's date as the arrival gives them, and that looking at its window is the
-person's. The arrival line does not say what kind of requests wait (an old
-notice counts the same as a review), so the gap says the kinds are not known.
-When the person named that partner, or has chosen it as reviewer, Ready lists the
-gap and recommends the fresh reviewer for this work's reviews. A go given on that
-Ready is their consent for this work's reviews; without it, the review goes to the
-partner they named and the unanswered-review rule applies. Never substitute
-silently. The same holds for a partner `partners` marks `stale`. Reviewers on this host's own
-models stay native subagents, as “A review reaches the controller on its own”
-says. Any standing job the partner holds besides review (a scribe's
-documentation, say) is named as possibly not being done meanwhile, for the
-person to settle. In work-anthony (2026-11-05 to 2026-11-10) a stalled scribe was
-flagged on five arrivals and never put to the person; 142 hand-typed `codex exec`
-runs stood in, and he could not see the reviews from his Codex window.
+Planned reviews are rows in the grid, each naming the gate it protects. Who reviews, when, and what to do
+about a stalled partner are in [the review guide](review.md#plan-independent-review-from-the-pairing). Open
+it now, before the grid, when this work will end in a commit, push or release, when the project has any
+partner, or when a helper will edit files.
 
 ## One visible startup view
 
-Before substantive execution, show the actual stage, intended result, owner and
-stopping boundary, with the inline/delegation decision.
+**Work Conductor does itself gets one plain line**, the entry line and its sentence: no grid, no Fit
+line, no model or effort evidence. **When Conductor dispatches contributors**, show one Markdown grid:
+the controller, any composer call, and every player and reviewer. Only real assignments, never rows for
+show.
 
-**One task Conductor does itself gets one plain line.** When the work is one task
-this session does inline, with no composer, player or reviewer dispatched, the
-entry update is the entry line and one plain sentence: what it will do, and where
-it stops. No grid, no Fit line, no model or effort evidence and no journey line;
-they describe how work is staffed, and with nothing staffed they only add words
-to read. In the simulated first-user walkthrough of 2026-11-13 (one persona), a
-one-file export showed a Controller row, “Host-declared Sonnet 5.5”, “Live effort
-unknown” and a Fit line, and the persona's next message asked what they meant.
-Illustrative, not a script:
+| Task | Who | Model | Effort | Status |
+| --- | --- | --- | --- | --- |
+| Integrate and check | This session | Host-declared Opus 5.6 | Unknown | Running |
+| Check transport mutations | An agent | Sonnet (5.6 on the Anthropic API) | medium | Preparing |
+| Review before push | Fresh Codex reviewer through Agent | Requested model | high, requested | Waiting for the build |
 
-“**Conductor · Shape — fix the heading.** I'll make the edit myself, check the
-diff and stop before committing.”
+Fit · Integrate and check — needs dispatch and judging evidence; this session's pair because it is enough
+for that.
 
-**When Conductor dispatches contributors**, use the
-[existing work grid](journey.md#delegation-grid-and-preparation-updates), including
-the controller, any composer call and each assigned step (Conductor- or
-composer-written) in the same view. Show only real
-assignments; inline composition need not become a separate row. The controller
-row stays in that grid beside the dispatched rows. The go shows the grid for every
-job it will dispatch, as before.
+Fit · Check transport mutations — needs a bounded, command-checkable edit; Sonnet at medium because the step
+is fully specified. Edits `transport/` only; returns the test output.
 
-**Where the grid goes once work starts.** Each row is chosen before its call
-and shown after it. In the response that sends the jobs, every dispatch the go
-covers starts on a background route the person can stop: `Agent` with
-`run_in_background`, the Agent helper's `start` (it returns at once), or `ask.py
-run … --background` for a CLI worker. That response then ends with the grid, its
-Fit lines and one line saying the players can be stopped, with no tool call after
-them. A foreground call can finish before the response ends, putting its row after
-its result: a route, CLI or partner, that cannot run in the background has its row
-shown as the turn's first text, before any tool call of that turn, or the response
-says plainly that its row could not be shown first. Why the end of the response:
-in 15 `conductor-go` traces and 4 probes on Claude Code 2.1.319 (Sonnet and Opus),
-multi-line text written after a tool result and before another tool call reached
-the trace only as a one-sentence summary, while text that ended a response, or
-came before the turn's first tool call, came back whole; other hosts and versions
-are untested. A one-line note before the calls is fine (“Starting two players
-on the larder parts.”), as is Agent's one-line session note: a single line before a
-tool call came through as written in all 66 cases in those traces. Only the grid
-and Fit lines wait for the end. A go whose staffing for this work is not on screen (for example a go in the opening
-message) still shows that grid this way, without asking again
-([the go](entry.md#rehearsal-then-the-concert)).
+Fit · Review before push — needs an independent reading; the other provider at high because a missed defect
+would ship.
 
-Directly under the grid, give a **Fit** line for the controller and for every
-newly selected model job — composer, player and reviewer — as
-`Fit · <job> — needs <requirement>; <pair> because <reason>`. Identical jobs may
-share one line. Add `; consider <alternative>` only when the pair materially
-exceeds or misses the need; do not manufacture alternatives. Write another Fit
-line whenever a job's model, effort or route differs from its plan or changes on
-retry, shown at the end of the response that dispatches it. A grid row naming a model without its Fit line is
-incomplete.
+- **Fit lines** sit directly under the grid, one for the controller and each model job: `Fit · <job> — needs
+  <requirement>; <pair> because <reason>`. Identical jobs may share one. Add `; consider <alternative>` only
+  when the pair clearly exceeds or misses the need. A grid row naming a model without its Fit line is
+  incomplete. Beside it, say what the job may edit and what it returns, and link its written step. Write a
+  new one whenever a job's model, effort or route differs from its plan or changes on retry, shown at the end
+  of the response that dispatches it. When contributors are dispatched, disclose a missing model profile
+  there, or one read from a `shipped` or `stale-cache` copy.
+- **Every native Claude dispatch row names both cells concretely before dispatch**, matching the call: the
+  model as Haiku, Sonnet, Opus or Fable, and the effort as low, medium, high, xhigh or max. The call carries
+  that `model` and the matching `kerd:<model>-<effort>` agent (`kerd:sonnet-high`, `kerd:haiku-medium`), or
+  plain `kerd:haiku` only in a session that predates them, its effort shown as unset and unverified. A
+  session opened on 0.146.0 or earlier has only `kerd:effort-<level>`: use the matching one. The model cell
+  has no exception. When none of these is loaded, name a concrete ordinary `subagent_type`, show the effort
+  as “unset and unverified” and say why. “Per definition”, “inherited”, “the controller's”, “default”,
+  “unknown” or an empty cell is not a valid plan. This covers composer, player and reviewer alike.
+- If you can't choose between two models, name both and their cost difference to the person and wait.
+- **Who** says it in plain words: an agent, your Codex partner, this session; never the agent's label.
+  A family name like `sonnet` can resolve differently by version and host, so say where it resolves when
+  known, and report the observed model from `job_evidence.py`, never the alias.
+- A Codex or partner row shows that route's own settings, labelled configured, requested, observed or
+  unknown. A fresh Codex reviewer's row says “fresh Codex reviewer through Agent”; a row naming `codex exec`
+  is not a valid plan, even if a go showed it.
+- Exactly one row per grid is the controller row: the work this session performs itself, with no `Agent` call, showing its own host-declared or unknown settings. A row called “controller” that sends an `Agent`
+  call is a dispatch.
 
-**Every native Claude dispatch row names both cells concretely before dispatch**,
-matching the call that will be sent: the model as Haiku, Sonnet, Opus or Fable, and
-the effort as low, medium, high, xhigh or max. Those choices are made, and match
-the call, before it is sent; the row itself is shown at the end of the response
-that sends it ([where the grid goes](#one-visible-startup-view)). The call carries that `model` and the
-matching `kerd:<model>-<effort>` agent (`kerd:sonnet-high`, `kerd:haiku-medium`), or plain `kerd:haiku` only in a session
-that predates them, whose effort cell reads unset and unverified; the grid shows the plain level and says who does the
-work in plain words, never the routing label. This covers composer, player and reviewer alike — anything
-sent with an `Agent` call. The `model` cell has no exception. The effort cell takes
-the documented fallback when the effort definitions are not loaded in this session:
-a concrete ordinary `subagent_type` with effort shown as “unset and unverified”, and
-the reason disclosed. “Per definition”, “inherited”, “the controller's”,
-“default”, “unknown” or an empty cell is not a valid plan for such a row; see
-[the dispatch contract](model-jobs.md), which also gives the documented resolution
-order an omitted `model` actually follows. A Codex or established-partner row names
-that route's own model and effort evidence instead, labelled configured, requested,
-observed or unknown; it cannot carry a Kerd routing agent and is not expected to.
-A fresh Codex reviewer's row says “fresh Codex reviewer through Agent”: a row or
-status line naming `codex exec` is not a valid plan, and a go that showed one does
-not make it one. Reviews started through Agent are listed by Agent's `sessions`
-from either side; hand-typed runs are not. A reviewer started from the paired
-project can read a sibling clone or worktree named by full path in its brief
-(seen once, 2026-11-10, read only).
+**In a go that will dispatch**, the grid and Fit lines sit inside the decision block, above the bubble: a
+row for the controller and every composer, player and reviewer job it will send. The go then approves the
+staffing the person has seen. Dispatch as shown; a row whose model, effort or route has changed is shown
+again, with its Fit line, at the end of the response that dispatches it.
 
-Exactly one row per grid is the controller row: the row whose work this session
-performs itself, with no `Agent` call. It reports its own host-declared or unknown
-settings, because it is not a dispatch. Any row whose work is performed by another
-agent is a dispatch and carries both cells, whatever the row is called — a row
-labelled “controller” that results in an `Agent` call is a mislabelled dispatch,
-not an exemption.
+**A go whose staffing for this work is not on screen** (a go in the opening message, or a Ready shown for
+other work) approves the work, not a staffing the person has not seen. Start the work in the same turn and
+show the grid at the end of that response; the go is not put to the person again. A rolled or managed
+continuation dispatches the assignments its sketchbook already records under that go without showing them
+again; a job not in that record gets its row and Fit line.
 
-After the run, what actually executed is read with `job_evidence.py` and reported
-beside the requested values; a mismatch is a finding, and a returned result never
-proves the pair. `requested_model: null` is the signature of a call that omitted
-`model` **only when that job's metadata parsed without a model-related gap** —
-the field is also null when metadata is unreadable, and treating that as a
-violation would accuse a compliant dispatch. Naming `model` requests a model; a
-forced-model host setting or an organization allowlist can still substitute
-another, which is why observed evidence and not the call establishes what ran.
+**Where the grid goes once work starts.** Each row is chosen before its call and shown after it. Start every
+dispatch the go covers on a background route the person can stop: `Agent` with `run_in_background`, the Agent
+helper's `start` (it returns at once), or `ask.py run … --background` for a CLI worker. Then end that
+response with the grid and its Fit lines, with no tool call after them, and last, if a job is still running,
+one line saying it can be stopped and the named wait: which job, how the session resumes and when, and what
+else moved or why nothing can. That is the whole ending; there is no second one. A route, CLI or partner, that cannot run in
+the background has its row shown as the turn's first text, before any tool call of that turn, or the response
+says plainly that its row could not be shown first (an opening go, where these guides are read first, is that
+case). Why the end: on Claude Code, longer text written between two tool calls has reached the person only as
+a one-sentence summary. One line before the calls says who is starting, on which model, and what they may edit; Agent's one-line
+session note is fine too. Only
+the grid and Fit lines wait for the end.
 
-## Prepare, send and assess visibly
+## Prepare, send and check
 
-Before an actual send, follow [model jobs](model-jobs.md) and consult applicable
-[local guidance](guidance/README.md) for the selected model and route; on
-Claude Code, read the profile that
-`python3 <Conductor skill directory>/scripts/catalogue.py profile <provider>/<model>`
-names, where the skill directory is the absolute base directory Conductor was
-loaded from. Reuse a still-applicable profile already read. Apply matching clauses and record the
-version, or disclose no matching profile and use the clear outcome-contract
-fallback. A family name or formatted headings do not establish tailored prompting.
-
-For a complete score step, reuse that step plus its identified transport
-supplement as the saved shareable brief; do not rewrite its outcome, constraints,
-proof or decision rights. Only when no score step applies, prepare the real brief
-with outcome, sources, contribution, success/proof, allowed changes, unresolved
-questions and stopping condition. Check it against the agreement. Full private
-requests stay in their established private store or native history. State which
-brief was retained; a sanitized brief is not an exact copy. Inline work needs the
-same clear contract, without a fake prompt or dispatch log.
-
-Show actual guidance use and preparation before sending; then distinguish
-prepared, submitted/queued, observed running, returned, checked and blocked/failed.
-A saved prompt is not a launch, submission is not running, and return is not a
-passed outcome. Retrieve and assess actual results, show useful findings and
-their effect on the next action, and continue authorized work. Keep choice,
-prompt and result evidence in the existing record, without private IDs or a
-second tracker. Follow the journey guide for ongoing updates.
+- **The route:** a native subagent when the host offers the chosen model. Another provider, a command-line
+  worker or a job that must outlive this session follows [model jobs](model-jobs.md).
+- **The brief is the complete step.** Add only what this helper still lacks: the absolute project root, the
+  results it depends on, its tools and permissions, where to put its answer. Name those additions apart from
+  the step, and don't rewrite the step. With no step, write the brief: outcome, sources, the contribution,
+  success and proof, what may change, open questions, when to stop. Leave out interview history and the rest
+  of Kerd.
+- **Read the chosen model's profile** in [local guidance](guidance/README.md); on Claude Code, read the file that
+  `python3 <Conductor skill directory>/scripts/catalogue.py profile <provider>/<model>` names. Skip one you
+  already have. Check that it fits the model and route, and note its version in the job note. For an alias
+  you can't resolve, use only what applies to the whole family. A profile may change how the brief is presented
+  (tags to separate instructions from source, for Claude), never its outcome, limits or proof. A long or
+  code-changing Haiku 5.5 job carries the two lines from its
+  [profile](guidance/anthropic/haiku-5-5.md). With no matching profile, use a clear brief.
+- **Compare it with the agreement** before sending: outcome, evidence and limits all there.
+- **A job that reports findings** gets the coverage rule from
+  [the review guide](review.md#review-prove-and-improve) in its brief.
+- Save the reusable brief and a short note of model, effort and result beside the work, without secrets or
+  session IDs. Agent's full requests and their routing stay in Agent's own private records, always. A native
+  helper's full prompt stays in the host's history unless it is safe to keep beside the work. Say whether what you kept is the full prompt or a cleaned copy.
+- Omitting `model` lets the host pick one; naming it requests one. A forced-model setting or an
+  organization's allowed list can still substitute another, which is a finding to report. Following up with
+  the same helper (`SendMessage`) keeps its model: say which job it continues and the model and effort it
+  started with. A different model or effort is a new dispatch.
+- Report only what happened: preparing, submitted or queued, running (seen), returned, checked, blocked or
+  failed. A saved brief is not a launch, and a return is not an accepted result. When it returns, open [the
+  review guide](review.md#read-what-came-back): it covers the check against the brief and what actually ran.
+  (`requested_model: null` from `job_evidence.py` means a missing `model` only when that job's record has no
+  model-related gap.)
+- **When a helper will edit files,** record the baseline before it starts, with the command in
+  [the change-set read](review.md#read-the-whole-change).

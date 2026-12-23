@@ -88,12 +88,9 @@ class NoPairingNoTeamCellTests(unittest.TestCase):
         self.assertEqual([row.count("|") for row in rows], [4, 4, 4])
 
     def test_the_guide_says_no_cell(self):
-        text = guide("references/in.md")
-        self.assertIn("TEAM, the restored pairing when a partner was restored, or “not recorded” "
-                      "when the team could not be read (`null`); only with no pairing (`team: []`) "
-                      "does the grid have no TEAM cell.", text)
-        self.assertIn("the PROJECT · PHASE · NEXT grid (TEAM added when a partner was restored or "
-                      "the team could not be read; none with no pairing)", guide("SKILL.md"))
+        self.assertIn("- `team`: `[]` when `Pairings` is none or only a retire line, `null` when unknown, "
+                      "else from [in-team.md](in-team.md).", guide("references/in.md"))
+        self.assertIn("Use `null` when the pairings couldn't be read.", guide("references/in-team.md"))
 
 
 class FirstArrivalQuestionTests(unittest.TestCase):
@@ -114,10 +111,7 @@ class FirstArrivalQuestionTests(unittest.TestCase):
         self.assertNotIn("What do you want to work on?", out)
 
     def test_the_guides_name_the_first_arrival_question(self):
-        self.assertIn("The question under that line is “What do you want to work on?”",
-                      guide("references/in.md"))
-        self.assertIn("a first arrival asks “What do you want to work on?” instead, with no picker",
-                      guide("SKILL.md"))
+        self.assertIn("it asks “What do you want to work on?”, with no picker.", guide("references/in.md"))
 
 
 class RestartLineTests(unittest.TestCase):
@@ -139,13 +133,12 @@ class OutGuideTests(unittest.TestCase):
     def test_no_checkpoint_line_when_this_session_is_alone(self):
         self.assertIn("When this session is the only contributor there is nothing to reconcile, "
                       "so show no checkpoint line.", guide("references/out.md"))
-        self.assertIn("and no line when this session is the only contributor", guide("SKILL.md"))
 
     def test_each_sitting_gets_its_own_heading_and_in_reads_the_newest(self):
         self.assertIn("under its own heading for this sitting even when that day's log already "
                       "holds an earlier one", guide("references/out.md"))
-        self.assertIn("the newest account in the newest session log, which is its last sitting "
-                      "heading when one day's log holds several, not an earlier sitting that day",
+        self.assertIn("what changed for the person, from the newest log's last sitting, not a "
+                      "subheading of it.",
                       guide("references/in.md"))
 
     def test_out_names_other_files_before_saving_them(self):
@@ -154,14 +147,14 @@ class OutGuideTests(unittest.TestCase):
                       "any sketchbook it wrote and, with `work_notes`, `notes:outside-the-repo.md`.", text)
         self.assertIn("do not join Out's save on its own judgement: name each one to the person in "
                       "one question", text)
-        self.assertIn("only after naming each to the person and hearing yes", guide("SKILL.md"))
+        self.assertIn("Beyond its own records it saves only files it named, on a yes", guide("SKILL.md"))
 
     def test_no_fixed_names_in_shared_tmp(self):
-        for rel in ("references/in.md", "references/out.md"):
-            with self.subTest(rel=rel):
-                text = guide(rel)
-                self.assertIn("`mktemp`", text)
-                self.assertRegex(text, r"fixed name in a shared folder such as `/tmp`")
+        text = guide("references/out.md")
+        self.assertIn("`mktemp`", text)
+        self.assertRegex(text, r"fixed name in a shared folder such as `/tmp`")
+        # In writes no file at all.
+        self.assertIn("Pipe it, never through a temporary file.", guide("references/in.md"))
 
 
 class SkillBodyLimitTests(unittest.TestCase):

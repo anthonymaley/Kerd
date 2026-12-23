@@ -26,8 +26,6 @@ def flat(text):
 
 def guide(rel):
     text = (SWITCH / rel).read_text(encoding="utf-8")
-    if rel == "references/in.md":
-        text += "\n" + (SWITCH / "references/in-detail.md").read_text(encoding="utf-8")
     return flat(text)
 
 
@@ -45,29 +43,29 @@ class OnePlainCommand(unittest.TestCase):
     """Row 1."""
 
     def test_each_guide_says_one_plain_call(self):
-        for rel in ("references/in.md", "references/out.md"):
-            with self.subTest(rel=rel):
-                text = guide(rel)
-                self.assertIn("Each command is one plain call: one helper or git command on its own, with "
-                              "absolute paths", text)
-                self.assertIn("never `cd … &&`, `; echo`, `| head` or another command chained on", text)
-                self.assertIn("edit prose with the host's file-edit tool, never `python3 - <<EOF`", text)
-        self.assertIn("Each command is one plain call with absolute paths: no `cd … &&`, `; echo` or "
-                      "`| head` chained on", guide("SKILL.md"))
+        text = guide("references/out.md")
+        self.assertIn("Each command is one plain call: one helper or git command on its own, with "
+                      "absolute paths", text)
+        self.assertIn("never `cd … &&`, `; echo`, `| head` or another command chained on", text)
+        self.assertIn("edit prose with the host's file-edit tool, never `python3 - <<EOF`", text)
+        # In relies on the main file's line, which every action has loaded.
+        skill = guide("SKILL.md")
+        self.assertIn("Each is one plain call with absolute paths: no `cd … &&`, `; echo` or "
+                      "`| head` chained on", skill)
+        self.assertIn("Read files with that same reader and edit prose with the host's file-edit tool, never "
+                      "`python3 - <<EOF`.", skill)
 
 
 class ProjectNameWithoutReadme(unittest.TestCase):
     """Row 14."""
 
     def test_the_notes_file_heading_comes_before_the_folder_name(self):
-        text = " ".join(guide("references/in.md").split())
-        # Round 5 replaced "the first `.md` file there by name" with a root notes.md; see round5 tests.
-        self.assertIn("with no README, or a README with no heading, the first heading of a `notes.md` at its "
-                      "root", text)
-        self.assertIn("else the folder name; and when that name is itself a placeholder word (`project`, "
-                      "`app`, `work`), “Your project”.", text)
-        self.assertIn("Never the literal word “project” on its own", text)
-        self.assertIn("else the folder name (“Your project” for a placeholder name)", guide("SKILL.md"))
+        # The arrival script picks the name (test_arrive.py); In uses it, and by hand the same order holds.
+        self.assertIn("the script settles the name", guide("references/in.md"))
+        text = guide("references/in-blocked.md")
+        self.assertIn("with none, the first heading of a `notes.md` at its root in any case; else the "
+                      "folder's name.", text)
+        self.assertIn("When that is a placeholder (`project`, `app`, `work`), use “Your project”.", text)
 
 
 class LocalOnlySaidOnce(unittest.TestCase):

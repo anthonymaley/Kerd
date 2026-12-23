@@ -8,6 +8,7 @@ it never edits them.
 """
 from pathlib import Path
 import json
+import re
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -248,16 +249,19 @@ class ModelEffortAgentDefinitionTests(unittest.TestCase):
         `kerd:<model>-<effort>` beside `kerd:haiku`."""
         mentions = {"skills/conductor/SKILL.md":
                     "names an explicit model and the matching Kerd model agent"}
-        for rel in ("skills/conductor/SKILL.md", "skills/conductor/references/execution.md",
+        for rel in ("skills/conductor/SKILL.md",
                     "skills/conductor/references/guidance/model-choice.md",
                     "skills/conductor/references/orchestration.md",
-                    "skills/conductor/references/journey.md",
                     "skills/conductor/references/model-jobs.md",
                     "skills/agent/references/native-sessions.md"):
             text = normalize((REPO_ROOT / rel).read_text(encoding="utf-8"))
             with self.subTest(doc=rel):
                 self.assertIn(mentions.get(rel, "<model>-<effort>"), text)
-                self.assertIn("kerd:haiku", text, f"{rel}: names the model agents without the Haiku exception")
+                # Plain `kerd:haiku`, not `kerd:haiku-medium`, and beside the pattern, not elsewhere.
+                near = [text[max(0, m.start() - 400):m.end() + 400]
+                        for m in re.finditer(re.escape(mentions.get(rel, "<model>-<effort>")), text)]
+                self.assertTrue(any(re.search(r"kerd:haiku(?![-\w])", part) for part in near),
+                                f"{rel}: names the model agents without the plain-Haiku exception beside it")
 
     def test_plain_haiku_sets_no_effort_and_says_it_is_the_legacy_route(self):
         path = AGENTS_DIR / "haiku.md"

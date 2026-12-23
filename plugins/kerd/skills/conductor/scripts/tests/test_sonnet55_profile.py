@@ -59,9 +59,9 @@ class Sonnet55ProfileTests(unittest.TestCase):
         self.assertIn("report the observed model from `job_evidence.py`, never the alias", guide)
         self.assertIn("| Claude Haiku 5.5 · `claude-haiku-5-5` |", guide)
         self.assertIn("no matched Kerd comparison yet", guide)
-        journey = read(REPO_ROOT / "skills/conductor/references/journey.md")
-        self.assertIn("| Check transport mutations | An agent | Sonnet (5.6 on the Anthropic API) | medium | Preparing |", journey)
-        self.assertIn("the report names the observed model from `job_evidence.py`, never the alias", journey)
+        staffing = read(REPO_ROOT / "skills/conductor/references/orchestration.md")
+        self.assertIn("| Check transport mutations | An agent | Sonnet (5.6 on the Anthropic API) | medium | Preparing |", staffing)
+        self.assertIn("report the observed model from `job_evidence.py`, never the alias", staffing)
 
     def test_sonnet_agents_carry_the_two_habit_lines(self):
         for effort in ("low", "medium", "high", "xhigh", "max"):

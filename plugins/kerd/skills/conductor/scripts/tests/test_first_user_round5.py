@@ -25,50 +25,31 @@ class NeverDenyAWordItUsed(unittest.TestCase):
     """New 3: a progress line said "whether there's a remote"; asked what a remote
     is, Kerd replied "I didn't say that word to you earlier"."""
 
-    def test_journey(self):
-        journey = read(REFS / "journey.md")
-        self.assertIn("**The person sees the in-between lines too.**", journey)
-        self.assertIn("for a person who has not used git's words, keep them out of progress "
-                      "lines too", journey)
-        self.assertIn("Asked what a word means, explain it plainly and answer the worry behind "
-                      "it; never claim the word wasn't said, since a progress line may have said "
-                      "it.", journey)
+    def test_words_are_explained_not_denied(self):
+        self.assertIn("Asked about a word, explain it plainly and answer the worry behind it. Never "
+                      "say Kerd did or did not use it", read(SKILL))
+        self.assertIn("never commit, uncommitted, “saved to git”, push, branch, remote or working "
+                      "tree, in progress lines too", read(REFS / "start.md"))
 
 
 class SaveHowTheyWantIt(unittest.TestCase):
     """New 5: "keep the technical stuff out of my way" was saved nowhere, so the
     next sitting opened on a stage label."""
 
-    def test_record_template_and_rule(self):
-        record = read(REFS / "work-record.md")
-        self.assertIn("# Work: <outcome> How they want it: <a standing preference in the "
-                      "person's own words", record)
+    def test_template_and_rule(self):
+        start = read(REFS / "start.md")
+        self.assertIn("# Work: <outcome> How they want it: <their words and the date", start)
         # Codex round 2: either direction is saved, only their own words, replaced when they change.
-        self.assertIn("**Save how they want it.** When the person says how much technical detail "
-                      "they want, less (“keep the technical stuff out of my way”) or more (“show me "
-                      "the commands”), write it, in their words and dated, on the record's `How they "
-                      "want it:` header line the same turn", record)
-        self.assertIn("an impression that they are not technical shapes this sitting's language but "
-                      "is never saved as their preference", record)
-        self.assertIn("when they change their mind, replace it with their new words", record)
-
-    def test_entry_reads_it_back(self):
-        entry = read(REFS / "entry.md")
-        self.assertIn("When they stated it, save that preference in their words on the "
-                      "sketchbook's `How they want it:` line", entry)
+        self.assertIn("Save a preference they stated, less detail or more (“show me the commands”), in "
+                      "their words and dated, on the sketchbook's `How they want it:` line the same turn; "
+                      "it stays when the stage changes, and a new wish replaces it.", start)
         # Codex round 3: a self-description is never saved as a preference.
-        self.assertIn("saying “I'm not a developer”, shapes this sitting's words but is never "
-                      "saved as a preference", entry)
-        self.assertIn("On entering existing work, read that line before the first reply and "
-                      "follow it as written, from the first word, even in a fresh session that "
-                      "never heard them say it", entry)
-        # Codex round 1: a saved wish for MORE detail must not switch on the plain-words rule.
-        self.assertIn("this paragraph applies only when the line asks for less technical detail; "
-                      "a line asking for more (“show me the commands”) gets that instead.", entry)
-        skill = read(SKILL)
-        self.assertIn("Save a preference they stated in their words on the sketchbook's `How "
-                      "they want it:` line, and read that line back on entering existing work "
-                      "before the first reply.", skill)
+        self.assertIn("“I'm not a developer” or your own impression shapes this sitting's words but is "
+                      "never saved.", start)
+        # Codex round 1: the line is followed as written, so a wish for MORE detail is too.
+        self.assertIn("On existing work, read that line right after your plain opening "
+                      "sentence and follow it as written from then on: a line asking for more detail gets more, not the plain "
+                      "line above.", start)
 
 
 class GuidePromptsMatchAFirstArrival(unittest.TestCase):

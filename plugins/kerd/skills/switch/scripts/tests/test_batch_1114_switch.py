@@ -25,8 +25,6 @@ SPEC.loader.exec_module(handoff)
 
 def guide(rel):
     text = (SWITCH / rel).read_text(encoding="utf-8")
-    if rel == "references/in.md":
-        text += "\n" + (SWITCH / "references/in-detail.md").read_text(encoding="utf-8")
     return " ".join(text.split())
 
 
@@ -34,10 +32,9 @@ class ProjectDisplayName(unittest.TestCase):
     """N4."""
 
     def test_in_takes_the_readme_heading_before_the_folder_name(self):
-        self.assertIn("`project` is the project already restored, by its display name: the text of "
-                      "the first heading in its `README.md` when there is one (markup removed)",
-                      guide("references/in.md"))
-        self.assertIn("PROJECT is the README's first heading, else", guide("SKILL.md"))
+        # The arrival script does it (test_arrive.py); the by-hand route keeps the words.
+        self.assertIn("5. **The project's name** is the first heading of its `README.md`; with none,",
+                      guide("references/in-blocked.md"))
 
 
 class OutSaveScope(unittest.TestCase):
@@ -54,9 +51,7 @@ class OutSaveScope(unittest.TestCase):
                       "`.gitignore`", text)
 
     def test_skill_reminder_matches(self):
-        self.assertIn("other files the sitting created or changed and left uncommitted, untracked ones too",
-                      guide("SKILL.md"))
-        self.assertIn("in one speech-bubble question that leaves none unmentioned", guide("SKILL.md"))
+        self.assertIn("Beyond its own records it saves only files it named, on a yes", guide("SKILL.md"))
 
 
 class NextStepTargetsExist(unittest.TestCase):
@@ -67,7 +62,6 @@ class NextStepTargetsExist(unittest.TestCase):
         self.assertIn("confirm that every file or section the next step names as already there", text)
         self.assertIn("Only `status: \"measured\"` with exit 0 confirms them.", text)
         self.assertIn("a check that could not run or be read is not \"exists\"", text)
-        self.assertIn("confirmed by `measure` first; a blocked check is not \"exists\"", guide("SKILL.md"))
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="switch-batch-1114-")

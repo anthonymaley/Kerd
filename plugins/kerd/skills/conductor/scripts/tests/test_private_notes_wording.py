@@ -9,11 +9,10 @@ from pathlib import Path
 import unittest
 
 REPO = Path(__file__).resolve().parents[4]
-# The sketchbook paragraph moved to the entry guide and the record paragraph to the
-# work-record guide when SKILL.md became the must-hold routing page.
-ENTRY = REPO / "skills" / "conductor" / "references" / "entry.md"
-RECORD = REPO / "skills" / "conductor" / "references" / "work-record.md"
+# One copy of the location rule, in the start guide's sketchbook section.
+START = REPO / "skills" / "conductor" / "references" / "start.md"
 EXECUTION = REPO / "skills" / "conductor" / "references" / "execution.md"
+STAFFING = REPO / "skills" / "conductor" / "references" / "orchestration.md"
 
 
 def flat(text):
@@ -22,47 +21,30 @@ def flat(text):
 
 class PrivateNotesWordingTests(unittest.TestCase):
     def setUp(self):
-        self.skill = ENTRY.read_text(encoding="utf-8")
-        self.prose = flat(self.skill)
-        self.record = RECORD.read_text(encoding="utf-8")
+        self.start = START.read_text(encoding="utf-8")
+        self.prose = flat(self.start)
 
-    def test_sketchbook_paragraph_carries_the_conditional(self):
-        sketchbook = self.skill.index("**Keep a sketchbook.**")
-        conditional = self.skill.index("When `kivna/vault.json` carries")
-        self.assertLess(sketchbook, conditional)
-        for phrase in (
-            "When `kivna/vault.json` carries `\"work_notes\": \"vault\"`, write the "
-            "sketchbook (and its diagrams, evidence and drafts) to "
-            "`<notes root>/<work>/work.md` instead of the repo, so a public project's "
-            "working notes stay in the private vault repo; point to it as "
-            "`notes:<work>/work.md`.",
-            "Without that key, the sketchbook stays at "
-            "`docs/work/<work>/work.md` and is committed with the project as today.",
-        ):
-            with self.subTest(phrase=phrase[:50]):
-                self.assertIn(flat(phrase), self.prose)
-
-    def test_record_agreement_section_carries_the_conditional(self):
+    def test_sketchbook_section_carries_the_conditional(self):
+        self.assertLess(self.start.index("### The sketchbook"), self.start.index("`kivna/vault.json` carries"))
         self.assertIn(
-            flat(
-                "Keep one readable record per work package, normally "
-                "`docs/work/<short-work-name>/work.md`, or `notes:<short-work-name>/work.md` in "
-                "the private vault repo when `kivna/vault.json` sets `work_notes`; use a "
-                "suitable existing location instead when the project already has one."
-            ),
-            flat(self.record),
-        )
-
-    def test_docs_work_default_still_stands_without_the_key(self):
-        # The pre-existing default location is still stated plainly, not replaced.
-        self.assertIn("docs/work/<short-work-name>/work.md", self.record)
-        self.assertIn("docs/work/<work>/work.md", self.skill)
+            "`docs/work/<work>/work.md`, or `<notes root>/<work>/work.md`, pointed to as "
+            "`notes:<work>/work.md`, when `kivna/vault.json` carries `\"work_notes\": \"vault\"`; "
+            "use a suitable record the project already has.", self.prose)
+        # The drawings and evidence go where the sketchbook goes, private repo included.
+        self.assertIn(
+            "Drawings, drafts, evidence and every other working paper go in that same place, so "
+            "private notes stay in the private repo; without the vault setting they are committed "
+            "with the project.", self.prose)
+        self.assertIn("never a whole prompt or conversation", self.prose)
+        self.assertIn(
+            "Agent's full requests and their routing stay in Agent's own private records, always. A "
+            "native helper's full prompt stays in the host's history unless it is safe to keep beside "
+            "the work.", flat(STAFFING.read_text(encoding="utf-8")))
 
     def test_git_commands_name_the_repo_by_literal_path(self):
         # Rehearsal and concert alike; the guard asks rather than refusing outright.
-        # Moved 2026-11-13 (first weekly review, six misses) from the entry guide to the
-        # delivery guide, where commands are written; the entry guide keeps a pointer.
-        self.assertIn("execution.md#write-git-commands-with-the-repos-literal-path", self.skill)
+        # The full rule is in the concert guide; the start guide keeps the short form.
+        self.assertIn("Name a repo by its literal path in any git command that changes it", self.prose)
         self.assertIn(
             "Wherever Conductor runs a git command that changes a repo, in rehearsal or "
             "the concert, name the repo by its literal absolute path (`git -C /abs/path …`), "

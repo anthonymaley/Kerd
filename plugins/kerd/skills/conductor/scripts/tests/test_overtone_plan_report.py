@@ -15,7 +15,7 @@ def normalize(text):
 
 class OvertonePlanReportTests(unittest.TestCase):
     def setUp(self):
-        self.text = normalize((REPO_ROOT / "skills/conductor/references/entry.md").read_text(encoding="utf-8"))
+        self.text = normalize((REPO_ROOT / "skills/conductor/references/execution.md").read_text(encoding="utf-8"))
 
     def test_reports_at_the_go_each_acceptance_and_the_finish(self):
         for fragment in ("**The score in overtone.**",
@@ -38,12 +38,13 @@ class OvertonePlanReportTests(unittest.TestCase):
         self.assertIn("Each player's brief tells it to call overtone's `step` tool (`mcp__overtone__step`) after each step of its job", self.text)
         self.assertIn('not "if available"', self.text)
 
-    def test_sits_in_the_concert_after_fan_out(self):
-        fan_out = self.text.index("In the **concert**, fan out every independent part of the score")
+    def test_sits_at_the_start_of_the_concert(self):
+        # The go is when the plan is first sent, so it is said before the playing starts.
+        go = self.text.index("At the go, start `concert/<work>`")
         report = self.text.index("**The score in overtone.**")
-        views = self.text.index("Agents and rendered views work the same in both")
-        self.assertLess(fan_out, report)
-        self.assertLess(report, views)
+        fan_out = self.text.index("Fan out every independent part of the score")
+        self.assertLess(go, report)
+        self.assertLess(report, fan_out)
 
 
 if __name__ == "__main__":

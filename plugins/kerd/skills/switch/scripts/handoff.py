@@ -204,26 +204,27 @@ def ready_notes(location, sync=False, expected=None):
 
     Unsaved changes inside the notes root refuse. With sync, the notes branch is
     fetched and fast-forwarded only; ahead or diverged history refuses. A saved
-    notes commit, when given, is a pin: the notes repo HEAD must contain it and
-    the notes root's tree must be the same at both, so a later change to these
-    notes refuses while a later commit elsewhere in the vault does not.
+    notes commit, when given, is a pin: the revision to be read must contain it
+    and hold the same notes root tree, so a later change to these notes refuses
+    while a later commit elsewhere in the vault does not. What was fetched is
+    checked before it is merged, so a refusal leaves the notes checkout as it was.
     """
     notes_root, repo = location
     if notes_unsaved(location):
         raise HandoffError(f"Unsaved changes inside the notes root {notes_root}; "
                            "no pull, stash, reset or merge performed")
+    target = "HEAD"
     if sync:
         branch = subprocess.run(["git", "-C", str(repo), "symbolic-ref", "--quiet", "--short", "HEAD"],
                                 text=True, capture_output=True).stdout.strip()
         if not branch:
             raise HandoffError(f"The notes repo {repo} is not on a branch; nothing fetched or moved")
         git(repo, "fetch", "origin", f"refs/heads/{branch}")
-        local, remote = git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "FETCH_HEAD")
-        if git(repo, "merge-base", local, remote) != local:
+        local, target = git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "FETCH_HEAD")
+        if git(repo, "merge-base", local, target) != local:
             raise HandoffError(f"The notes repo {repo} is ahead of or diverged from its remote; "
                                "resolve it before pickup")
-        git(repo, "merge", "--ff-only", "--no-overwrite-ignore", remote)
-    head = git(repo, "rev-parse", "HEAD")
+    head = git(repo, "rev-parse", target)
     if expected is not None:
         probe = subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", expected, head],
                                text=True, capture_output=True)
@@ -233,7 +234,9 @@ def ready_notes(location, sync=False, expected=None):
         if notes_tree(location, expected) != notes_tree(location, head):
             raise HandoffError(f"The vault's notes changed after this Out (recorded {expected}, now {head}); "
                                "pick up the newer Out or pass its commit")
-    return head
+    if sync:
+        git(repo, "merge", "--ff-only", "--no-overwrite-ignore", target)
+    return git(repo, "rev-parse", "HEAD")
 
 
 def notes_unchanged(location, head):
@@ -317,10 +320,10 @@ def outside_scope(root, values, scope):
 
 
 def config_saved(root):
-    """A scoped pickup trusts kivna/vault.json, which names the notes repo, only as saved.
+    """A pickup that uses notes trusts kivna/vault.json, which names the notes repo, only as saved.
 
-    It sits outside the scope, so the scoped check never sees it: require it
-    tracked, not a symlink and unchanged from HEAD, whatever --preserve names.
+    A scope, an ignore rule or --preserve can each hide it from the check for
+    unsaved changes: require it tracked, not a symlink and unchanged from HEAD.
     """
     config = root / "kivna" / "vault.json"
     if not config.exists() and not config.is_symlink():
@@ -328,16 +331,16 @@ def config_saved(root):
                 ["git", "-C", str(root), "cat-file", "-e", "HEAD:kivna/vault.json"],
                 capture_output=True).returncode == 0:
             raise HandoffError("kivna/vault.json names the notes repo and is deleted here; "
-                               "a scoped pickup needs it saved, unchanged")
+                               "it must be saved, unchanged, before notes are used")
         return
     if config.is_symlink():
-        raise HandoffError("kivna/vault.json names the notes repo; it cannot be a symlink in a scoped pickup")
+        raise HandoffError("kivna/vault.json names the notes repo; it cannot be a symlink")
     try:
         git(root, "ls-files", "--error-unmatch", "--", ":(literal)kivna/vault.json")
         git(root, "diff", "--quiet", "HEAD", "--", ":(literal)kivna/vault.json")
     except HandoffError:
         raise HandoffError("kivna/vault.json names the notes repo and must be saved, unchanged, "
-                           "for a scoped pickup")
+                           "before notes are used")
 
 
 def acknowledged(root, paths):
@@ -693,6 +696,25 @@ def overtaken_revisions(root, content, head):
     return found
 
 
+def fast_forward(root, branch, keep, expected_commit=None):
+    """Fetch the branch and fast-forward only; never over a preserved path or diverged history."""
+    git(root, "fetch", "origin", f"refs/heads/{branch}")
+    local = git(root, "rev-parse", "HEAD")
+    remote = git(root, "rev-parse", "FETCH_HEAD")
+    if expected_commit is not None and remote != expected_commit:
+        raise HandoffError("Remote branch differs from the saved handoff revision; checkout not updated")
+    collisions = [path for path in keep
+                  if git(root, "--literal-pathspecs", "ls-tree", "--name-only", "-z", remote, "--", path).strip("\0")]
+    if collisions:
+        raise HandoffError("The incoming revision carries preserved local files: "
+                           + ", ".join(sorted(collisions))
+                           + ". Nothing was merged, moved or overwritten; decide these paths first")
+    ancestor = git(root, "merge-base", local, remote)
+    if ancestor != local:
+        raise HandoffError("Local history is ahead or diverged; resolve ownership before pickup")
+    git(root, "merge", "--ff-only", "--no-overwrite-ignore", remote)
+
+
 def pickup(root, branch, record, sync=False, expected_commit=None, preserve=(), notes_commit=None,
            notes_needed=False, scope=(), record_cap=RECORD_CAP_BYTES):
     record_size(0, record_cap)
@@ -704,28 +726,14 @@ def pickup(root, branch, record, sync=False, expected_commit=None, preserve=(), 
     folders = scoped(root, scope)
     outside_scope(root, [record], scope)
     notes_wanted = record.startswith(NOTES_PREFIX) or notes_needed or notes_commit is not None
-    if folders and notes_wanted:
+    if notes_wanted:
         config_saved(root)
     if unsaved(root, keep, folders):
         raise HandoffError("Local changes exist"
                            + (" inside the scope" if folders else "")
                            + "; no pull, stash, reset or merge performed")
     if sync:
-        git(root, "fetch", "origin", f"refs/heads/{branch}")
-        local = git(root, "rev-parse", "HEAD")
-        remote = git(root, "rev-parse", "FETCH_HEAD")
-        if expected_commit is not None and remote != expected_commit:
-            raise HandoffError("Remote branch differs from the saved handoff revision; checkout not updated")
-        collisions = [path for path in keep
-                      if git(root, "ls-tree", "--name-only", "-z", remote, "--", path).strip("\0")]
-        if collisions:
-            raise HandoffError("The incoming revision carries preserved local files: "
-                               + ", ".join(sorted(collisions))
-                               + ". Nothing was merged, moved or overwritten; decide these paths first")
-        ancestor = git(root, "merge-base", local, remote)
-        if ancestor != local:
-            raise HandoffError("Local history is ahead or diverged; resolve ownership before pickup")
-        git(root, "merge", "--ff-only", "--no-overwrite-ignore", remote)
+        fast_forward(root, branch, keep, expected_commit)
     commit = git(root, "rev-parse", "HEAD")
     if expected_commit is not None and commit != expected_commit:
         raise HandoffError("Local revision differs from the saved handoff; no record loaded")
@@ -756,7 +764,7 @@ def pickup(root, branch, record, sync=False, expected_commit=None, preserve=(), 
         raise HandoffError("Project changed while reading the saved handoff; no pickup returned")
     if notes_head:
         notes_unchanged(location, notes_head)
-    if folders and notes_wanted:
+    if notes_wanted:
         config_saved(root)
     result = {"status": "record_loaded", "branch": branch, "commit": commit, "notes_commit": notes_head,
               "record": record, "bytes": len(content.encode()), "content": content,
@@ -877,12 +885,12 @@ def prepare(root, branch, record, files=(), sections=(), sync=False, expected_co
     over_cap_sources = mark_over_cap(sources, picks, [len(source["content"].encode()) for source in sources],
                                      loaded["record_cap_bytes"])
     if loaded["notes_commit"]:
-        notes_unchanged(location, loaded["notes_commit"])
+        notes_unchanged(location or notes_location(root), loaded["notes_commit"])
     # A concurrent edit must not silently acquire the earlier clean/commit claim.
     require_branch(root, branch)
     if unsaved(root, keep, folders) or git(root, "rev-parse", "HEAD") != loaded["commit"]:
         raise HandoffError("Project changed while preparing pickup; no packet returned")
-    if folders and location:
+    if location:
         config_saved(root)
     packet = {"status": "pickup_prepared", "branch": branch, "commit": loaded["commit"],
               "notes_commit": loaded["notes_commit"],
@@ -1067,6 +1075,20 @@ def measure(root, record, files=(), sections=(), target=TARGET_TOKENS, carry=(),
             "warnings": [f"{source['file']}: {source['warning']}" for source in sources if "warning" in source]}
 
 
+def arrive_module():
+    """arrive.py beside this file, loaded without leaving bytecode in the plugin."""
+    writes = sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("kerd_switch_arrive",
+                                                      Path(__file__).resolve().with_name("arrive.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.dont_write_bytecode = writes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", action="append", default=[])
@@ -1123,7 +1145,18 @@ def main():
                                             "clean; with no remote configured, a clean tree is a local-only save")
     check.add_argument("--preserve", action="append", default=[],
                        help="Exact untracked path this project keeps locally; not counted as unsaved")
-    for each in (save, load, packet, size, check):
+    arrival = sub.add_parser("arrive", help="Print every fact an arrival needs, once, in parts; sends nothing")
+    arrival.add_argument("--record", help="Default: CONTEXT.md (in the scope folder when one --scope is given)")
+    arrival.add_argument("--sync", action="store_true")
+    arrival.add_argument("--scope", action="append", default=[], metavar="FOLDER",
+                         help="As for prepare; used instead of any --scope saved in the record's read_args")
+    arrival.add_argument("--preserve", action="append", default=[],
+                         help="As for prepare; added to any saved in the record's read_args")
+    arrival.add_argument("--part", type=int, default=1, metavar="N", help="Which part to print")
+    for flag, what in (("--digest", "a changed whole or checkout refuses"),
+                       ("--after-sync", "what part 1's --sync did; a later part never syncs")):
+        arrival.add_argument(flag, help=f"Printed with the command for a later part; {what}")
+    for each in (save, load, packet, size, check, arrival):
         each.add_argument("--project", dest="project_after", action="append", default=[], help=argparse.SUPPRESS)
     for each in (load, packet):
         each.add_argument("--record-cap", type=int, default=RECORD_CAP_BYTES, metavar="N",
@@ -1136,6 +1169,8 @@ def main():
         if not given:
             parser.error("--project is required")
         args.project = given.pop()
+        if args.action == "arrive":  # before root_for: a folder Git cannot read still gets what it can
+            return arrive_module().run(argparse.Namespace(**globals()), args)
         root = root_for(args.project)
         if args.action == "boundary":
             result = boundary(root, args.preserve)

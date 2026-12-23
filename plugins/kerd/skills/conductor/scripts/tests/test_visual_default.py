@@ -14,7 +14,8 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[4]
 SKILLS = REPO / "skills"
-JOURNEY = SKILLS / "conductor" / "references" / "journey.md"
+# Moved from journey.md when Conductor was split by stage.
+SHOWING = SKILLS / "conductor" / "references" / "showing.md"
 VISUALS = SKILLS / "visuals" / "SKILL.md"
 ANCHOR = "visuals-belong-throughout"
 
@@ -87,10 +88,10 @@ class VisualDefaultTests(unittest.TestCase):
                     ),
                     prose,
                 )
-                self.assertIn("journey.md#" + ANCHOR, text)
+                self.assertIn("showing.md#" + ANCHOR, text)
 
     def test_the_linked_section_exists_and_states_the_default(self):
-        text = JOURNEY.read_text(encoding="utf-8")
+        text = SHOWING.read_text(encoding="utf-8")
         headings = {re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-")
                     for h in re.findall(r"^## (.+)$", text, flags=re.M)}
         self.assertIn(ANCHOR, headings)
