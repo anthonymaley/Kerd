@@ -9,3 +9,4 @@
 - 2026-12-04 · `2026-12-04.md` · three older position blocks, old Phase line, 2026-11-30 selected continuation and pickup section
 - 2026-12-21 · `2026-12-21.md` · from CONTEXT.md: the 2026-12-04 Newest position, Phase line, release-boundary line, 2026-12-04 selected continuation, session-log line and pickup section (verbatim).
 - 2026-12-22 · `2026-12-22.md` · from CONTEXT.md: the 0.208.0 Newest position, Phase line, release-boundary line, GPT-6.3 Astra selection with its two lines below, session-log line and pickup section; from TODO.md: the updates and model catalogue rows (verbatim).
+- 2026-12-23 · `2026-12-23.md` · from CONTEXT.md: the 0.209.0 Newest position, Phase line, release-boundary line, slimmer Switch In selection with its two lines below, branch and session-log lines and pickup section; from TODO.md: the updates row and the slim-switch-in Queue row (verbatim).
