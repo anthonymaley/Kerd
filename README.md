@@ -214,6 +214,7 @@ in real use yet: [known limits](docs/guide/known-limits.md).
 | Keep what you learn, and write like a person | Kivna, Skriv | [kivna and skriv](docs/guide/kivna-and-skriv.md) |
 
 Every command, one line each: [reference](docs/guide/reference.md).
+For other tools that read or write Kerd's records: [records format](docs/records-format.md) (it covers reading, not yet writing).
 
 **Ordinary choices don't stop the work.** When a choice is inside what you agreed,
 can be undone, costs nothing, stays inside the project and has one clearly best
