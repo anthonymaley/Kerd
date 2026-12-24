@@ -677,12 +677,18 @@ class Runner:
         self.event("parked", reason)
         self.save(active=None, job=None, sleep=None, collecting=None, accepting=None)
 
+    def keep_patch(self, attempt):
+        """The next try starts from this work instead of from nothing."""
+        patch = attempt.pop("patch", None)
+        if patch:
+            self.current()["last_patch"] = patch
+
     def failed_try(self, reason):
         state = self.current()
         limit = self.pieces[self.record["active"]]["tries"]
         attempt = self.attempt()
         attempt.update(finished=self.clock().isoformat(), failure=reason)
-        attempt.pop("patch", None)
+        self.keep_patch(attempt)
         state["feedback"].append(reason)
         if tries_used(state) >= limit:
             self.park(f"Out of tries. {reason}")
@@ -933,6 +939,11 @@ class Runner:
         if role == "builder":
             feedback = self.current()["feedback"]
             prior = "\n\nWhat happened on prior tries\n" + "\n\n".join(feedback) if feedback else ""
+            last = self.current().get("last_patch")
+            if last:
+                last = base64.b64decode(last).decode("utf-8", errors="backslashreplace")
+                prior += ("\n\nThe last try's patch\nIt is not applied here. Start from it: make its changes again, keep what "
+                          f"nobody objected to, and fix everything named above.\n{last}")
             return f"{step}{prior}\n\n{decision}"
         attempt = self.attempt()
         patch = base64.b64decode(attempt["patch"]).decode("utf-8", errors="backslashreplace")
@@ -942,6 +953,9 @@ class Runner:
         if build_base != base:
             checks = (f"These ran when the patch was built, on commit {build_base}. Other pieces were finished since; "
                       f"the checks run again when the patch is applied.\n{checks}")
+        feedback = self.current()["feedback"]
+        earlier = ("What earlier tries were sent back for\nCheck that this patch settles it.\n"
+                   + "\n\n".join(feedback) + "\n\n") if feedback else ""
         return (f"{step}\n\n{decision}\n"
                 "Review the patch below independently. It is not applied yet: this folder shows the project just before "
                 "it, so a new file is missing here and a changed one still has its old text. That is expected and is "
@@ -952,7 +966,7 @@ class Runner:
                 'Use "pass" only when every example of what right looks like holds and nothing has to change; '
                 'anything that must be fixed is "changes". Findings beside a pass are remarks for the person. '
                 "Use no code fence. For a question verdict, put the exact question in findings.\n\n"
-                f"Build check results\n{checks}\n\nPatch\n{patch}\n"
+                f"{earlier}Build check results\n{checks}\n\nPatch\n{patch}\n"
                 f"The folder is at commit {base}. That is the starting point, with other pieces' finished work in it; "
                 "the patch above is the whole change to judge.")
 
@@ -1172,7 +1186,7 @@ class Runner:
         except ERRORS as exc:
             reason = f"The patch no longer applies to the new run tip {tip}. {exc}"
             attempt.update(finished=self.clock().isoformat(), failure=reason, uncharged=True)
-            attempt.pop("patch")
+            self.keep_patch(attempt)
             self.current()["feedback"].append(reason)
             self.current()["state"] = "pending"
             self.event("rebuild", reason)
@@ -1262,6 +1276,7 @@ class Runner:
         attempt.pop("patch", None)
         attempt.update(commit=commit, finished=finished)
         self.current().update(state="done", commit=commit, finished=finished)
+        self.current().pop("last_patch", None)
         self.event("accepted", f"The reviewed patch passed the run checks and was committed as {commit}.",
                    commit=commit)
         self.save(active=None, apply=None, accepting=None, sleep=None)

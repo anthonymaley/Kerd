@@ -35,7 +35,8 @@ Keep the plan and its steps beside the work's record. One JSON file:
   edit the same file need it, or are one piece: their order in the list isn't enough.
 - **Its step** is the whole brief ([model jobs](model-jobs.md)) and has a heading `## Right looks like`: two to
   five examples the person has agreed, each one something a reviewer can see is so or not. This is where the
-  person's judgment goes, since nobody can ask them later.
+  person's judgment goes, since nobody can ask them later. Ask for a closed list of changes:
+  “check the rest and correct it” gives each reviewer something new to find until the tries run out.
 - **Checks** are commands that fail before the change and pass after it, seen to fail once by you, plus those
   that must keep passing. Prefer the ones near the change; the long ones go in `final_checks`. They run with
   the person's own access, outside any worker's limits, three times or more, up to 15 minutes each: they must

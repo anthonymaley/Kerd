@@ -479,7 +479,15 @@ class PlanTests(unittest.TestCase):
         c.answers[("a", "reviewer")] = [{"reply": '{"verdict":"changes","findings":["Adjust the edge."]}'}]
         record = c.finish()
         self.assertEqual([job["role"] for job in c.jobs], ["builder", "reviewer", "builder", "reviewer"])
+        # 2026-12-24: a second builder got only the findings, began again and lost what the first had right.
         self.assertIn("Adjust the edge.", c.jobs[2]["prompt"])
+        self.assertIn("The last try's patch\nIt is not applied here.", c.jobs[2]["prompt"])
+        self.assertIn("diff --git", c.jobs[2]["prompt"])
+        self.assertNotIn("The last try's patch", c.jobs[0]["prompt"])
+        self.assertNotIn("earlier tries were sent back", c.jobs[1]["prompt"])
+        self.assertIn("What earlier tries were sent back for", c.jobs[3]["prompt"])
+        self.assertIn("Adjust the edge.", c.jobs[3]["prompt"])
+        self.assertNotIn("last_patch", record["pieces"]["a"])
         self.assertEqual(record["pieces"]["a"]["state"], "done")
         self.assertEqual(len(record["pieces"]["a"]["attempts"]), 2)
         report = c.records.path(record["id"], ".md").read_text()
