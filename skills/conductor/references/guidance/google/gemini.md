@@ -110,7 +110,7 @@ guide is general, with a section written for Gemini 3; clauses that rest on that
   review_trigger: first Gemini visual brief used, or source change
 - id: free-tier-data-use
   applies_when: private or project material would go to Gemini, through a Kerd worker or pasted by the person
-  guidance: "Before the first Gemini job on a private project, tell the person that how their agy sign-in's plan treats content was not checked, and let them decide. For the API, tell them before they paste: on the API's free tier, which covers Helium and Flash-Lite, Google's pricing tables say content is used to improve its products; on the standard paid tier they say it is not. The invite-only Contributor tier, listed for Carbon and Neon, does use it. The consumer Gemini app's terms were not read. Whether to share is the person's decision."
+  guidance: "Before the first Gemini job that would see private material, whether code, notes or a diff, and even in a public project, tell the person that how their agy plan treats content was not checked, and let them decide. For the API, tell them before they paste: on the API's free tier, which covers Helium and Flash-Lite, Google's pricing tables say content is used to improve its products; on the standard paid tier they say it is not. The invite-only Contributor tier, listed for Carbon and Neon, does use it. The consumer Gemini app's terms were not read. Whether to share is the person's decision."
   basis: provider-guidance
   source: official_sources[1]; official_sources[2]; official_sources[3]; official_sources[4]
   evaluation: pending

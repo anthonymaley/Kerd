@@ -231,8 +231,8 @@ user stop.
 ## First use: handle setup, not a session-ID exercise
 
 When another model is needed, check only the chosen route: CLI availability,
-supported flags and sign-in status. Do not make every new project configure both
-providers. Use status commands without displaying account identifiers or reading
+supported flags and sign-in status. Do not make every new project configure every
+provider. Use status commands without displaying account identifiers or reading
 credential files; a successful sign-in check is not a successful model job.
 
 If a tool is missing, explain what would be installed, where and why, and offer
@@ -289,19 +289,26 @@ python3 /path/to/conductor/scripts/jobs.py --project /path/to/project start --na
   --check "python3 tests/test_export.py"
 ```
 
-- It makes a git worktree from the last commit (`--base` for another), so commit what the worker needs first.
-  It gives the worker a short standard page (rules, limits, checks, what to report), then your step.
+- It makes a git worktree from the last commit (`--base` for another), and uncommitted work isn't in it. If the worker
+  needs that work, name the files with `--context` to read, or commit where the go covers a commit. It gives
+  the worker a short standard page (rules, limits, checks, what to report), then your step.
 - `collect ID` when it has returned: a change outside `--allow` fails the job and no check runs. Otherwise the
-  change is saved as a patch, put on a clean copy, and each `--check` runs there. `passed` means the limits
-  and the checks held; reading the change and the review are still yours to do. Then apply the patch.
+  change is saved as a patch, put on a clean copy, and each `--check` runs there. `passed` means that patch
+  kept to the limits and every check given passed; with no `--check`, nothing was run.
+- Then read the patch, have it reviewed, and apply it to the project. If applying it changes anything, the
+  review is reopened. A failed job's edits stay in its own copy: look there before sending the step again.
+- `status ID` says where it stands. To wait or cancel, use `ask.py --project <the job's folder> wait ID` or
+  `cancel ID`; its request lives in that copy, not in the project.
 - The limits are checked when the job is collected. While it runs, each provider's own rules keep its edits
   inside its copy. The checks run the worker's code with your own access.
-- Ignored files the worker made are listed and left behind.
+- Files git ignores are listed under `ignored`, not checked against `--allow`, and never leave the copy. Look
+  at the list: a result that needs one of them isn't complete.
 - `list` shows every job in the project; `open ID` prints the command with which the person can talk to a
   finished worker. A job stops after 60 minutes unless `--timeout` says otherwise.
 - A worker that must run commands itself needs Codex or a native subagent.
 
-`list` is the only record of these jobs that every session and copy of the project shares.
+`list` covers the jobs started this way, across all worktrees of this repository. Native agents and workers
+started with Agent or `ask.py` aren't on it.
 
 ## Send it without adding project infrastructure
 

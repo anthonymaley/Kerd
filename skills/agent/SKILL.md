@@ -99,7 +99,9 @@ not shell subcommands. For execution, use the workflow below.
    handoff is project context, not proof a listed session has loaded it. See the
    [user guide](references/user-guide.md#recognize-your-partner) for the display.
 3. Choose deliberately: **existing partner**, **new persistent partner**, or
-   **fresh bounded worker** (Claude, Codex or Gemini; Gemini is only ever a worker). Do not silently replace one with another. A fresh
+   **fresh bounded worker** (Claude, Codex or Gemini; Gemini is only ever a worker, and
+   private material goes to it only after the person has said yes). A fresh worker that edits
+   follows Conductor's [own-copy route](../conductor/references/model-jobs.md#an-editing-worker-gets-its-own-copy). Do not silently replace one with another. A fresh
    independent review and a contextual pairing conversation serve different jobs.
    Say this routing when offering routes: a review (checkpoint, before-push, pull
    request) goes by default to a fresh, record-briefed reviewer from another

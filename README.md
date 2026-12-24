@@ -73,9 +73,9 @@ goals before it ends. Every gap still open is settled at once before it starts,
 each with a default you can change; after that only something that costs money,
 cannot be undone or falls outside what you agreed comes back to you, for that one
 point, not to the start. A second AI can
-read the work too: another Claude or Codex session, either a partner you have
-already paired with, which knows the project, or a fresh reviewer started for that
-one job and given the brief and the sources, not the builder's account of what it
+read the work too: another Claude or Codex session you have already paired
+with, which knows the project, or a fresh Claude, Codex or Gemini reviewer started for
+that one job and given the brief and the sources, not the builder's account of what it
 did.
 
 ![The concert: a score, players working in parallel, every return checked, the result compared with your goals](docs/pictures/the-concert.svg)
@@ -209,7 +209,7 @@ in real use yet: [known limits](docs/guide/known-limits.md).
 | Put work down and pick it up exactly where you left it | Switch | [switch](docs/guide/switch.md) |
 | Shape a piece of work, agree it, and have it performed | Conductor | [conductor](docs/guide/conductor.md) |
 | See it: pictures of what you are making, as you go | Visuals | [visuals](docs/guide/visuals.md) |
-| Get a second opinion from another AI session, Claude or Codex | Agent | [agent](docs/guide/agent.md) |
+| Get a second opinion from another AI: Claude, Codex or Gemini | Agent | [agent](docs/guide/agent.md) |
 | Keep the project tidy and catch what has drifted | Tend, Slainte | [tend and slainte](docs/guide/tend-and-slainte.md) |
 | Keep what you learn, and write like a person | Kivna, Skriv | [kivna and skriv](docs/guide/kivna-and-skriv.md) |
 

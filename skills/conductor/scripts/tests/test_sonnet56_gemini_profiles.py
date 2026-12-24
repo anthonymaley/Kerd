@@ -147,7 +147,7 @@ class NewProfileTests(unittest.TestCase):
         self.assertIn("Claude, Codex and Gemini may each build and review", text)
         for rule in ("**Fit first, pass or fail.**", "**Then room.**", "**Hold some back.**",
                      "Undecided means no Gemini for that material.",
-                     "In an unattended run every piece is reviewed before it counts as done.",
+                     "In an unattended run every piece is reviewed by another company's model before it counts as done",
                      "**The reviewer comes from another company than the builder**"):
             self.assertIn(rule, text)
         self.assertIn("`unknown` (couldn't be read): no new work", text)

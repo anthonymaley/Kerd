@@ -101,7 +101,7 @@ effort sweep. A passed job is evidence for that job, not certification of a clas
 ## Who delivers and who reviews
 
 Claude, Codex and Gemini may each build and review (the person's decision, 2026-12-24, replacing the
-rule that the host's own workers build). Three rules decide:
+rule that the host's own workers build). Four rules decide:
 
 1. **Fit first, pass or fail.** Leave out a model that can't do this job on its route: missing tools or
    access (a Gemini worker and a command-line Claude worker can't run commands), too small a context, or a
@@ -110,33 +110,37 @@ rule that the host's own workers build). Three rules decide:
    content was not checked. Undecided means no Gemini for that material. Don't rank the rest by reputation.
 2. **Then room.** Run `python3 <Conductor skill directory>/scripts/capacity.py` before each batch, even when
    the model choice is a repeat, and again after a limit or a reset. Go by what it says of each suitable
-   provider, in this order; between equals, take the row it lists first:
+   provider, in this order (its table is sorted a little differently); between two with the same
+   answer, take the row it lists first:
    - `use first`: good room, and a short limit resets within the hour, so use it now.
    - `yes`: good room.
    - `small only`: little left before a short limit resets. Short jobs only.
    - `save`: its week is being spent faster than it passes. Only when none of the above suits, and only for
-     work that can't wait for a reset; take the one with the smallest shortfall.
+     work that can't wait for a reset.
    - `wait` (a limit is nearly or fully reached) and `unknown` (couldn't be read): no new work.
 
    A model with its own weekly limit, such as Fable, can be out while its provider has room: read the notes.
    If nothing is left to send to, read again at the next reset it names; with none before the agreed end,
-   that work pauses. Using a free usage reset needs the person's own yes.
-3. **Hold some back.** Before each job, count what is already running. Below a fifth of a week left, a
-   provider gets no more builds if it runs this session or is the only one that can review what is being
-   built. The fifth is a starting guess, and what a job will use can't be known before it runs.
+   that work pauses. When Claude's own reading fails and the session can see its figures, pass both with
+   `--claude-week` and `--claude-short`; never guess one. Using a free usage reset needs the person's own yes.
+3. **Hold some back.** Below a fifth of a week left, a provider gets no more builds if it runs this session
+   or is the only one that can review what is being built. What a job will use can't be known before it runs,
+   so from three tenths down send that provider one build at a time and read again before the next. Both
+   figures are starting guesses.
 4. **The reviewer comes from another company than the builder**: a fresh, record-briefed reviewer from
    another provider than the builder's, started through Agent (`start --kind worker`, read only): any
-   suitable one with room, so usually Codex for Claude's work and Claude for Codex's or Gemini's. Check that
-   one can start before the build does. When no other provider can start, it goes to a fresh reviewer on a
+   suitable one with room, so usually Codex for Claude's work and Claude for Codex's or Gemini's. When no other provider can start, it goes to a fresh reviewer on a
    different model of the same provider, said as such; in an unattended run that piece waits instead.
    Work by several builders is split so that no company reviews its own part.
 
-In an unattended run every piece is reviewed before it counts as done. Name the reason in the Fit line: what
+In an unattended run every piece is reviewed by another company's model before it counts as done, a named
+partner's review included, so check that such a reviewer can start before the build does. Name the reason in the Fit line: what
 the job needs, then room when room decided it. A model with no comparative evidence is a reasonable trial,
 not a better model. A standing partner reviews only when the person chooses it; see “Plan independent review
 from the pairing” in Conductor's review guide (`references/review.md` in the Conductor skill).
 
-**Starting choices.** Candidates to try first when they have room. Guesses to correct from results, not a
+**Starting choices.** Candidates to try first when they have room; an “untried” one gets a small reading or
+editing test in a throwaway copy before real work, and never makes its first appearance in an unattended run. Guesses to correct from results, not a
 ranking:
 
 | Job | First choice | Second choice |

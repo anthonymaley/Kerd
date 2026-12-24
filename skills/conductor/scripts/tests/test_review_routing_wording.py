@@ -151,7 +151,6 @@ class ReviewDefaultPointersTests(unittest.TestCase):
         shared = (
             "a fresh, record-briefed reviewer from another provider than the builder's, started through Agent (`start --kind worker`, read only): "
             "any suitable one with room, so usually Codex for Claude's work and Claude for Codex's or Gemini's. "
-            "Check that one can start before the build does. "
             "When no other provider can start, it goes to a fresh reviewer on a different model of the same provider, "
             "said as such; in an unattended run that piece waits instead."
         )

@@ -122,7 +122,8 @@ and picks up. Outside tmux, show the one line it prints. A roll with no progress
 same sketchbook) is refused, and a fourth roll in a row stops for the person.
 
 **A build that must run unattended** uses [managed Conductor](managed-conductor.md), from the start of
-delivery; it runs one player at a time.
+delivery; it runs one player at a time, with Codex building and one fixed reviewer. It can't yet follow the
+staffing rules on room and on the reviewer's company.
 
 **A worker-only roll,** where this chat stays the decision owner of a long local build, follows [Switch's
 Roll guide](../../switch/references/to-roll.md). Prepare the agreement and a small saved place; the worker
