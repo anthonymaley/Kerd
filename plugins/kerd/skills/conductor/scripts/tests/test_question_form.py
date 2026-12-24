@@ -161,8 +161,11 @@ class QuestionFormTests(unittest.TestCase):
                 self.assertIn(
                     flat(
                         "when the person is choosing (yes/no and approvals included), the "
-                        "answer belongs in this window, the host has a picker and the turn is not "
-                        "a scheduled or automatic run, the host's native picker follows the "
+                        "answer belongs in this window, the host has a picker, the turn is not "
+                        "a scheduled or automatic run and nothing is running, awaited or due (an open "
+                        "picker holds back messages and finished jobs; this limits every picker Kerd's "
+                        "guides name; the bubble is restated each turn and its picker returns once nothing "
+                        "is outstanding), the host's native picker follows the "
                         "bubble in the same turn, carrying those same options each with its "
                         "outcome, the recommendation first and marked, a free-form answer "
                         "always open, never replacing or preceding it"

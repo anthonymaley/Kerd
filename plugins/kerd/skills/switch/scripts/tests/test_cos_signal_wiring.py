@@ -418,6 +418,19 @@ class ArrivalRoleTests(unittest.TestCase):
         self.assertEqual(render(dict(first, role="chief of staff"), 80, False, False),
                          render(first, 80, False, False))
 
+    def test_choices_taken_for_the_person_show_once_before_open_work(self):
+        line = "Reused the loader in store.py, as the list view does. Say \u201cseparate loader\u201d to change it."
+        for absent in ({"decided": None}, {"decided": []}, {"decided": [" "]}, {"decided": 3}):
+            with self.subTest(decided=absent):
+                self.assertEqual(render(dict(SUMMARY, **absent), 80, False, True),
+                                 (GOLDEN / "arrival_markdown.txt").read_text(encoding="utf-8"))
+        out = render(dict(SUMMARY, decided=[line]), 80, False, True)
+        self.assertIn(f"**Decided for you**\n\n- {line}\n\n**Open work**", out)
+        two = render(dict(SUMMARY, decided="One.\nTwo."), 80, False, True)
+        self.assertIn("**Decided for you**\n\n- One.\n- Two.\n", two)
+        plain = render(dict(SUMMARY, decided=[line]), 80, False, False)
+        self.assertLess(plain.index(" DECIDED FOR YOU"), plain.index(" OPEN WORK"))
+
     def test_the_guide_example_leaves_role_out(self):
         """Every caller copies the guide's example, so role stays out of it."""
         import re

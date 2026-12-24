@@ -136,7 +136,7 @@ class AsksWordingTests(unittest.TestCase):
 
     def test_default_required_and_ask_once_in_the_helper(self):
         record = read(RECORD)
-        self.assertIn("`default` is required: the choice that runs unless the person objects", record)
+        self.assertIn("`default` is required: what happens while it waits, the safe choice", record)
         self.assertIn("An id already open is refused (exit 2, naming when it was asked)", record)
         self.assertIn("send the restated decision with `--again`", record)
         self.assertIn("record the answer in its task's own record first", record)

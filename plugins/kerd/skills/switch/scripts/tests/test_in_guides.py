@@ -22,8 +22,8 @@ def flat(path):
 
 class SizeTests(unittest.TestCase):
     def test_what_every_arrival_loads_stays_small(self):
-        self.assertLessEqual((SWITCH / "SKILL.md").stat().st_size, 9 * 1024)
-        self.assertLessEqual((REFS / "in.md").stat().st_size, 11 * 1024)
+        self.assertLessEqual((SWITCH / "SKILL.md").stat().st_size, 10 * 1024)  # 9 KB until the ordinary-choice rule
+        self.assertLessEqual((REFS / "in.md").stat().st_size, 11_500)  # 11 KB until `decided`
 
     def test_the_emptied_guide_is_gone(self):
         self.assertFalse((REFS / "in-detail.md").exists())

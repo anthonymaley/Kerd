@@ -15,7 +15,7 @@ CONDUCTOR = SKILLS / "conductor"
 SKILL = CONDUCTOR / "SKILL.md"
 REFS = CONDUCTOR / "references"
 SWITCH_IN = SKILLS / "switch" / "references" / "in.md"
-SKILL_LIMIT = 18_700
+SKILL_LIMIT = 20_000  # 18_700 until the ordinary-choice rule, which must be loaded before any question
 START_LIMIT = 16_500
 GUIDE_LINK = re.compile(r"\]\((?!https?:)([^)\s]*\.md[^)\s]*)\)")
 

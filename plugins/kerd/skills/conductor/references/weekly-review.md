@@ -62,9 +62,8 @@ The review reads the window through five lenses:
    skill, built through [the in-the-moment path](#make-this-a-skill-in-the-moment).
 3. **Questions.** Did each closing bubble ask what its Needs you line said, and
    could the person answer it cold?
-4. **Unsure items.** Defaults taken mid-run under the concert stop rule (an
-   undoable gap takes its safest default and is reported for reversal) that
-   nobody reviewed afterwards.
+4. **Decided for you.** Ordinary choices and defaults taken without asking: how many
+   the person reversed, any that were really theirs, and any that never reached a report.
 5. **Missed decisions.** Decisions the person stated in chat or in pasted
    material that never reached a record. These follow the rules below.
 

@@ -107,8 +107,8 @@ was agreed or say what the person wants now.
 
 ### Ask only what matters
 
-Ask when the answer changes the next action or prevents a consequential mistake, and you
-cannot find it out. Otherwise look, propose, or leave it open with the point where it will be
+Ask when the answer changes the next action or prevents a consequential mistake, you
+cannot find it out, and it isn't an ordinary choice (those you take). Otherwise look, propose, or leave it open with the point where it will be
 settled; an open point stops only what depends on it. One question at a time. Bring your answer and
 its trade-off above the question. A clear answer settles it: no confirmation of a
 confirmation, no question count. Say what it changes, then move on. At a decision, say the stage,

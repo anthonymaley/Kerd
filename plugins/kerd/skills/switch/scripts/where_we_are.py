@@ -359,7 +359,9 @@ OPEN_WORK_KEYS = ("project", "phase", "where", "open_work", "recommendation", "l
 # started the arrival: no question at all, the first-arrival one included, so the
 # screen ends on its last content and the caller's own line names the wait.
 # Absent or anything but true: the screen is unchanged.
-ARRIVAL_OPTIONAL_KEYS = ("role", "automatic")
+# `decided`: the lines under CONTEXT.md's "Decided for you", ordinary choices the
+# person may not have seen. Absent, empty or not a list or string: no block.
+ARRIVAL_OPTIONAL_KEYS = ("role", "automatic", "decided")
 # `first_arrival: true`, for a project with no Kerd records at all, replaces the
 # grid and its empty blocks with this one line; the question still ends the screen.
 FIRST_ARRIVAL = ("Kerd has nothing saved here yet. Tell me what you want to work on and "
@@ -852,6 +854,9 @@ def open_work_head(summary, width, color, markdown):
         return lines + ["   " + line for line in wrap(FIRST_ARRIVAL, width - 3)] + [""]
     blocks = (("Where things stand", get("where"), "not recorded"),
               ("Last session", get("last_session"), "no completed job is recorded"))
+    decided = get("decided")
+    decided = decided.splitlines() if isinstance(decided, str) else decided if isinstance(decided, list) else []
+    decided = [str(line).strip() for line in decided if str(line or "").strip()]
     role = get("role").strip() if isinstance(get("role"), str) else ""
     grid = (("PROJECT", project), *((("ROLE", role),) if role else ()),
             ("PHASE", str(get("phase") or UNRECORDED)),
@@ -865,6 +870,8 @@ def open_work_head(summary, width, color, markdown):
                  "| " + " | ".join(md(value) for _, value in grid) + " |", ""]
         for label, value, empty in blocks:
             lines += [f"**{label}:** {md(value or empty)}", ""]
+        if decided:
+            lines += ["**Decided for you**", "", *(f"- {md(line)}" for line in decided), ""]
         lines += ["**Open work**", ""]
         lines += [f"{index}. {action_text(item, markdown=True)}" for index, item in enumerate(items, 1)]
         if not items:
@@ -890,6 +897,12 @@ def open_work_head(summary, width, color, markdown):
     for label, value, empty in blocks:
         lines.append(ink(" " + label.upper(), "dim", on=color))
         lines += ["   " + line for line in wrap(str(value or empty), width - 3)]
+        lines.append("")
+    if decided:
+        lines.append(ink(" DECIDED FOR YOU", "dim", on=color))
+        for choice in decided:
+            for index, line in enumerate(wrap(choice, width - 5)):
+                lines.append(("   - " if index == 0 else "     ") + line)
         lines.append("")
     lines.append(ink(" OPEN WORK", "dim", on=color))
     for position, item in enumerate(items, 1):

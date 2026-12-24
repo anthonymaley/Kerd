@@ -24,7 +24,7 @@ class TurnEndingTests(unittest.TestCase):
                          "Claim an automatic wake-up only where the route gives one",
                          "never on a suggestion",
                          "After a partner's reply, tell the person what it said, what it changes and what comes next (an arrival notice needs no answer)",
-                         "A turn that sends jobs has one ending: the grid, its Fit lines, and, while any job still runs, that it can be stopped, then this wait.",
+                         "A turn that sends jobs has one ending: the grid, its Fit lines, and, while any job still runs, that it can be stopped, then this wait, then the full bubble of any question still open.",
                          "Quiet endings (Switch Out's box, agreed completion) stay"):
             self.assertIn(fragment, text)
 
