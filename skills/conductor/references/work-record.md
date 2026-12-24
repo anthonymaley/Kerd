@@ -122,9 +122,9 @@ with one decision as JSON on stdin, at the moment it is first asked here:
 {"id": "merge-go", "question": "Merge concert/cos-ask-once into main and push?", "default": "Hold until the Codex review is back", "why": "The review is due at 15:00", "blocks": ["cos-support"], "link": "notes:cos-mode/work.md", "operation": true}
 ```
 
-- `default` is required: the choice that runs unless the person objects, so the chief
-  of staff can show two or three real decisions and let the rest run on their
-  defaults. `question`, `default` and `why` are one line each, at most 120
+- `default` is required: what happens while it waits, the safe choice, normally
+  holding the affected work. Silence approves nothing, and an ordinary choice never
+  goes here: it is already taken. `question`, `default` and `why` are one line each, at most 120
   characters, with no backslash or line break; `blocks` lists the Queue's task ids it
   holds up (empty for none); `link` points at the record with the decision block.
   The helper stamps `Asked` from the clock and fills `Answer where`; never send
@@ -144,7 +144,7 @@ with one decision as JSON on stdin, at the moment it is first asked here:
   row is a report of what the person said elsewhere, not their answer here: ask
   them once, in this window, and name the relay in the question.
 - Ask once. An id already open is refused (exit 2, naming when it was asked): the
-  decision is still open and is not asked again. When a fact behind it changes,
+  decision is still open; its bubble is restated here, with no second row. When a fact behind it changes,
   send the restated decision with `--again`, which replaces the row with a fresh
   time, and ask the person again in full.
 - When the decision is answered, record the answer in its task's own record first

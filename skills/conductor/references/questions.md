@@ -4,8 +4,41 @@ The short form is in each skill's SKILL.md, and that is enough for most question
 adds what the decision block holds, what the bubble may ask, pickers, steps the person does
 themselves, restating, the status line and scheduled checks.
 
+- [Ordinary choices](#ordinary-choices): which ones you take yourself, and how the person sees and reverses them
 - [Question surface and host adaptation](#question-surface-and-host-adaptation)
 - [Restate, don't repeat](#restate-dont-repeat): an open question is restated as its full bubble, never one line; turn endings; quiet scheduled checks
+
+## Ordinary choices
+
+A question stops the session until it is answered, so ask only what is really the person's. Take the
+recommended answer yourself, and carry on, when **all** of these are true:
+
+- It is inside work they already agreed or chose.
+- It can be undone from inside the project, and it costs nothing.
+- Nothing leaves the project: no push, merge, release, install, live change, deletion, or message to anyone.
+- It needs no fact only they have (what they want it for, whether a device is free).
+- It goes against nothing they decided, and they haven't said they want to decide it.
+- It does not settle what a product looks like, does or reports, or the direction of the work.
+- One answer is clearly best, for a reason you can say in a few words.
+
+If one is in doubt, ask. Never ordinary: a guard or permission prompt; approval of a brief, a plan or a
+go; a question a Kerd guide says to ask (which files Switch Out may save, what Tend may change);
+anything the project's own rules keep for the person. Taking a choice never widens what was agreed.
+
+Ordinary: “reuse the loader in `store.py`, or write a second one?” when both give the same result and the
+project already uses the first. Not ordinary: “which of these two layouts?”, “do weekly totals start on
+Sunday?” (it changes the numbers), “are the TVs free for the install?”, “push the branch?”.
+
+**They see every one, and can reverse it.** Write it in the sketchbook's `## Decisions` as you take it,
+marked “taken for them, not yet shown” (small work with no sketchbook: the next report is enough). The
+next report lists it under **Decided for you**: “Reused the loader in `store.py`, because the list view
+does. Say “separate loader” to change it.” Then mark it “shown <date>”. A Roll carries the marks with the
+sketchbook. No question follows it, no approval is asked, and their silence is not approval: it stays
+marked as yours. When they reverse one, change it, say what that undid, and record theirs as the decision.
+Switch Out keeps any they may not have seen, and the next Switch In shows those.
+
+**Before you ask what is theirs,** start every other piece of approved work that doesn't depend on the
+answer, and do what can be done now. Never hold the question back for a job that is still running: ask it as text.
 
 ## Question surface and host adaptation
 
@@ -94,11 +127,19 @@ narrows a question meant to stay open, never broadens what an approval authorize
 replaces or precedes the bubble. An open question with no options in hand (a missing fact) takes no
 picker.
 
+**No picker while something is running, awaited or due.** An open picker holds the session: a finished
+job, another session's message or a go with a deadline sits unread behind it until the person answers.
+While a job is out, a reply is awaited or approved work has a time to start, end the turn on the full
+bubble alone; they answer by typing, and what arrives can still wake the session. Handle what arrives,
+then restate the bubble, on every turn until it is answered; its picker comes back on the first turn
+with nothing outstanding. This limits every picker Kerd's guides name: restated questions, Switch In's,
+Switch Out's file list, Agent's partner setup and the weekly review.
+
 One bubble and one picker question per item waiting on the person, up to the picker's limit (four in
 Claude Code). With more, every item still gets its bubble, the most urgent first; the picker carries
 the first four, the rest are answered by typing and lead the next turn's picker. Prose Yes / No alone
 is used only where the host has no picker, where the answer belongs in another window (the bubble
-then names it), or on a scheduled or automatic check, which never holds its loop on a picker. Never
+then names it), on a scheduled or automatic check, which never holds its loop on a picker, or while something is running, awaited or due. Never
 hide an authority decision in a presentation-only control, or simulate controls or colours the host
 lacks. Where a host renders no Markdown, keep the `💬` line as plain text and say so once.
 

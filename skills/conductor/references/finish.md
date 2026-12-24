@@ -43,7 +43,7 @@ down after they accept. Items an accepted draft still marks to confirm (TO CONFI
 answer someone owes) don't hold the Out back: they become open work, saved as the next step.
 
 **One question per ask.** A fact Conductor can default (the year of a date, a file name) is stated under
-Unsure as the default it took, not bundled into the put-down question.
+Decided for you as the default it took, not bundled into the put-down question.
 
 ## Put the work down
 
@@ -61,7 +61,7 @@ draft not yet accepted waits for acceptance, a request to keep the session open 
 session owns the Out), run `/kerd:switch out` in that same turn after a short Found line,
 unasked. A handoff that limits which files the work edits never limits Out, and Out keeps its
 own save authority: it still asks before saving the person's own files. Here that Found line is the whole
-report, the one exception to the three lines: add Unsure only when it isn't “nothing”, and Out's box says the
+report, the one exception to the three lines: add Unsure only when it isn't “nothing”, and Decided for you when there is one (Out shows it again above its box), and Out's box says the
 rest.
 
 Say it in plain words and name the command, so a newcomer learns how to put work down: “That's done. I'm

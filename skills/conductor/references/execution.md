@@ -47,15 +47,15 @@ agreed check or turn a preference into a requirement.
 
 ## What stops a concert
 
-**Needs you** is only three things: what costs money (a paid job, a purchase, going past an allowance),
-what cannot be undone or goes outward (a push, a merge, a release, an install, a deletion, anything sent
-to someone), and what falls outside the agreed authority or outcome. That works because Ready already
-filled the gaps.
+**Needs you** is what costs money (a paid job, a purchase, going past an allowance), what cannot be undone or
+goes outward (a push, a merge, a release, an install, a deletion, anything sent to someone), what falls
+outside the agreed authority or outcome, and any other choice that isn't ordinary. Ready already filled most
+gaps, and routine choices of method are yours, as above.
 
-A gap nobody foresaw takes a default only when that default stays within the agreed authority, keeps the
-agreed outcome, costs nothing, can be undone and stays inside the work (nothing pushed, released,
-installed, deleted or sent to anyone). Take it, keep going, and list it under **Unsure** in the next
-report, so the person can reverse it at the finish. Any other gap stops that passage only, while the
+A gap nobody foresaw takes a default only when it meets every condition of an
+[ordinary choice](questions.md#ordinary-choices): inside the agreement, free, undoable, nothing leaving the
+project, not the product's look or behaviour, and one answer clearly best. Take it, keep going, and list it under **Decided for you** in
+the next report, so the person can reverse it. Any other gap stops that passage only, while the
 other passages carry on, and comes back to the person as **Needs you** for that one point, not to the start.
 
 When the person sets a new limit partway, say what had already happened, in order. Suggest undoing it only
