@@ -1,4 +1,5 @@
 import datetime as dt
+import fcntl
 import json
 import os
 import signal
@@ -7,7 +8,10 @@ import sys
 import tempfile
 import time
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import capacity as c
@@ -25,23 +29,30 @@ def window(used=38, minutes=10080, resets=HALF.timestamp()):
     return {"usedPercent": used, "windowDurationMins": minutes, "resetsAt": resets}
 
 
-def running(pid):
-    """Still executing: a dead process nobody has collected yet doesn't count."""
-    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
-    return bool(state) and not state.startswith("Z")
-
-
-def ends(pid):
-    for _ in range(60):
-        if not running(pid):
-            return True
-        time.sleep(0.05)
+def ends(note):
+    """The grandchild holds the file lock until it exits."""
+    with note.open() as ready:
+        for _ in range(60):
+            try:
+                fcntl.flock(ready, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                time.sleep(0.05)
+            else:
+                return True
     return False
 
 
+HOLDS_LOCK = """\
+import fcntl, sys, time
+with open(sys.argv[1], "w") as ready:
+    fcntl.flock(ready, fcntl.LOCK_EX)
+    ready.write("ready")
+    ready.flush()
+    time.sleep(60)
+"""
 FORKS = ("import subprocess,sys,time\n"
-         "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)'])\n"
-         "open(%r,'w').write(str(p.pid)); time.sleep(60)")
+         f"subprocess.Popen([sys.executable, '-c', {HOLDS_LOCK!r}, %r])\n"
+         "time.sleep(60)")
 
 
 def judge(week, short=None, **more):
@@ -76,21 +87,23 @@ class Codex(unittest.TestCase):
 
     def test_a_hang_stops_on_time_and_takes_its_children_with_it(self):
         with tempfile.TemporaryDirectory() as folder:
-            note = Path(folder) / "pid"
+            note = Path(folder) / "ready"
             began = time.monotonic()
             with self.assertRaisesRegex(c.Unread, "in time"):
                 c.read_codex((sys.executable, "-c", FORKS % str(note)), timeout=2)
             self.assertLess(time.monotonic() - began, 6)
-            self.assertTrue(ends(int(note.read_text())), "a grandchild outlived the read")
+            self.assertEqual(note.read_text(), "ready")
+            self.assertTrue(ends(note), "a grandchild outlived the read")
 
     def test_terminating_the_script_stops_its_children_promptly(self):
         with tempfile.TemporaryDirectory() as folder:
-            notes, script = [Path(folder) / "one", Path(folder) / "two"], Path(folder) / "run.py"
-            one, two = (repr(FORKS % str(note)) for note in notes)
+            notes = [Path(folder) / name for name in c.PROVIDERS]
+            script = Path(folder) / "run.py"
+            readers = "".join(f"c.read_{name}.__defaults__ = ((sys.executable, '-c', {FORKS % str(note)!r}), 50)\n"
+                              for name, note in zip(c.PROVIDERS, notes))
             script.write_text(
                 f"import sys; sys.path.insert(0, {str(Path(c.__file__).parent)!r}); import capacity as c\n"
-                f"c.read_codex.__defaults__ = ((sys.executable, '-c', {one}), 50)\n"
-                f"c.read_gemini.__defaults__ = ((sys.executable, '-c', {two}), 50)\n"
+                f"{readers}"
                 "c.main(['--plan', 'claude=1', '--plan', 'codex=1', '--plan', 'gemini=1'])\n")
             run = subprocess.Popen([sys.executable, "-B", str(script)], stdout=subprocess.DEVNULL)
             for _ in range(200):
@@ -102,13 +115,32 @@ class Codex(unittest.TestCase):
             self.assertEqual(run.wait(8), 143)
             self.assertLess(time.monotonic() - began, 5)
             for note in notes:
-                self.assertTrue(ends(int(note.read_text())), "a grandchild outlived the script")
+                self.assertEqual(note.read_text(), "ready")
+                self.assertTrue(ends(note), "a grandchild outlived the script")
 
     def test_a_buffered_reply_after_the_deadline_is_late(self):
         with c.Child((sys.executable, "-c", "import time; time.sleep(9)"), 5) as child:
             child.buffer, child.deadline = b'{"id": 1, "result": {}}\n', time.monotonic() - 1
             with self.assertRaisesRegex(c.Unread, "in time"):
                 child.answer(1)
+
+    def test_stopping_while_a_child_is_starting_kills_it_after_registration(self):
+        popen = subprocess.Popen
+
+        def start_during_stop(*args, **kwargs):
+            proc = popen(*args, **kwargs)
+            self.assertFalse(c.CHILDREN)
+            with self.assertRaises(SystemExit) as stop:
+                c.stop()
+            self.assertEqual(stop.exception.code, 143)
+            return proc
+
+        command = (sys.executable, "-c", "import time; time.sleep(60)")
+        with patch.object(c, "STOPPING", c.threading.Event()), patch.object(c, "CHILDREN", set()), \
+                patch.object(c.subprocess, "Popen", side_effect=start_during_stop):
+            with c.Child(command, 5) as child:
+                self.assertIn(child, c.CHILDREN)
+                self.assertEqual(child.proc.wait(3), -signal.SIGKILL)
 
     def test_missing_silent_or_flooding_command(self):
         flood = "import sys\nwhile True: sys.stdout.write('x'*65536)"
@@ -158,6 +190,9 @@ class Gemini(unittest.TestCase):
             "Gemini Models\tFive Hour Limit Remaining\t95%\t2026-12-24T18:45:10Z\n"
             "Claude and GPT models\tWeekly Limit Remaining\t100%\t\n")
 
+    def test_default_command_disables_the_server(self):
+        self.assertEqual(c.read_gemini.__defaults__, (("agy", "--no-server", "usage"), c.TIMEOUT))
+
     def test_only_the_gemini_rows_count(self):
         found = c.read_gemini((sys.executable, "-c", f"print({self.ROWS!r})"))
         self.assertEqual((found["week"][0], found["short"][0]), (63.0, 5.0))
@@ -178,18 +213,175 @@ class Gemini(unittest.TestCase):
 
 
 class Claude(unittest.TestCase):
+    OPENING = "You are currently using your subscription to power your Claude Code usage"
+    HEADING = "What's contributing to your usage?"
+    USAGE = (f"{OPENING}\n\n"
+             "Current week (all models): 65% used · day 5 of 7 · resets Dec 26 at 5pm (America/New_York)\n"
+             "Current week (Fable): 8% used · resets Dec 26 at 5pm (America/New_York)\n\n"
+             f"{HEADING}\n"
+             "...")
+    EMPTY_WEEK = "Current week (all models): 0% used"
+    CLI = ("claude", "-p", "/usage", "--output-format", "json", "--no-session-persistence",
+           "--settings", '{"disableAllHooks":true}')
+
+    def block(self, *lines):
+        return "\n".join((self.OPENING, "", *lines, "", self.HEADING))
+
+    def reply(self, **changes):
+        return {"is_error": False, "subtype": "success", "total_cost_usd": 0, "num_turns": 0,
+                "result": self.USAGE, **changes}
+
+    def command(self, output, code=0):
+        return (sys.executable, "-c", f"import sys; assert sys.stdin.read() == ''; "
+                f"sys.stdout.write({output!r}); raise SystemExit({code})")
+
+    def cli_row(self, args):
+        output = StringIO()
+        with patch.object(c, "read_codex", return_value={"week": (0, None), "short": None}), \
+                patch.object(c, "read_gemini", return_value={"week": (0, None), "short": None}), \
+                patch.object(c.signal, "signal"), redirect_stdout(output):
+            self.assertEqual(c.main(["--json", "--plan", "claude=1", "--plan", "codex=1", "--plan", "gemini=1",
+                                     *args]), 0)
+        return next(row for row in json.loads(output.getvalue()) if row["provider"] == "claude")
+
+    def test_default_cli_reads_one_complete_answer_without_a_session(self):
+        self.assertEqual(c.read_claude.__defaults__, (self.CLI, c.TIMEOUT))
+        command = self.command(json.dumps(self.reply(result=self.block(self.EMPTY_WEEK)), indent=2))
+        with patch.object(c.read_claude, "__defaults__", (command, c.TIMEOUT)):
+            row = self.cli_row([])
+        self.assertEqual((row["now"], row["week_left"], row["short"]), ("yes", 100, "none"))
+
+    def test_exact_usage_text_uses_the_all_models_week_and_has_no_session(self):
+        reset = c.moment("2026-12-26T22:00:00Z")
+        self.assertEqual(c.claude_windows(self.USAGE, NOW),
+                         {"week": (65, reset), "short": None, "models": {"Fable": (8, reset)}})
+        output = json.dumps(self.reply())
+        with patch.object(c, "claude_windows", wraps=c.claude_windows) as parse:
+            found = c.read_claude(self.command(output))
+        self.assertEqual((found["week"][0], found["short"]), (65, None))
+        self.assertEqual(parse.call_args.args[0], self.USAGE)
+
+    def test_bad_answers_and_failed_commands_are_unread(self):
+        good = json.dumps(self.reply())
+        for output in ("", "[]", good + "\n{}", "log\n" + good,
+                       *(json.dumps(self.reply(**bad)) for bad in
+                         ({"is_error": True}, {"subtype": "error"}, {"num_turns": 1}, {"num_turns": False},
+                          {"num_turns": None}, {"result": {}}, {"result": ""}))):
+            with self.subTest(output=output), self.assertRaises(c.Unread):
+                c.read_claude(self.command(output))
+        with self.assertRaisesRegex(c.Unread, "exit 3"):
+            c.read_claude(self.command(good, code=3))
+
+    def test_session_line_must_be_readable_and_unique(self):
+        session = "Current session: 12% used · resets 3pm (America/New_York)"
+        found = c.claude_windows(self.block(self.EMPTY_WEEK, session), NOW)
+        self.assertEqual(found["short"], (12, c.moment("2026-12-24T20:00:00Z")))
+        for line in (session + "\n" + session, "Current session: unknown", "Current session unavailable",
+                     "Current week (all models): 0% used", "Current session: 101% used"):
+            with self.subTest(line=line), self.assertRaises(c.Unread):
+                c.claude_windows(self.block(self.EMPTY_WEEK, line), NOW)
+        with self.assertRaises(c.Unread):
+            c.claude_windows("Current week (Fable): 0% used", NOW)
+
+    def test_only_a_complete_understood_block_can_show_no_short_window(self):
+        for label in ("5-hour limit", "Session", "current session", "• Current session"):
+            line = f"{label}: 97% used · resets 3pm (America/New_York)"
+            with self.subTest(label=label):
+                found = c.claude_windows(self.block(self.EMPTY_WEEK, line), NOW)
+                self.assertNotIn("short", found)
+                self.assertEqual(c.assess("claude", found, 1, NOW)["now"], "unknown")
+        for text in (f"{self.OPENING}\n{self.EMPTY_WEEK}", f"{self.EMPTY_WEEK}\n{self.HEADING}"):
+            with self.subTest(text=text):
+                self.assertNotIn("short", c.claude_windows(text, NOW))
+        spent = "Current week (all models): 97% used · resets Dec 26 at 5pm (America/New_York)"
+        found = c.claude_windows(f"{self.OPENING}\n{spent}", NOW)
+        row = c.assess("claude", found, 1, NOW)
+        self.assertEqual((row["short"], row["now"]), ("unknown", "wait"))
+        found = c.claude_windows(self.block(self.EMPTY_WEEK) + "\nContribution details", NOW)
+        self.assertIsNone(found["short"])
+
+    def test_model_weeks_are_reported_without_changing_the_verdict(self):
+        reset = " · resets Dec 26 at 5pm (America/New_York)"
+        found = c.claude_windows(self.block(self.EMPTY_WEEK, f"Current week (Fable): 100% used{reset}",
+                                           f"Current week (Sonnet): 90% used{reset}",
+                                           "Current week (Opus): 0% used"), NOW)
+        row = c.assess("claude", found, 1, NOW)
+        stamp = "2026-12-26T22:00:00+00:00"
+        self.assertEqual(row["models"], [{"name": "Fable", "left": 0, "resets": stamp},
+                                         {"name": "Sonnet", "left": 10, "resets": stamp},
+                                         {"name": "Opus", "left": 100, "resets": None}])
+        self.assertEqual((row["short"], row["now"]), ("none", "yes"))
+        table = c.table([row])
+        local = c.moment(stamp).astimezone().strftime("%a %H:%M")
+        self.assertIn(f"Claude's Fable week is nearly gone (0% left, resets {local}).", table)
+        self.assertNotIn("Sonnet", table)
+        self.assertNotIn("Opus", table)
+
+    def test_unreadable_or_duplicate_model_weeks_make_the_block_incomplete(self):
+        valid = "Current week (Fable): 0% used"
+        for bad in ("Current week (Fable): 100% used", "Current week (Fable): unknown",
+                    "Current week (Fable): 1% used · resets 5pm (America/Unknown)", f"{valid}\n{valid}"):
+            with self.subTest(line=bad):
+                found = c.claude_windows(self.block(self.EMPTY_WEEK, bad, "Current week (Opus): 0% used"), NOW)
+                self.assertNotIn("short", found)
+                self.assertEqual(found["models"], {"Opus": (0, None)})
+
+    def test_reset_dates_roll_forward_in_the_named_zone(self):
+        for now, reset, want in (
+            (NOW, "Dec 26 at 5:30pm (America/New_York)", "2026-12-26T22:30:00Z"),
+            (c.moment("2026-12-31T22:00:00Z"), "Jan 1 at 5pm (America/New_York)", "2027-01-01T22:00:00Z"),
+            (c.moment("2027-01-01T01:00:00Z"), "Jan 1 at 5pm (America/New_York)", "2027-01-01T22:00:00Z"),
+            (c.moment("2026-12-25T04:30:00Z"), "12:30am (America/New_York)", "2026-12-25T05:30:00Z"),
+            (c.moment("2026-12-24T20:30:00Z"), "3:30pm (America/New_York)", "2026-12-25T20:30:00Z"),
+            (c.moment("2026-11-01T05:45:00Z"), "1:30am (America/New_York)", "2026-11-01T06:30:00Z"),
+            (c.moment("2026-03-08T06:00:00Z"), "2:30am (America/New_York)", "2026-03-09T06:30:00Z"),
+        ):
+            with self.subTest(reset=reset):
+                found = c.claude_windows(f"{self.EMPTY_WEEK} · resets {reset}", now)
+                self.assertEqual(found["week"][1], c.moment(want))
+
+    def test_bad_reset_shapes_and_zones_are_unread(self):
+        for reset in ("Dec 26 at 5pm (America/Unknown)", "Dec 26 at 5pm", "Dec 32 at 5pm (America/New_York)",
+                      "Dec 26 at 17:00 (America/New_York)", "Dec 26 at 5:60pm (America/New_York)",
+                      "Dec 26 at 5pm (EST) trailing text"):
+            with self.subTest(reset=reset), self.assertRaises(c.Unread):
+                c.claude_windows(f"{self.EMPTY_WEEK} · resets {reset}", NOW)
+        found = c.claude_windows(f"{self.EMPTY_WEEK} · resets Dec 23 at 5pm (America/New_York)", NOW)
+        with self.assertRaisesRegex(c.Unread, "further away"):
+            c.assess("claude", found, 1, NOW)
+
+    def test_only_an_unused_window_may_omit_its_reset(self):
+        session = "Current session: 0% used"
+        found = c.claude_windows(self.EMPTY_WEEK + "\n" + session, NOW)
+        self.assertEqual(found, {"week": (0, None), "short": (0, None), "models": {}})
+        for text in (self.EMPTY_WEEK.replace("0%", "1%"), self.EMPTY_WEEK + "\n" + session.replace("0%", "1%")):
+            with self.subTest(text=text), self.assertRaises(c.Unread):
+                c.claude_windows(text, NOW)
+
     def test_bad_figures_are_unread_not_a_crash(self):
-        for week in (None, ["N/A", "2026-12-26T17:00-05:00"], ["65", "Saturday"], ["65", "2026-12-26"],
+        for week in (["N/A", "2026-12-26T17:00-05:00"], ["65", "Saturday"], ["65", "2026-12-26"],
                      ["65", "2026-12-26T17:00"], ["65", "2026-12-26T17:00+00:99"],
                      ["65", "2026-12-26T17:00+24:00"], ["nan", "2026-12-26T17:00Z"]):
             with self.assertRaises(c.Unread):
-                c.read_claude(week, None)
+                c.given_claude(week, None)
         self.assertEqual(c.moment("2026-12-26T17:00:01.5Z").microsecond, 500000)
-        self.assertEqual(c.read_claude(["65%", "2026-12-26T17:00-05:00"], None)["week"][0], 65.0)
 
-    def test_without_the_short_figure_it_is_unknown_not_room(self):
-        row = c.assess("claude", {"week": (10.0, HALF)}, 2, NOW)
+    def test_week_override_skips_the_reader_and_leaves_short_unknown_unless_given(self):
+        reset = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=2)).isoformat()
+        with patch.object(c, "read_claude", side_effect=AssertionError("override started Claude")):
+            row = self.cli_row(["--claude-week", "10%", reset])
+            both = self.cli_row(["--claude-week", "10%", reset, "--claude-short", "20%", reset])
+        self.assertEqual(row["week_left"], 90)
         self.assertEqual((row["now"], row["short"]), ("unknown", "unknown"))
+        self.assertEqual((both["short"], both["short_left"]), ("read", 80))
+
+    def test_short_override_requires_the_week_override(self):
+        stderr = StringIO()
+        with patch.object(c, "gather", side_effect=AssertionError("invalid options started readers")), \
+                redirect_stderr(stderr), self.assertRaises(SystemExit) as failure:
+            c.main(["--claude-short", "20%", "2026-12-24T20:00:00Z"])
+        self.assertEqual(failure.exception.code, 2)
+        self.assertIn("--claude-short requires --claude-week", stderr.getvalue())
 
 
 class Verdicts(unittest.TestCase):

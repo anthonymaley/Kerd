@@ -4,9 +4,9 @@
     capacity.py [--claude-week USED% RESETS] [--claude-short USED% RESETS]
                 [--plan NAME=SIZE ...] [--json]
 
-Asks `codex app-server` and `agy usage` for the person's own usage. Claude Code gives its figures
-to the session, not to a script, so the session passes them in. It starts no model job and saves
-nothing. Each tool signs in as it always does; this script never sees a credential.
+Asks `claude -p "/usage"`, `codex app-server` and `agy usage` for the person's own usage.
+Pass `--claude-week` to use supplied Claude figures, with an optional `--claude-short` figure.
+It starts no model job and saves nothing. Each tool uses its existing sign-in.
 
 Fit comes first: nothing here says a model suits a job. Among those that do, `now` says whether to
 send work there:
@@ -29,6 +29,7 @@ Sizes: ~/.config/kerd/capacity.json, {"plans": {"claude": 2, "codex": 1, "gemini
 from __future__ import annotations
 
 import argparse
+import calendar
 import datetime as dt
 import json
 import os
@@ -41,6 +42,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 PROVIDERS = ("claude", "codex", "gemini")
 WEEK, SHORT = dt.timedelta(days=7), dt.timedelta(hours=5)
@@ -265,6 +267,113 @@ def gemini_windows(text: str) -> dict:
     return found
 
 
+def read_claude(command=("claude", "-p", "/usage", "--output-format", "json", "--no-session-persistence",
+                         "--settings", '{"disableAllHooks":true}'),
+                timeout=TIMEOUT) -> dict:
+    with Child(command, timeout) as child:
+        child.proc.stdin.close()
+        lines = []
+        while (line := child.line()) is not None:
+            lines.append(line)
+        try:
+            code = child.proc.wait(max(0.1, child.deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            raise Unread(f"{child.name} did not finish in time") from None
+        if code:
+            raise Unread(f"{child.name} usage failed (exit {code})")
+        try:
+            reply = json.loads("\n".join(lines))
+        except ValueError:
+            raise Unread("claude gave no JSON usage answer") from None
+        if not isinstance(reply, dict) or reply.get("is_error") is not False or reply.get("subtype") != "success":
+            raise Unread("claude refused the usage request")
+        turns = reply.get("num_turns")
+        if type(turns) is not int or turns != 0:
+            raise Unread("claude did not report zero turns for usage")
+        result = reply.get("result")
+        if not isinstance(result, str):
+            raise Unread("claude gave no usage text")
+        return claude_windows(result, dt.datetime.now(dt.timezone.utc))
+
+
+def claude_windows(text: str, now: dt.datetime) -> dict:
+    opening = "You are currently using your subscription to power your Claude Code usage"
+    heading = "What's contributing to your usage?"
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    start = lines.index(opening) + 1 if opening in lines else 0
+    end = next((index for index in range(start, len(lines)) if lines[index] == heading), len(lines))
+    complete = start > 0 and end < len(lines)
+    found, models = {}, {}
+    for line in lines[start:end]:
+        weekly = re.match(r"Current week \(([^()]+)\)", line)
+        if line.startswith("Current session"):
+            label, kind = "Current session", "short"
+        elif weekly and weekly[1] == "all models":
+            label, kind = weekly[0], "week"
+        elif weekly:
+            name = weekly[1]
+            try:
+                if name in models:
+                    raise Unread("claude gave a duplicate model week")
+                models[name] = claude_window(line, weekly[0], now)
+            except Unread:
+                complete = False
+                models[name] = None
+            continue
+        else:
+            complete = False
+            continue
+        if kind in found:
+            raise Unread(f"claude gave a {label} line this script doesn't know")
+        found[kind] = claude_window(line, label, now)
+    if "week" not in found:
+        raise Unread("claude gave no all-models weekly figure")
+    if complete:
+        found.setdefault("short", None)
+    found["models"] = {name: window for name, window in models.items() if window is not None}
+    return found
+
+
+def claude_window(line: str, label: str, now: dt.datetime) -> tuple:
+    match = re.fullmatch(r": (\d{1,3}(?:\.\d+)?)% used(?: · day \d+ of \d+)?(?: · resets (.+))?",
+                         line[len(label):])
+    if not match:
+        raise Unread(f"claude gave a {label} line this script doesn't know")
+    used = percent(float(match[1]))
+    if not match[2] and used:
+        raise Unread("claude gave a used window with no reset time")
+    return used, claude_reset(match[2], now) if match[2] else None
+
+
+def claude_reset(text: str, now: dt.datetime) -> dt.datetime:
+    match = re.fullmatch(r"(?:([A-Z][a-z]{2}) ([0-9]{1,2}) at )?"
+                         r"(1[0-2]|[1-9])(?::([0-5][0-9]))?(am|pm) \(([^()\s]+)\)", text)
+    if not match:
+        raise Unread("claude gave a reset time this script doesn't know")
+    month, day, hour, minute, half, zone_name = match.groups()
+    try:
+        zone = ZoneInfo(zone_name)
+        today = now.astimezone(zone).date()
+        if month:
+            # Validate the month and day in a leap year so Feb 29 remains possible.
+            date = dt.date(2000, "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split().index(month) + 1, int(day))
+            dates = (date.replace(year=year) for year in range(today.year, dt.MAXYEAR + 1)
+                     if (date.month, date.day) != (2, 29) or calendar.isleap(year))
+        else:
+            dates = (today + dt.timedelta(days=offset) for offset in range(3))
+        time_of_day = dt.time(int(hour) % 12 + (12 if half == "pm" else 0), int(minute or 0))
+        for date in dates:
+            local = dt.datetime.combine(date, time_of_day, zone)
+            # Test both sides of a repeated hour and skip wall times that never occur.
+            for fold in (0, 1):
+                reset = local.replace(fold=fold).astimezone(dt.timezone.utc)
+                if reset > now and reset.astimezone(zone).replace(tzinfo=None) == local.replace(tzinfo=None):
+                    return reset
+    except (ValueError, ZoneInfoNotFoundError, OverflowError):
+        pass
+    raise Unread("claude gave no usable reset time")
+
+
 def given_window(name, pair) -> tuple:
     try:
         used = float(pair[0].strip().rstrip("%"))
@@ -273,9 +382,7 @@ def given_window(name, pair) -> tuple:
     return percent(used), moment(pair[1])
 
 
-def read_claude(week, short) -> dict:
-    if not week:
-        raise Unread("this session didn't pass Claude's figures")
+def given_claude(week, short) -> dict:
     found = {"week": given_window("Claude's weekly figure", week)}
     if short:
         found["short"] = given_window("Claude's short figure", short)
@@ -320,6 +427,14 @@ def assess(provider, windows, size, now) -> dict:
             row["why"] = str(error)
     elif "short" in windows:
         row["short"] = "none"
+    if "models" in windows:
+        row["models"] = []
+        for name, window in windows["models"].items():
+            try:
+                model_left, _ = current(window, WEEK, now)
+            except Unread:
+                continue
+            row["models"].append({"name": name, "left": model_left, "resets": stamp(window[1])})
 
     def say(verdict, why):
         row.update(now=verdict, why=why)
@@ -412,6 +527,10 @@ def table(rows: list) -> str:
         if row["free_reset_until"]:
             notes.append(f"{row['provider'].capitalize()} has an unused free reset, until "
                          f"{local(row['free_reset_until'])}. Using it is the person's choice.")
+        for model in row.get("models", ()):
+            if model["left"] < GONE:
+                notes.append(f"Claude's {model['name']} week is nearly gone "
+                             f"({model['left']:g}% left, resets {local(model['resets'])}).")
     if not all(row["plan_size"] for row in rows):
         notes.append(f"Plan sizes are not all set ({CONFIG}), so providers are compared by percent only.")
     return "\n".join(lines + ([""] + notes if notes else []))
@@ -424,10 +543,12 @@ def main(argv=None) -> int:
     parser.add_argument("--plan", action="append", metavar="NAME=SIZE")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    if args.claude_short and not args.claude_week:
+        parser.error("--claude-short requires --claude-week")
     sizes = plan_sizes(Path(CONFIG).expanduser(), args.plan)
     signal.signal(signal.SIGTERM, stop)
-    rows = gather({"claude": lambda: read_claude(args.claude_week, args.claude_short),
-                   "codex": read_codex, "gemini": read_gemini}, sizes,
+    claude = (lambda: given_claude(args.claude_week, args.claude_short)) if args.claude_week else read_claude
+    rows = gather({"claude": claude, "codex": read_codex, "gemini": read_gemini}, sizes,
                   lambda: dt.datetime.now(dt.timezone.utc))
     print(json.dumps(rows, indent=2, allow_nan=False) if args.json else table(rows))
     return 0
