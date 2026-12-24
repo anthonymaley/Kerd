@@ -10,6 +10,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+from typing import NamedTuple
 import re
 import shutil
 import subprocess
@@ -30,6 +31,7 @@ SMALL_MINUTES = 30
 PATCH_BYTES = 200_000
 POLL_SECONDS = 2
 WAKE_SECONDS = 600
+READ_RETRIES = (30, 60, 120, 300, WAKE_SECONDS)
 READ_SECONDS = 25
 RUNNING = ("preparing", "running")
 ERRORS = (ValueError, OSError, RuntimeError, ask.Busy, subprocess.SubprocessError)
@@ -47,6 +49,36 @@ def when(value):
 
 def local(value):
     return when(value).astimezone().strftime("%Y-%m-%d %H:%M:%S %Z") if value else "—"
+
+
+def short_time(value, clock):
+    stamp = value.astimezone()
+    pattern = "%H:%M" if stamp.date() == clock.astimezone().date() else "%a %H:%M"
+    return stamp.strftime(pattern)
+
+
+def elapsed(start, clock):
+    seconds = max(0, int((clock - when(start)).total_seconds()))
+    if seconds >= 3600:
+        return f"{seconds // 3600}h {(seconds % 3600) // 60}m"
+    return f"{seconds // 60}m" if seconds >= 60 else f"{seconds}s"
+
+
+def brief_reason(value, default):
+    return value if value and len(value) <= 70 and len(value.splitlines()) == 1 else default
+
+
+class Hold(NamedTuple):
+    why: str
+    short: str
+    wake: datetime | None
+    retry: bool = False
+
+
+class Room(NamedTuple):
+    rank: int | None
+    hold: Hold
+
 
 
 def git(folder, *args, data=None, env=None, locks=()):
@@ -583,8 +615,9 @@ class Runner:
         self.plan = record["plan"]
         self.pieces = {piece["id"]: piece for piece in self.plan["pieces"]}
         kinds = record.get("waiting_kinds", {})
-        self.wait_reasons = {item["piece"]: (kinds.get(item["piece"], ""), item["for"])
-                             for item in record.get("waiting", [])}
+        self.wait_reasons = {
+            item["piece"]: (kinds.get(item["piece"], ""), brief_reason(item["for"], "checking provider capacity"))
+            for item in record.get("waiting", [])}
         self.free_options = []
         self.sleep_event = None
 
@@ -690,7 +723,8 @@ class Runner:
 
     def pause_run(self, reason="Stop requested."):
         self.event("stopped", reason)
-        self.save(state="stopped", active=None, sleep=None, stop_reason=reason,
+        self.save(state="stopped", active=self.record["active"] if self.record["apply"] else None,
+                  sleep=None, stop_reason=reason,
                   stop_seen=self.records.stop_requests(self.record["id"]))
         self.records.write_report(self.record["id"])
 
@@ -703,7 +737,9 @@ class Runner:
         blockers = []
         cooldown = when(self.record["providers"].get(provider, {}).get("until"))
         if cooldown and cooldown > checked:
-            blockers.append(("Two jobs failed in a row. Cooling down for 30 minutes", cooldown))
+            blockers.append(Hold("Two jobs failed in a row. Cooling down for 30 minutes",
+                                 f"{provider.title()} failed twice, resting until {short_time(cooldown, checked)}",
+                                 cooldown))
         practice = self.plan.get("practice_limits", {}).get(provider)
         if practice:
             seconds = practice["minutes"] * 60
@@ -714,42 +750,71 @@ class Runner:
             if len(begins) >= practice["jobs"]:
                 began = sorted(begins)[-practice["jobs"]]
                 reset = began + timedelta(seconds=seconds) if seconds <= (self.end - began).total_seconds() else None
-                blockers.append((f"practice limit of {practice['jobs']} jobs in {practice['minutes']:g} minutes", reset))
+                short = f"{provider.title()}'s practice limit"
+                if reset:
+                    short += f" until {short_time(reset, checked)}"
+                blockers.append(Hold(f"practice limit of {practice['jobs']} jobs in {practice['minutes']:g} minutes",
+                                     short, reset))
         return blockers
 
+    def wait_window(self, row, checked):
+        depleted = []
+        for window, reason in (("week", "the week is nearly gone"), ("short", "the short window is nearly gone")):
+            left = row.get(f"{window}_left")
+            if (left is not None and left < capacity.GONE) or row.get("why") == reason:
+                depleted.append(window)
+        if not depleted:
+            # An unlabelled limit does not prove the week is the problem.
+            depleted = ["week" if row.get("short") == "none" else "short"]
+        resets = [when(row.get(f"{key}_resets")) for key in depleted]
+        return max(resets) if all(reset and reset > checked for reset in resets) else None
+
     def room(self, worker, piece, rows, checked):
-        """Return rank, reason, next possible opening, and whether that opening is a known reset."""
         provider = worker["provider"]
+        name = provider.title()
         blocked = approval_error(worker, self.record["steps"][piece["id"]])
         if blocked:
-            return None, blocked, None, False
+            return Room(None, Hold(blocked, f"{name} isn't approved for this step", None))
         row = rows.get(provider, {})
         verdict_now = row.get("now", "unknown")
         rank = RANK.get(verdict_now)
         reason = verdict_now + (f", {row['why']}" if row.get("why") else "")
-        resets = [when(row.get(key)) for key in ("short_resets", "week_resets")]
-        resets = [reset for reset in resets if reset and reset > checked]
         blockers = self.provider_blocks(provider, checked)
-        unknown = verdict_now == "unknown"
-        if unknown:
-            blockers.append((reason + ". Read again in 10 minutes", checked + timedelta(seconds=WAKE_SECONDS)))
+        if verdict_now == "unknown":
+            count = max(1, self.record.get("bad_readings", {}).get(provider, 1))
+            delay = READ_RETRIES[min(count, len(READ_RETRIES)) - 1]
+            blockers.append(Hold(f"{reason}. Read again in {delay} seconds",
+                                 f"{name}'s usage couldn't be read", checked + timedelta(seconds=delay), True))
         elif rank is None:
-            blockers.append((reason, min(resets, default=None)))
+            reset = self.wait_window(row, checked)
+            if reset:
+                blockers.append(Hold(reason, f"{name} is out of room until {short_time(reset, checked)}", reset))
+            else:
+                blockers.append(Hold(reason + ". No usable reset. Read again in 10 minutes",
+                                     f"{name} is out of room", checked + timedelta(seconds=WAKE_SECONDS), True))
         elif verdict_now == "small only" and piece["minutes"] > SMALL_MINUTES:
-            blockers.append((f"{reason}. This job is longer than {SMALL_MINUTES} minutes",
-                             when(row.get("short_resets"))))
+            reset = when(row.get("short_resets"))
+            usable = reset and reset > checked
+            blockers.append(Hold(f"{reason}. This job is longer than {SMALL_MINUTES} minutes",
+                                 f"{name} has room only for shorter jobs",
+                                 reset if usable else checked + timedelta(seconds=WAKE_SECONDS), not usable))
 
         model = worker["model"].lower().removeprefix("claude-")
         for limit in row.get("models", []):
-            name = limit["name"].lower().replace(" ", "-")
-            if (model == name or model.startswith(name + "-")) and limit["left"] < capacity.GONE:
-                blockers.append((f"{limit['name']}'s model limit is nearly gone", when(limit["resets"])))
+            label = limit["name"].lower().replace(" ", "-")
+            if (model == label or model.startswith(label + "-")) and limit["left"] < capacity.GONE:
+                reset = when(limit["resets"])
+                usable = reset and reset > checked
+                blockers.append(Hold(f"{limit['name']}'s model limit is nearly gone",
+                                     f"{name}'s model limit is nearly gone",
+                                     reset if usable else checked + timedelta(seconds=WAKE_SECONDS), not usable))
 
-        if blockers:
-            notes, wakes = zip(*blockers)
-            wake = max(wakes) if all(at and at > checked for at in wakes) else None
-            return None, ". ".join(notes), wake, bool(wake and not unknown)
-        return rank, reason, None, False
+        if not blockers:
+            return Room(rank, Hold(reason, "", None))
+        lasts = [item for item in blockers if item.wake is None]
+        primary = lasts[0] if lasts else max(blockers, key=lambda item: item.wake)
+        return Room(None, Hold(". ".join(item.why for item in blockers), primary.short, primary.wake,
+                               any(item.retry for item in blockers)))
 
     def capacity_rows(self):
         self.free_options = []
@@ -772,57 +837,79 @@ class Runner:
                 streaks[provider] = 0
         return began, checked, rows
 
-    def choose(self, piece, role, rows, checked):
-        eligible, waiting, reasons = [], [], []
+    def choose(self, piece, role, rows, checked, queued):
+        eligible, waiting, reasons, blocked = [], [], [], []
         state = self.record["pieces"][piece["id"]]
         attempt = state["attempts"][-1] if role == "reviewer" else None
         duration = timedelta(minutes=piece["minutes"])
-        latest = self.end - duration * (2 if role == "builder" else 1)
+        latest = self.end - duration if role == "reviewer" else self.end - duration * 2 - queued
         for worker in piece[role + "s"]:
             provider = worker["provider"]
             if attempt and provider == attempt["builder"]["provider"]:
                 reasons.append(f"{model_name(worker)} would review its own provider's build")
                 continue
-            rank, why, wake, _ = self.room(worker, piece, rows, checked)
-            review_later = False
+            rank, hold = self.room(worker, piece, rows, checked)
+            later = False
             if role == "builder":
-                reviews = [(other, self.room(other, piece, rows, checked)) for other in piece["reviewers"]
-                           if other["provider"] != provider
-                           and not approval_error(other, self.record["steps"][piece["id"]])]
-                available = [other for other, (level, _, _, _) in reviews if level is not None]
-                known = [(at, other) for other, (_, _, at, reset) in reviews
-                         if reset and at <= self.end - duration]
-                if available:
-                    why += f". {model_name(available[0])} can review independently"
-                elif known:
-                    at, other = min(known, key=lambda option: option[0])
-                    why += f". {model_name(other)} can review independently after its reset at {local(at.isoformat())}"
-                    review_later = True
-                else:
-                    # A fresh reading may let a build start, so it must leave both job slots.
-                    future = min((at for _, (_, _, at, _) in reviews if at and at <= latest), default=None)
-                    detail = ", ".join(f"{model_name(other)} ({reason})" for other, (_, reason, _, _) in reviews)
-                    held = rows.get(provider, {}).get("week_left", 100)
-                    if held is not None and held < 20:
-                        why += ". Below 20% of the week"
-                    why += f". There is no independent reviewer with room or a reset in time ({detail})"
-                    wake = future if rank is not None else max(wake, future) if wake and future else None
-                    rank = None
+                rank, hold, later = self.builder_room(piece, worker, rank, hold, rows, checked, duration, latest, queued)
             if rank is not None:
-                eligible.append((rank, review_later, worker, why))
+                eligible.append((rank, later, worker, hold.why))
             else:
-                reason = f"{model_name(worker)} — {why}"
+                reason = f"{model_name(worker)} — {hold.why}"
                 reasons.append(reason)
-                if wake and wake <= latest:
-                    waiting.append((wake, reason))
+                blocked.append(hold)
+                if hold.wake and hold.wake <= latest:
+                    waiting.append(hold._replace(why=reason))
         if eligible:
             priority, later, worker, why = min(eligible, key=lambda choice: choice[:2])
             for rank, review_later, other, reason in eligible:
                 if other != worker and (rank, review_later) != (priority, later):
                     reasons.append(f"{model_name(other)} — {reason}")
             fit = f"Listed as {role} for {piece['title']}. Capacity says {why}."
-            return worker, fit + (" " + ". ".join(reasons) + "." if reasons else ""), waiting
-        return None, ". ".join(reasons), waiting
+            if worker == piece[role + "s"][0]:
+                short = "first choice with room"
+            else:
+                short = "next suitable choice with room"
+            if later:
+                short += ", with a reviewer after reset"
+            return worker, fit + (" " + ". ".join(reasons) + "." if reasons else ""), short, waiting
+        short = min(waiting, key=lambda item: item.wake).short if waiting else (
+            blocked[0].short if blocked else "no independent reviewer")
+        return None, ". ".join(reasons), short, waiting
+
+    def builder_room(self, piece, worker, rank, hold, rows, checked, duration, latest, queued):
+        if checked > latest:
+            return None, Hold("Not enough time after reserving the queued reviews.",
+                              "not enough time after queued reviews", None), False
+        reviews = [(other, self.room(other, piece, rows, checked)) for other in piece["reviewers"]
+                   if other["provider"] != worker["provider"]
+                   and not approval_error(other, self.record["steps"][piece["id"]])]
+        available = [other for other, room in reviews if room.rank is not None]
+        if available:
+            return rank, hold._replace(why=f"{hold.why}. {model_name(available[0])} can review independently"), False
+        latest_review = self.end - duration - queued
+        known = [(room.hold.wake, other) for other, room in reviews if room.hold.wake
+                 and not room.hold.retry and room.hold.wake <= latest_review]
+        if known:
+            at, other = min(known, key=lambda option: option[0])
+            why = f"{hold.why}. {model_name(other)} can review independently after its reset at {local(at.isoformat())}"
+            return rank, hold._replace(why=why), True
+
+        # An unreadable reviewer can prompt a recheck, but cannot reserve a future slot.
+        possible = [room.hold for _, room in reviews if room.hold.retry and room.hold.wake
+                    and room.hold.wake <= latest]
+        next_read = min(possible, key=lambda item: item.wake, default=None)
+        detail = ", ".join(f"{model_name(other)} ({room.hold.why})" for other, room in reviews)
+        held = rows.get(worker["provider"], {}).get("week_left", 100)
+        reserve = ". Below 20% of the week" if held is not None and held < 20 else ""
+        why = f"{hold.why}{reserve}. There is no independent reviewer with room or a reset in time ({detail})"
+        short = next_read.short if next_read else "no independent reviewer in time"
+        wake = next_read.wake if next_read else None
+        if rank is None:
+            if hold.wake and (not wake or hold.wake >= wake):
+                short = hold.short
+            wake = max(hold.wake, wake) if hold.wake and wake else None
+        return None, Hold(why, short, wake, bool(wake)), False
 
     def find_job(self, job):
         """Match the public Jobs list by the unique launch name saved before start."""
@@ -855,12 +942,18 @@ class Runner:
         if build_base != base:
             checks = f"These results are from the original build at {build_base}.\n{checks}"
         return (f"{step}\n\n{decision}\n"
-                'Review the patch independently. End with one JSON line with "verdict" set to "pass", '
+                "Review the patch below independently. It is not applied yet: this folder shows the project just before "
+                "it, so a new file is missing here and a changed one still has its old text. That is expected and is "
+                "never a finding. Judge the patch as it would leave the project. The check results come from a copy "
+                "that had it applied.\n"
+                'End with one JSON line with "verdict" set to "pass", '
                 '"changes" or "question", and "findings" set to a list of strings. '
+                'Use "pass" only when every example of what right looks like holds and nothing has to change; '
+                'anything that must be fixed is "changes". Findings beside a pass are remarks for the person. '
                 "Use no code fence. For a question verdict, put the exact question in findings.\n\n"
                 f"Build check results\n{checks}\n\nPatch\n{patch}\nRun tip for this review is {base}.")
 
-    def launch(self, piece, role, worker, why, began):
+    def launch(self, piece, role, worker, why, short, began):
         if self.stop_mode() or not self.fits(piece, role) or self.clock() - began > timedelta(minutes=5):
             return
         tip = self.tip()
@@ -885,7 +978,7 @@ class Runner:
             state["attempts"].append({"builder": worker, "started": started, "base": tip, "reviews": []})
             state.setdefault("started", started)
         name = f"plan-{self.record['id']}-{uuid.uuid4().hex[:20]}"
-        job = {"name": name, "id": None, "role": role, "worker": worker, "why": why, "started": started}
+        job = {"name": name, "id": None, "role": role, "worker": worker, "why": why, "short_why": short, "started": started}
         self.free_options = []
         self.save(job=job, sleep=None)
         if self.stop_mode() or not self.fits(piece, role) or self.clock() - began > timedelta(minutes=5):
@@ -1069,7 +1162,8 @@ class Runner:
             changed = paths(self.git("diff-tree", "-r", "--name-only", "--no-renames", "-z", tip, tree))
             if not changed or set(changed) != set(attempt["paths"]):
                 raise ValueError("The patch no longer makes the same path changes.")
-            patch = self.git("diff", "--binary", "--full-index", "--no-renames", "--no-ext-diff",
+            patch = self.git("diff-tree", "-r", "-p", "--src-prefix=a/", "--dst-prefix=b/",
+                             "--binary", "--full-index", "--no-renames", "--no-ext-diff",
                              "--no-textconv", tip, tree)
         except ERRORS as exc:
             reason = f"The patch no longer applies to the new run tip {tip}. {exc}"
@@ -1136,6 +1230,11 @@ class Runner:
                 raise ValueError("The run branch moved since the build began.")
             if self.line("write-tree") != tree or self.git("diff", "--name-only", "-z"):
                 raise ValueError("The checks left tracked changes other than the reviewed patch.")
+            try:
+                self.remove_new_files(transaction["before_untracked"])
+            except ERRORS as exc:
+                self.pause_run(f"Could not remove files left by the checks. {exc}")
+                return
             # Create the object, then save its identity *before* moving the branch.
             # update-ref compares the old tip even if another process moves it here.
             identity_env = {name: value for name, value in os.environ.items() if not name.startswith(
@@ -1176,30 +1275,35 @@ class Runner:
         if git_dir.parent != self.records.directory.parent / "worktrees":
             raise RuntimeError("The run does not have its own worktree index.")
         (git_dir / "index.lock").unlink(missing_ok=True)
-        before = set(tx.get("before_untracked", []))
+        try:
+            self.restore_worktree(tip, tx.get("before_untracked", []))
+        except ERRORS as exc:
+            self.pause_run(f"Could not restore the run worktree. {exc}")
+            return
+        self.record.update(apply=None, accepting=None)
+        if tx["failure"] or tip != tx["base"]:
+            self.failed_try(tx["failure"] or "The run branch moved since the build began.")
+        else:
+            self.save()
+
+    def remove_new_files(self, before):
+        before = set(before)
         opaque = tuple(name for name in before if name.endswith("/"))
+        for name in paths(self.git("ls-files", "--others", "--exclude-standard", "-z")):
+            if name in before or name.startswith(opaque):
+                continue
+            if name.endswith("/") and any(old.startswith(name) for old in before):
+                raise RuntimeError(f"New content at {name!r} overlaps files present before application.")
+            path = self.folder / name.rstrip("/")
+            if not path.parent.resolve().is_relative_to(self.folder) or path == self.folder:
+                raise RuntimeError(f"Cannot safely remove new worktree path {name!r}.")
+            if path.is_dir() and not path.is_symlink():
+                # Git reports an untracked nested repository as a directory.
+                shutil.rmtree(path)
+            else:
+                path.unlink(missing_ok=True)
 
-        def remove_new_files():
-            for name in paths(self.git("ls-files", "--others", "--exclude-standard", "-z")):
-                if name in before or name.startswith(opaque) or (
-                        name.endswith("/") and any(old.startswith(name) for old in before)):
-                    continue
-                path = self.folder / name.rstrip("/")
-                if not path.parent.resolve().is_relative_to(self.folder) or path == self.folder:
-                    raise RuntimeError(f"Cannot safely remove new worktree path {name!r}.")
-                if path.is_dir() and not path.is_symlink():
-                    # Git reports an untracked nested repository as a directory.
-                    shutil.rmtree(path)
-                else:
-                    path.unlink(missing_ok=True)
-                parent = path.parent
-                while parent != self.folder:
-                    try:
-                        parent.rmdir()
-                    except OSError:
-                        break
-                    parent = parent.parent
-
+    def restore_worktree(self, tip, before):
         # Use the restored ignore rules for cleanup. If a generated file obstructs
         # restoration, clear the new unignored paths and try the restore again.
         if self.git("ls-files", "-z") or self.git("ls-tree", "-r", "--name-only", "-z", tip):
@@ -1207,14 +1311,9 @@ class Runner:
             try:
                 self.git(*restore)
             except RuntimeError:
-                remove_new_files()
+                self.remove_new_files(before)
                 self.git(*restore)
-        remove_new_files()
-        self.record.update(apply=None, accepting=None)
-        if tx["failure"] or tip != tx["base"]:
-            self.failed_try(tx["failure"] or "The run branch moved since the build began.")
-        else:
-            self.save()
+        self.remove_new_files(before)
 
     def committed(self, tip, commit):
         if tip == commit:
@@ -1237,15 +1336,16 @@ class Runner:
             if state in ("done", "parked", "accept") or (record["job"] and ident == record["active"]):
                 self.wait_reasons.pop(ident, None)
                 continue
-            blockers = [self.pieces[dep]["title"] for dep in piece["after"]
-                        if record["pieces"][dep]["state"] != "done"]
-            if blockers:
-                kind, reason = "dependency", "after " + ", ".join(blockers)
+            role = "reviewer" if state == "review" else "builder"
+            if not self.fits(piece, role):
+                continue
+            reason = dependency_reason(piece, self.pieces, record["pieces"])
+            if reason:
+                kind = "parked dependency" if reason.endswith(", which is parked") else "dependency"
             else:
-                role = "reviewer" if state == "review" else "builder"
                 kind, reason = self.wait_reasons.get(ident, ("", ""))
                 if not kind.startswith(role):
-                    kind, reason = role + " turn", f"a {role} slot"
+                    kind, reason = role + " turn", "its turn is next"
             since = previous[ident]["since"] if ident in previous and kinds.get(ident) == kind else self.clock().isoformat()
             waiting.append({"piece": ident, "title": piece["title"], "for": reason, "since": since})
             current_kinds[ident] = kind
@@ -1262,33 +1362,42 @@ class Runner:
     def schedule(self, candidates):
         began, checked, rows = self.capacity_rows()
         chosen, waits, reasons = None, [], []
+        queued = timedelta(minutes=sum(piece["minutes"] for piece, role in candidates if role == "reviewer"))
         for piece, role in candidates:
             ident = piece["id"]
             if not self.fits(piece, role):
                 self.wait_reasons[ident] = (role + " time", "too little time before the end")
                 reasons.append(f"{piece['title']} has too little time before the end.")
                 continue
-            worker, why, future = self.choose(piece, role, rows, checked)
+            worker, why, short, future = self.choose(piece, role, rows, checked, queued)
             if worker:
-                self.wait_reasons[ident] = (role + " turn", f"a runner slot for {role} {model_name(worker)}")
+                self.wait_reasons[ident] = (role + " turn", "its turn is next")
             else:
-                self.wait_reasons[ident] = (role + " capacity", why)
+                self.wait_reasons[ident] = (role + " capacity", short)
             if worker and chosen is None:
-                chosen = piece, role, worker, why, began
+                chosen = piece, role, worker, why, short, began
             waits.extend(future)
             if not worker:
                 reasons.append(f"{piece['title']} needs a suitable {role}. {why}")
                 self.note_bad_readings(piece, role)
-        if chosen:
-            piece, role, worker, _, _ = chosen
-            free_reason = f"The next slot is for {model_name(worker)} to work on {piece['title']} as {role}."
-        else:
-            free_reason = "No piece can use this provider right now. " + " ".join(reasons)
-        self.free_options = [{"provider": provider, "why": free_reason}
+        self.free_options = [{"provider": provider, "why": self.free_reason(provider, candidates, rows, checked, chosen)}
                              for provider, row in rows.items()
                              if row.get("now") in RANK and not self.provider_blocks(provider, checked)]
         self.save(reading_capacity=False)
         return chosen, waits, reasons
+
+    def free_reason(self, provider, candidates, rows, checked, chosen):
+        if not any(worker["provider"] == provider for piece in self.pieces.values()
+                   for worker in piece["builders"] + piece["reviewers"]):
+            return "not in this plan"
+        if chosen:
+            return "its turn is next" if chosen[2]["provider"] == provider else "another job goes first"
+        builds = [piece for piece, role in candidates if role == "builder" and self.fits(piece, role)
+                  and any(worker["provider"] == provider for worker in piece["builders"])]
+        if builds and not any(self.room(worker, piece, rows, checked).rank is not None
+                              for piece in builds for worker in piece["reviewers"] if worker["provider"] != provider):
+            return "can't build: nobody free to review it"
+        return "no ready job it can take"
 
     def note_bad_readings(self, piece, role):
         ident = piece["id"]
@@ -1309,7 +1418,11 @@ class Runner:
     def run(self):
         self.prepare()
         if self.record["apply"]:
+            # An explicit resume has already acknowledged any old stop request.
+            self.save(state="starting")
             self.recover_apply()
+            if self.record["state"] == "stopped":
+                return
         if self.record["finish_reason"] is not None:
             self.finished(self.record["finish_reason"])
             return
@@ -1328,6 +1441,8 @@ class Runner:
             if accepted:
                 self.save(active=accepted)
                 self.accept(self.pieces[accepted])
+                if self.record["state"] == "stopped":
+                    return
                 continue
             if self.stop_mode():
                 self.pause_run()
@@ -1354,16 +1469,20 @@ class Runner:
                 if self.record["state"] == "stopped":
                     return
             elif waiting:
-                wake = min(at for at, _ in waiting)
+                next_hold = min(waiting, key=lambda item: item.wake)
+                wake = next_hold.wake
                 until = min(wake, self.clock() + timedelta(seconds=WAKE_SECONDS))
-                suitable = list(dict.fromkeys(reason for _, reason in sorted(waiting)))
+                suitable = list(dict.fromkeys(hold.why for hold in sorted(waiting, key=lambda item: item.wake)))
+                short = next_hold.short
+                if next_hold.retry and len(short) + len("; trying again") <= 70:
+                    short += "; trying again"
                 why = " ".join(reasons)
                 if self.sleep_event is None or self.sleep_event["expected_reset"] != wake.isoformat():
                     self.sleep_event = self.event("sleep", why, until=until.isoformat(), expected_reset=wake.isoformat(),
                                                   waiting_for=suitable, wakeups=[])
                 self.sleep_event["until"] = until.isoformat()
                 self.sleep_event["wakeups"].append(until.isoformat())
-                self.save(sleep={"until": until.isoformat(), "why": why, "waiting_for": suitable})
+                self.save(sleep={"until": until.isoformat(), "why": short})
                 self.wait(until)
                 self.save(sleep=None)
             else:
@@ -1395,6 +1514,87 @@ def details(record, group):
     return result
 
 
+def dependency_reason(piece, pieces, states):
+    pending = list(piece["after"])
+    seen = set()
+    while pending:
+        dep = pending.pop(0)
+        if dep in seen or states[dep]["state"] == "done":
+            continue
+        seen.add(dep)
+        if states[dep]["state"] == "parked":
+            reason = f"after {pieces[dep]['title']}, which is parked"
+            return reason if len(reason) <= 70 else "after a parked prerequisite"
+        pending.extend(pieces[dep]["after"])
+    first = next((dep for dep in piece["after"] if dep in seen), None)
+    if first:
+        reason = f"after {pieces[first]['title']}"
+        return reason if len(reason) <= 70 else "after a prerequisite finishes"
+    return None
+
+
+def summary_lines(record, clock, state):
+    ident = record["id"][:8]
+    sleep = record.get("sleep") if state == "running" else None
+    label = f"sleeping until {short_time(when(sleep['until']), clock)}" if sleep else state
+    lines = [f"{record['plan']['title']} ({ident}) — {label}, ends {short_time(when(record['end']), clock)}."]
+    if sleep:
+        reason = brief_reason(sleep["why"], "waiting for provider capacity")
+        lines.append(f"Why: {reason}.")
+    pieces = {piece["id"]: piece for piece in record["plan"]["pieces"]}
+    states, job = record["pieces"], record["job"]
+    if job and state == "running" and record["active"]:
+        title = pieces[record["active"]]["title"]
+        worker = job["worker"]
+        verb = "building" if job["role"] == "builder" else "reviewing"
+        lines.append(f"Now: {worker['provider'].title()} {worker['model']}, {worker['effort']}, "
+                     f"{verb} {title} for {elapsed(job['started'], clock)}")
+        lines.append(f"Why this one: {job.get('short_why', 'listed for this job with room')}")
+    elif record.get("accepting") and state == "running":
+        lines.append("Now: checking the reviewed patch")
+    done, parked = details(record, "done"), details(record, "parked")
+    lines.append(f"Done {len(done)} of {len(pieces)} · parked {len(parked)}")
+    lines.extend(f"Parked · {title}" for title in parked)
+    end = when(record["end"])
+    remaining = (end - (when(record.get("finished")) or clock)).total_seconds()
+    no_fit = {ident for ident, piece in pieces.items()
+              if states[ident]["state"] in ("pending", "review") and not (job and ident == record["active"])
+              and piece["minutes"] * (120 if states[ident]["state"] == "pending" else 60) > remaining}
+    lines.extend(f"Can't fit before the end · {piece['title']}" for ident, piece in pieces.items() if ident in no_fit)
+    if state == "running":
+        waiting = [item for item in record.get("waiting", []) if item["piece"] not in no_fit]
+        if waiting:
+            lines.append("Waiting")
+            for item in waiting:
+                reason = brief_reason(item["for"], "checking provider capacity")
+                lines.append(f"  {item['title']} · {elapsed(item['since'], clock)} · {reason}")
+        if not job and record["free"]:
+            lines.append("Free")
+            for item in record["free"]:
+                reason = brief_reason(item["why"], "no ready job it can take")
+                lines.append(f"  {item['provider'].title()} · {reason}")
+    else:
+        for ident, piece in pieces.items():
+            if states[ident]["state"] not in ("pending", "review") or ident in no_fit:
+                continue
+            reason = dependency_reason(piece, pieces, states)
+            lines.append(f"Unfinished · {piece['title']}" + (f" · {reason}" if reason else ""))
+    if record.get("stop_reason") and state == "stopped":
+        lines.append(record["stop_reason"])
+    if record["final_checks"]:
+        checks = record["final_checks"]
+        passed = sum(check.get("exit_code") == 0 for check in checks)
+        timed_out = sum(bool(check.get("timed_out")) for check in checks)
+        failed = len(checks) - passed - timed_out
+        counts = [f"{passed} passed"]
+        if failed:
+            counts.append(f"{failed} failed")
+        if timed_out:
+            counts.append(f"{timed_out} timed out")
+        lines.append("Final checks · " + ", ".join(counts))
+    return lines
+
+
 def status(records, record):
     ident, state = record["id"], record["state"]
     if state not in ("finished", "stopped"):
@@ -1403,44 +1603,13 @@ def status(records, record):
             live = records.alive(ident)
         if not live:
             state = "stopped unexpectedly"
-    lines = [f"{record['plan']['title']} ({ident}) — {state}."]
-    active, job = record["active"], record["job"]
-    if active and state in ("running", "starting"):
-        title = next(piece["title"] for piece in record["plan"]["pieces"] if piece["id"] == active)
-        if job:
-            lines.append(f"{title} — {job['role']} {model_name(job['worker'])}. {job['why']}")
-        else:
-            action = record.get("accepting") or {"review": "waiting for review", "accept": "ready to accept"}.get(
-                record["pieces"][active]["state"], "waiting for a builder")
-            lines.append(f"{title} — {action}.")
-    if record["sleep"] and state == "running":
-        wait = record["sleep"]
-        lines.append(f"Sleeping until {local(wait['until'])}. " + ". ".join(wait["waiting_for"]) + ".")
-    for group in ("done", "parked"):
-        lines.append(f"{group.capitalize()} — " + (", ".join(details(record, group)) or "none") + ".")
-    if state == "running":
-        for item in record.get("waiting", []):
-            lines.append(f"{item['title']} waits for {item['for']} since {local(item['since'])}.")
-    else:
-        unfinished = details(record, "waiting")
-        if unfinished:
-            lines.append("Unfinished — " + ", ".join(unfinished) + ".")
-    for item in record.get("free", []):
-        if state == "running" and not job:
-            lines.append(f"{item['provider']} has room. {item['why']}")
-    lines.append(f"Ends {local(record['end'])}.")
-    if record.get("stop_reason") and state == "stopped":
-        lines.append(record["stop_reason"])
-    if record.get("finish_reason"):
-        lines.append(record["finish_reason"])
-    if record["final_checks"]:
-        lines.append("Final checks")
-        lines.extend(f"  {check_result(check)}" for check in record["final_checks"])
-    return "\n".join(lines)
+    return "\n".join(summary_lines(record, now(), state))
 
 
 def report(record):
-    lines = [f"# {record['plan']['title']}", ""]
+    state = "finished" if record["state"] == "finishing" else record["state"]
+    summary = summary_lines(record, now(), state)
+    lines = [f"# {summary[0]}", "", *summary[1:], ""]
     for group in ("done", "parked", "not started", "unfinished"):
         titles = details(record, group)
         if group != "unfinished" or titles:
@@ -1493,6 +1662,14 @@ def report(record):
             for check in attempt.get("acceptance_checks", []):
                 lines.append(f"- Run worktree check — {check_result(check)}.")
         lines.append("")
+    lines += ["", "## Final checks", ""]
+    if not record["final_checks"]:
+        lines.append("Final checks have yet to run.")
+    for check in record["final_checks"]:
+        lines.append("- " + check_result(check))
+        if check["last_lines"]:
+            quote("\n".join(check["last_lines"]))
+    lines.append("")
     lines += ["## Choices, switches and sleeps", ""]
     for event in record["events"]:
         kind = event["kind"]
@@ -1502,20 +1679,11 @@ def report(record):
             what = f"Switched {event['role']} from {model_name(event['previous'])} to {model_name(event['worker'])}"
         elif kind == "sleep":
             what = f"Sleep until {local(event['until'])}"
-        elif kind in ("capacity", "cooldown", "review retry", "cancellation"):
+        elif kind in ("capacity", "cooldown", "review retry", "cancellation", "finishing"):
             what = kind.capitalize()
         else:
             continue
         lines.append(f"- {local(event['time'])} — {what}. {event['why']}")
-    lines += ["", "## Final checks", ""]
-    if record["finish_reason"]:
-        lines += [record["finish_reason"], ""]
-    if not record["final_checks"]:
-        lines.append("Final checks have yet to run.")
-    for check in record["final_checks"]:
-        lines.append("- " + check_result(check))
-        if check["last_lines"]:
-            quote("\n".join(check["last_lines"]))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -1661,7 +1829,7 @@ def main(argv=None):
                     records.write_report(args.run)
                     print(f"Run {args.run} has finished.")
                 else:
-                    record.update(state="starting", owner=None)
+                    record.update(state="starting", owner=None, stop_seen=records.stop_requests(args.run))
                     records.save(record)
                     launch_runner(records, record, (repo_lock, run_lock))
         elif args.action == "status":

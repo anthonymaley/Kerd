@@ -284,6 +284,9 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(job["folder"], record["worktree"])
                 self.assertIn("Build check results\ntrue — passed\nbuild evidence", job["prompt"])
                 self.assertIn("Patch\ndiff --git", job["prompt"])
+                # A real reviewer (2026-12-24) looked for the new file, didn't find it and sent good work back.
+                self.assertIn("It is not applied yet", job["prompt"])
+                self.assertIn('Use "pass" only when every example', job["prompt"])
         self.assertEqual(c.jobs[0]["options"]["base"], branch_base)
         self.assertEqual(git(c.project, "rev-parse", "main"), new_main)
         self.assertEqual((c.project / "base.txt").read_text(), "uncommitted work")
@@ -343,7 +346,7 @@ class PlanTests(unittest.TestCase):
         self.assertIn("below 20%", str(record["events"]).lower())
         self.assertIn("no independent reviewer", str(record["events"]).lower())
         self.assertEqual([e["until"] for e in record["events"] if e["kind"] == "sleep"][:2],
-                         [c.clock.after(10), c.clock.after(20)])
+                         [c.clock.after(0.5), c.clock.after(1.5)])
         self.assertEqual(record["pieces"]["a"]["state"], "pending")
         self.assertEqual(len(record["final_checks"]), 1)
 
@@ -414,7 +417,7 @@ class PlanTests(unittest.TestCase):
             return [row("claude"), row("codex")]
         c.reader = capacity
         record = c.finish()
-        self.assertEqual(c.jobs[0]["at"], (START + timedelta(seconds=901)).isoformat())
+        self.assertEqual(c.jobs[0]["at"], (START + timedelta(seconds=331)).isoformat())
         self.assertTrue(any("over five minutes" in event["why"] for event in record["events"]))
 
     def test_a_reset_that_leaves_too_little_time_stops_without_sleeping(self):
@@ -496,7 +499,7 @@ class PlanTests(unittest.TestCase):
         report = c.records.path(record["id"], ".md").read_text()
         self.assertIn("     Which value?\n", report)
         self.assertIn("    Who owns this decision?\n", report)
-        self.assertIn("Piece wait-a (after Piece a)", run.status(c.records, record))
+        self.assertIn("Piece wait-a · after Piece a, which is parked", run.status(c.records, record))
 
     def test_acceptance_check_failure_undoes_the_patch_and_provides_last_lines(self):
         c = self.case()
@@ -665,7 +668,7 @@ class PlanTests(unittest.TestCase):
             return [row("codex"), row("claude")]
         c.reader = capacity
         record = c.finish()
-        self.assertEqual(c.jobs[0]["at"], c.clock.after(70))
+        self.assertEqual(c.jobs[0]["at"], c.clock.after(38.5))
         self.assertTrue(any("six" in e["why"].lower() for e in record["events"]))
 
     def test_checks_undo_other_tracked_and_new_unignored_files(self):
@@ -760,12 +763,12 @@ class PlanTests(unittest.TestCase):
         first, second = snapshots[:2]
         self.assertEqual(first["waiting"][0]["piece"], "a")
         self.assertEqual(first["waiting"][0]["since"], second["waiting"][0]["since"])
-        self.assertIn("codex", first["waiting"][0]["for"])
+        self.assertIn("Codex", first["waiting"][0]["for"])
         self.assertEqual(first["waiting"][1]["piece"], "b")
         self.assertEqual([p["provider"] for p in first["free"]], ["claude"])
         self.assertTrue(first["free"][0]["why"])
         with c.records.lock(ident):
-            self.assertIn("since", run.status(c.records, first))
+            self.assertIn("Waiting", run.status(c.records, first))
         final = c.records.load(ident)
         status = run.status(c.records, final)
         self.assertNotIn("Piece a — waiting for a builder", status)
@@ -783,6 +786,172 @@ class PlanTests(unittest.TestCase):
         with mock.patch.object(run.subprocess, "check_output", return_value=b"{}") as check:
             c.runner(ident, locks=(1,)).check("true", c.project)
             self.assertIn("-I", check.call_args.args[0])
+
+    def test_bad_reading_retry_ladder_restarts_after_good_reading(self):
+        c = self.case()
+        c.plan(piece("a"), minutes=60)
+        def capacity():
+            count = len(c.reads)
+            codex = row("codex", "unknown") if count <= 6 or count == 8 else row("codex")
+            claude = row("claude", "wait", short_resets=c.clock.after(30)) if count == 7 else row("claude")
+            # A clean Codex reading resets its retry count even if Codex cannot take this job yet.
+            if count == 7:
+                codex = row("codex", "wait", short_resets=c.clock.after(35))
+            return [codex, claude]
+        c.reader = capacity
+        c.finish()
+        deltas = [(b - a).total_seconds() for a, b in zip(c.reads, c.reads[1:])]
+        self.assertEqual(deltas[:8], [30, 60, 120, 300, 600, 600, 390, 30])
+
+    def test_three_tiny_files_status_and_report_are_short(self):
+        c = self.case()
+        c.clock.time = datetime(2036, 1, 1, 12, 17, 30).astimezone()
+        pieces = [piece(name, builders=({**CODEX, "effort": "low"}, CLAUDE),
+                        reviewers=(CLAUDE, CODEX)) for name in ("one", "two", "three")]
+        for item in pieces:
+            item["title"] = f"Make {item['id']}.txt"
+        c.plan(*pieces, title="Rehearsal: three tiny files",
+               end=(c.clock.now() + timedelta(minutes=38, seconds=30)).isoformat())
+        c.reader = lambda: [row("codex", "unknown") if len(c.reads) == 1 else row("codex"),
+                            row("claude"), row("gemini")]
+        c.answers[("three", "reviewer")] = [{"reply": '{"verdict":"question","findings":["Please confirm."]}'}]
+        ident = c.create()
+        snapshots = {}
+        original = c.records.save
+        def capture(record):
+            original(record)
+            job = record.get("job")
+            state = "sleeping" if record.get("sleep") else job["role"] if job else record["state"]
+            if record.get("job") or state in ("sleeping", "finished"):
+                snapshots.setdefault(state, (c.records.load(ident), c.clock.now()))
+        c.records.save = capture
+        with c.records.lock(ident):
+            c.runner(ident).run()
+            outputs = {}
+            for phase, (record, clock) in snapshots.items():
+                extra = {"builder": 40, "sleeping": 60, "reviewer": 15}.get(phase, 0)
+                with mock.patch.object(run, "now", return_value=clock + timedelta(seconds=extra)):
+                    outputs[phase] = run.status(c.records, record)
+        sleeping = outputs["sleeping"]
+        self.assertIn("sleeping until 12:18, ends 12:56", sleeping)
+        self.assertIn("Why: Codex's usage couldn't be read", sleeping)
+        self.assertIn("Make two.txt · 1m · Codex's usage couldn't be read", sleeping)
+        self.assertIn("Claude · can't build: nobody free to review it", sleeping)
+        self.assertIn("Gemini · not in this plan", sleeping)
+        self.assertIn("Now: Codex gpt-6.2-sol, low, building Make one.txt for 40s", outputs["builder"])
+        self.assertIn("Why this one: first choice", outputs["builder"])
+        self.assertIn("Now: Claude opus, high, reviewing Make one.txt", outputs["reviewer"])
+        self.assertIn("its turn is next", outputs["reviewer"])
+        self.assertIn("Done 2 of 3 · parked 1", outputs["finished"])
+        self.assertIn("Parked · Make three.txt", outputs["finished"])
+        self.assertNotIn("Now:", outputs["finished"])
+        for record, _ in snapshots.values():
+            reasons = [item["for"] for item in record["waiting"]] + [item["why"] for item in record["free"]]
+            if record.get("sleep"):
+                reasons.append(record["sleep"]["why"])
+            self.assertTrue(all(len(reason) <= 70 for reason in reasons), reasons)
+        report = run.report(snapshots["finished"][0])
+        self.assertIn("Done 2 of 3 · parked 1", report.split("## Done", 1)[0])
+        self.assertIn("fixture: unknown", report.split("## Choices, switches and sleeps", 1)[1])
+        if os.environ.get("KERD_SHOW_STATUS_FIXTURES"):
+            for phase in ("sleeping", "builder", "reviewer", "finished"):
+                print("\n" + outputs[phase])
+
+    def test_passing_checks_remove_new_unignored_files_before_next_job(self):
+        c = self.case()
+        (c.project / ".gitignore").write_text("*.ignored\n")
+        git(c.project, "add", ".gitignore")
+        git(c.project, "commit", "-qm", "ignore local files")
+        c.plan(piece("a", checks=("touch coverage.log scratch.ignored",)), piece("b"))
+        c.start_hook = lambda job: (Path(job["folder"]) / "existing.ignored").write_text("keep\n")
+        record = c.finish()
+        folder = Path(record["worktree"])
+        self.assertFalse((folder / "coverage.log").exists())
+        self.assertEqual((folder / "existing.ignored").read_text(), "keep\n")
+        self.assertTrue((folder / "scratch.ignored").exists())
+        self.assertEqual(record["pieces"]["b"]["state"], "done")
+
+    def test_unremovable_check_output_stops_with_a_reason_before_committing(self):
+        c = self.case()
+        c.plan(piece("a", checks=("touch coverage.log",)), piece("b"))
+        unlink = Path.unlink
+        def deny(path, *args, **kwargs):
+            if path.name == "coverage.log":
+                raise PermissionError("coverage.log cannot be removed")
+            return unlink(path, *args, **kwargs)
+        with mock.patch.object(Path, "unlink", deny):
+            record = c.finish()
+        self.assertEqual(record["state"], "stopped")
+        self.assertIn("coverage.log cannot be removed", run.status(c.records, record))
+        self.assertEqual(run.details(record, "done"), [])
+        self.resume(c, record["id"])
+        self.assertEqual(run.details(c.records.load(record["id"]), "done"), ["Piece a", "Piece b"])
+
+    def test_weekly_and_short_limits_need_the_later_reset(self):
+        for short_left in (5, 80):
+            with self.subTest(short_left=short_left):
+                c = self.case()
+                c.plan(piece("a", minutes=20), minutes=180)
+                c.reader = lambda: [row("codex"), row("claude", "wait", week_left=5, short_left=short_left,
+                                                     short_resets=c.clock.after(120), week_resets=c.clock.after(4320))]
+                c.finish()
+                self.assertEqual(c.jobs, [])
+                self.assertFalse(c.clock.sleeps)
+
+    def test_expired_short_reset_gets_another_read_without_authorizing_a_build(self):
+        c = self.case()
+        c.plan(piece("a"), minutes=45)
+        c.reader = lambda: [row("codex"), row("claude", "wait", short_left=5,
+                            short_resets=c.clock.after(0), week_resets=c.clock.after(4320))
+                            if len(c.reads) == 1 else row("claude")]
+        record = c.finish()
+        self.assertEqual(c.jobs[0]["at"], c.clock.after(10))
+        self.assertEqual(record["pieces"]["a"]["state"], "done")
+
+    def test_resume_acknowledges_stop_left_by_a_dead_runner(self):
+        c = self.case()
+        c.plan(piece("a"))
+        ident = c.create()
+        c.records.path(ident, ".stop-now").write_text(c.clock.now().isoformat())
+        self.resume(c, ident)
+        self.assertEqual(c.records.load(ident)["pieces"]["a"]["state"], "done")
+
+    def test_rebased_patch_keeps_prefixes_under_git_noprefix(self):
+        c = self.case()
+        git(c.project, "config", "diff.noprefix", "true")
+        c.plan(piece("a", tries=1))
+        def move(job):
+            if len(c.jobs) == 1:
+                git(Path(job["folder"]), "commit", "-qm", "new tip", "--allow-empty")
+        c.start_hook = move
+        record = c.finish()
+        self.assertIn("diff --git a/out/a b/out/a", c.jobs[1]["prompt"])
+        self.assertEqual(record["pieces"]["a"]["state"], "done")
+
+    def test_builds_reserve_time_for_reviews_already_waiting(self):
+        c = self.case()
+        c.plan(*(piece(k, minutes=30) for k in "abcd"), minutes=180)
+        c.reader = lambda: [row("codex"), row("claude", "wait", short_resets=c.clock.after(120))
+                            if c.clock.now().isoformat() < c.clock.after(120) else row("claude")]
+        c.start_hook = lambda job: c.clock.sleep(1800) if job["role"] == "reviewer" else None
+        record = c.finish()
+        self.assertEqual([j["piece"] for j in c.jobs if j["role"] == "builder"], ["a", "b"])
+        self.assertEqual(run.details(record, "done"), ["Piece a", "Piece b"])
+
+    def test_parked_dependency_and_pieces_that_cannot_fit_show_the_real_blocker(self):
+        c = self.case()
+        c.plan(piece("a"), piece("b", after=("a",)), piece("long", minutes=40), piece("c"), minutes=60)
+        c.answers[("a", "builder")] = [{"reply": "QUESTION: Please confirm."}]
+        ident = c.create()
+        seen = []
+        c.start_hook = lambda job: seen.append(c.records.load(ident)) if job["piece"] == "c" else None
+        with c.records.lock(ident):
+            c.runner(ident).run()
+            self.assertNotIn("long", [item["piece"] for item in seen[0]["waiting"]])
+            self.assertIn("after Piece a, which is parked", [item["for"] for item in seen[0]["waiting"]])
+            with mock.patch.object(run, "now", c.clock.now):
+                rendered = run.status(c.records, seen[0])
+                self.assertIn("Can't fit before the end · Piece long", rendered)
 
     def resume(self, case, ident):
         with (mock.patch.object(run, "launch_runner", side_effect=lambda *_: case.runner(ident).run()),
@@ -1052,7 +1221,7 @@ else:
             time.sleep(0.05)
         self.assertEqual(record["state"], "finished", c.records.path(ident, ".log").read_text())
         self.assertEqual(record["pieces"]["a"]["state"], "done", record["finish_reason"])
-        for action, expected in (("status", "Done — Piece a"), ("report", "## Final checks")):
+        for action, expected in (("status", "Done 1 of 1 · parked 0"), ("report", "## Final checks")):
             args = [action] if action == "status" else [action, ident]
             result = subprocess.run([*cli, *args], env=env, capture_output=True, text=True, timeout=5)
             self.assertEqual(result.returncode, 0, result.stderr)
