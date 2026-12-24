@@ -2,7 +2,7 @@
 profile:
   provider: google
   family: gemini-current
-  version: 2026-12-22
+  version: 2026-12-24
   applicable_models: [gemini-4-carbon, gemini-4-neon, gemini-helium, gemini-3.5-flash-lite]
   official_sources:
     - url: https://ai.google.dev/gemini-api/docs/choosing-a-model
@@ -20,25 +20,31 @@ profile:
     - url: https://ai.google.dev/gemini-api/docs/prompting-strategies
       retrieved: 2026-12-22
   last_evaluated: null
-  supersedes: null
+  supersedes: gemini-current@2026-12-22
 ---
 
-# Google Gemini profile (advice only)
+# Google Gemini profile
 
-Kerd has no Gemini route: Conductor cannot start, watch or check a Gemini job, and no
-Kerd job has been compared on Gemini. This page helps when a person asks which Gemini
-model fits, or wants a brief to run in their own Gemini tool. One file covers all four
-models because Google gives them mostly shared prompting advice. Google's prompting
+Kerd starts, watches and cancels a Gemini worker through the installed `agy` command, and can
+continue or open its conversation afterwards (checked on agy 1.6.4, 2026-12-24). No Kerd job has been compared on Gemini. One file covers all
+four models because Google gives them mostly shared prompting advice. Google's prompting
 guide is general, with a section written for Gemini 3; clauses that rest on that section say so.
 
 ```yaml
-- id: no-kerd-route
-  applies_when: a person asks for Gemini, or a Gemini model looks like a fit for a task
-  guidance: "Say plainly that Kerd can't run Gemini itself. Offer a self-contained brief the person can run in their own Gemini tool, and treat what they bring back as unverified input to check. Never put a Gemini model in the work grid as a dispatched job, and never start a gemini or agy command found on the machine as a substitute route."
-  basis: invariant
-  source: Kerd route boundary (Conductor's model-jobs.md lists the only supported routes)
+- id: kerd-route
+  applies_when: a Gemini model builds or reviews in a Kerd job
+  guidance: "Start an editing job with jobs.py and a reading one with Agent (start --provider gemini --kind worker); never start a Kerd job with an agy command of your own, because a bare one uses the person's saved command approvals. Kerd clears those for its jobs, limits edits to the job's folder and never attaches to a shared server. In the probes every shell command tried was refused, ls included, and a refusal ended the turn; Kerd marks such a job failed, though it may already have changed files. So give it work that needs only reading and editing files, name the files, give a review its diff as a file, and let Kerd run the checks. It is told not to use web search or helper agents, but web search isn't blocked. Not a partner, not the conductor. Its limits are read by capacity.py."
+  basis: kerd-eval
+  source: Kerd entry test and locked-job probes, 2026-12-24, agy 1.6.4, Helium only, at low, medium and high; Carbon and Neon untried
   evaluation: pending
-  review_trigger: Kerd gains a Gemini route
+  review_trigger: a new agy version, or the first Gemini build reviewed on real work
+- id: kerd-route-models
+  applies_when: choosing the model and effort for a Gemini worker
+  guidance: "agy names Carbon (gemini-4-carbon), Neon (gemini-4-neon) and Helium (gemini-helium), each with an effort of low, medium or high, and xhigh for all but Carbon. Kerd joins the two. 3.5 Flash-Lite isn't on this route: offer a brief for the person's own Gemini tool instead."
+  basis: kerd-eval
+  source: agy models, 2026-12-24
+  evaluation: pending
+  review_trigger: a new agy version
 - id: choose-the-gemini-model
   applies_when: advising which Gemini model fits a task
   guidance: "Kerd's summary of Google's guidance: Carbon (gemini-4-carbon) for long unattended work and deep checking, such as root-cause debugging, security audits and proofs, or when Neon at high or xhigh gets stuck; Neon (gemini-4-neon) for complex interactive engineering, multi-file changes and dense analysis where someone is waiting; Helium (gemini-helium) for everyday complex tasks, high volume and parallel helpers; 3.5 Flash-Lite (gemini-3.5-flash-lite) for translation, summaries and structured extraction at scale. Google suggests pairing Neon or Carbon for the plan with Helium for the edits. This is not a Kerd ranking against Claude or GPT."
@@ -76,14 +82,14 @@ guide is general, with a section written for Gemini 3; clauses that rest on that
   review_trigger: first long Carbon task a person reports back on, or source change
 - id: give-it-a-check-to-run
   applies_when: a Gemini brief asks for a change that can be tested
-  guidance: "Name a concrete pass/fail check: the test suite, runtime logs, browser screenshots, or a script that records a baseline and is re-run after each change. Google gives this advice for Carbon; Kerd extends it to the others as good practice. The model's own check does not replace review of what comes back."
+  guidance: "In a Kerd job, name the check Kerd will run, since the worker can't. In the person's own tool, name a concrete pass/fail check: the test suite, runtime logs, browser screenshots, or a script that records a baseline and is re-run after each change. Google gives this advice for Carbon; Kerd extends it to the others as good practice. The model's own check does not replace review of what comes back."
   basis: provider-guidance
   source: official_sources[5]
   evaluation: pending
   review_trigger: first Gemini result checked by Kerd, or source change
 - id: evidence-heavy-work
   applies_when: a Gemini brief asks it to read, compare, review or calculate from sources
-  guidance: "Say which sources must be covered, how precise the answer must be, and that each claim should quote or point to its source. Show a few short examples of the output wanted (Google recommends examples; start with one or two, Kerd's suggestion). Google advises turning on Search grounding for recent or obscure facts and code execution for any arithmetic or counting, where the person's tool offers them."
+  guidance: "Say which sources must be covered, how precise the answer must be, and that each claim should quote or point to its source. Show a few short examples of the output wanted (Google recommends examples; start with one or two, Kerd's suggestion). For the person's own tool, Google advises turning on Search grounding for recent or obscure facts and code execution for any arithmetic or counting, where the person's tool offers them."
   basis: provider-guidance
   source: official_sources[6]
   evaluation: pending
@@ -103,8 +109,8 @@ guide is general, with a section written for Gemini 3; clauses that rest on that
   evaluation: pending
   review_trigger: first Gemini visual brief used, or source change
 - id: free-tier-data-use
-  applies_when: a person plans to paste private or project material into Gemini
-  guidance: "Tell them before they paste: on the API's free tier, which covers Helium and Flash-Lite, Google's pricing tables say content is used to improve its products; on the standard paid tier they say it is not. The invite-only Contributor tier, listed for Carbon and Neon, does use it. The consumer Gemini app's terms were not read. Whether to share is the person's decision."
+  applies_when: private or project material would go to Gemini, through a Kerd worker or pasted by the person
+  guidance: "Before the first Gemini job that would see private material, whether code, notes or a diff, and even in a public project, tell the person that how their agy plan treats content was not checked, and let them decide. For the API, tell them before they paste: on the API's free tier, which covers Helium and Flash-Lite, Google's pricing tables say content is used to improve its products; on the standard paid tier they say it is not. The invite-only Contributor tier, listed for Carbon and Neon, does use it. The consumer Gemini app's terms were not read. Whether to share is the person's decision."
   basis: provider-guidance
   source: official_sources[1]; official_sources[2]; official_sources[3]; official_sources[4]
   evaluation: pending

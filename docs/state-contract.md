@@ -16,29 +16,32 @@ Formats: `YYYY-MM-DD HH:MM TZ` for a full stamp (marker lines, gate-record `**Cl
 
 ## CONTEXT.md
 
-**Owner:** the Switch Out flow, run explicitly
+**Owner:** the Switch Out flow
 **Readers:** switch (in)
 **Committed:** yes
 
 ### Format
 
+These are customary headings. Projects can add their own.
+
 ```markdown
 # Context
 
 ## What This Is        — one paragraph, the project in brief
-## Where We Are        — current working state, short, overwritten
+## Where We Are        — current working state and any recorded next step, with a Phase: line when known
 ## Key Decisions       — rulings only (bold sentence + date) for decisions that govern the next work; the full case lives in docs/decisions.md
 ## Open Questions      — genuinely unresolved; removed when answered
-## Decided for you     — ordinary choices the person may not have seen, one line each; Out removes only those a Switch In has shown
-## Active Mode         — legacy: the conductor snapshot of the retired modes system; nothing writes it
+## Decided for you     — ordinary choices the person may not have seen, one line each; Out moves them to the session log once Switch In has shown them
+## For Kerd's next pickup (you can ignore this) — pickup reading set, measurement, and saved read_args
 ```
 
 ### Rules
 
-- **Never a diary.** Episodic content (what happened) belongs in the session log; CONTEXT.md holds only what is *currently true*. If it accumulates per-session narrative, it regrows the bloat the split removed.
-- Overwritten in place; superseded decisions and answered questions are pruned. Git history archives every version — pruning loses nothing.
-- **Rulings stay, cases move (Switch Out, from v0.111.0).** `## Key Decisions` holds a ruling only while it governs the next work or a constraint the next sitting must honour; every full entry lives in `docs/decisions.md`, newest first with a ruling index, superseded entries marked rather than deleted. Out names the pickup reading set in `## Where We Are` and records the helper's `measure` reading beside it.
+- **Never a diary.** Episodic content (what happened) belongs in the session log; CONTEXT.md holds only what is *currently true*. If it accumulates per-session narrative, it regrows the bloat the split removed. One exception: when Switch Out can't create the session log, it puts that sitting's account under `## Where We Are` and says so.
+- Updated in place. Before trimming for size, Switch Out moves the original text verbatim to a dated context archive and leaves a reachable link to the archive index.
+- **Rulings stay, cases move (Switch Out, from v0.111.0).** `## Key Decisions` holds a ruling only while it governs the next work or a constraint the next sitting must honour. Every full entry lives in `docs/decisions.md`, newest first with a ruling index. Superseded entries stay there, marked as superseded.
 - Bare headers, omit-if-empty (same anti-padding discipline as session logs).
+- Switch Out writes `## For Kerd's next pickup (you can ignore this)` as the last section. It saves the `measure` result and `read_args` for the reading set there, alongside the `Notes commit` when private working notes are enabled. Switch In reads the saved selection to restore the handoff. A person can ignore this section.
 - `## Active Mode` carried the retired modes system's snapshot across machines. Nothing has written it since v0.75.0; a section found there is history.
 
 ## TODO.md

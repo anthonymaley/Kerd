@@ -23,11 +23,14 @@ contacts nobody. An invalid row is a gap to show, not a partner. Do this once fo
 before its first gate: work Conductor does itself has the same gates.
 
 **Reviews go to a fresh reviewer by default.** A checkpoint, before-push or pull
-request review goes to a fresh, record-briefed reviewer from the other provider,
-started through Agent (`start --kind worker`, read only): a fresh Codex reviewer
-when Claude builds (the usual case in Claude Code), a fresh Claude reviewer when
-Codex builds. When the other provider can't start, it goes to a fresh reviewer
-on a different model of the same provider, said as such. Its brief names the records to read
+request review goes to a fresh, record-briefed reviewer from another provider than
+the builder's, started through Agent (`start --kind worker`, read only): any
+suitable one with room, so usually Codex for Claude's work and Claude for Codex's or
+Gemini's. When no other provider can
+start, it goes to a fresh reviewer on a different model of the same provider, said as
+such; in an unattended run that piece waits instead. A reviewer that can't run
+commands gets the exact diff as a file. A native subagent is that reviewer only when
+its provider didn't build the work. Its brief names the records to read
 rather than retelling them: the sketchbook, the governing decisions, the diff and
 the rules that apply, and the problems
 [review, prove and improve](#review-prove-and-improve) asks for by
@@ -35,7 +38,7 @@ name. Its verdict, and the route it took, are written to the sketchbook. Startin
 the staffing guide ([orchestration.md](orchestration.md)) first.
 
 **A review reaches the controller on its own.** A reviewer on this host's own models is a native
-subagent; a Codex or other command-line one starts through Agent and is fetched with the returned
+subagent; a Codex, Gemini or other command-line one starts through Agent and is fetched with the returned
 runner's `wait`, never a hand-typed `codex exec`. A review job does only the review: never bundle it
 with a CI watch or another wait. Read every review a gate asked for before acting on that gate.
 
@@ -72,8 +75,8 @@ current files and evidence. A session that picks work up checks this before acti
 **When the partner does not answer a review in time.** This applies when the person chose a standing
 partner as reviewer. Ten minutes after a checkpoint or before-push request with no reply, say so and how
 long it has waited; a queued request is not a reply. Recommend one route: a fresh one-off reviewer through
-Agent, read only, on the same provider as the partner, or a fresh Claude reviewer on a different model when
-that provider cannot start. Start it only on the person's yes, and hold the gate's protected effect (the
+Agent, read only, on the same provider as the partner, or, when that provider cannot start, a fresh one from any
+other provider that didn't build the work. Start it only on the person's yes, and hold the gate's protected effect (the
 push, the release) until it clears. The partner's queued request stays open and its later findings still
 count; the fresh reviewer does not take over the partner's role or binding.
 

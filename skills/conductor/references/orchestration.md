@@ -24,8 +24,8 @@ for the final review only.
   the work. A step that is already written is cheap to hand over: its missing paths and permissions are no
   reason to keep it. One “better inline” for a linked edit does not cover the surveys and checks around it.
 - Independent jobs run in parallel. Editors own separate files; changes to a shared file go one at a
-  time. Weigh context to hand over, waiting time and cost, not the number of agents: no quota, and no
-  helper started for show.
+  time. Weigh context to hand over, waiting time and cost, not the number of agents: no target
+  number, and no helper started for show.
 - A helper that lacks access doesn't get it invented: collect an authorized live sample yourself and
   hand over its safe result. A background shell script is not a helper. A missing route is a limit
   to say, not leave to install something, swap the model or paste a secret into a brief.
@@ -80,8 +80,8 @@ who writes, staffs, sends, integrates and judges, and writes the steps itself wh
 3. **Conductor does it inline** when it is tiny, tightly linked or judgment throughout. State that
    reason.
 
-Routes can mix. Whoever writes a step repairs it; note each step's author. For another provider as
-builder, see [the agreed exception](guidance/model-choice.md#who-delivers-and-who-reviews).
+Routes can mix. Whoever writes a step repairs it; note each step's author. Which provider
+builds and which reviews: [fit, then room](guidance/model-choice.md#who-delivers-and-who-reviews).
 
 Call the composer at any time: to draft part of the score in rehearsal, or to rework a difficult passage
 until it is sound. A composer, at the top available reasoning level and its own effort, works in two passes.
@@ -176,7 +176,8 @@ again; a job not in that record gets its row and Fit line.
 
 **Where the grid goes once work starts.** Each row is chosen before its call and shown after it. Start every
 dispatch the go covers on a background route the person can stop: `Agent` with `run_in_background`, the Agent
-helper's `start` (it returns at once), or `ask.py run … --background` for a CLI worker. Then end that
+helper's `start` (it returns at once), `jobs.py start` for a CLI worker that edits, or `ask.py run …
+--background` for one that only reads. Then end that
 response with the grid and its Fit lines, with no tool call after them, and last, if a job is still running,
 one line saying it can be stopped and the named wait: which job, how the session resumes and when, and what
 else moved or why nothing can. That is the whole ending; there is no second one. A route, CLI or partner, that cannot run in
@@ -189,8 +190,12 @@ the grid and Fit lines wait for the end.
 
 ## Prepare, send and check
 
-- **The route:** a native subagent when the host offers the chosen model. Another provider, a command-line
-  worker or a job that must outlive this session follows [model jobs](model-jobs.md).
+- **The route:** first check who has room ([fit, then room](guidance/model-choice.md#who-delivers-and-who-reviews)).
+  A native subagent when the host offers the chosen model. Another provider, a command-line worker or a job
+  that must outlive this session follows [model jobs](model-jobs.md); one that edits runs through
+  [its own copy](model-jobs.md#an-editing-worker-gets-its-own-copy). In an unattended run every editor does,
+  native ones included. With the person present, a native editor may work in the project folder on files
+  nobody else is editing.
 - **The brief is the complete step.** Add only what this helper still lacks: the absolute project root, the
   results it depends on, its tools and permissions, where to put its answer. Name those additions apart from
   the step, and don't rewrite the step. With no step, write the brief: outcome, sources, the contribution,

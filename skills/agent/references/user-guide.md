@@ -126,10 +126,9 @@ visible. No session census or setup question is added to an unpaired project.
 Which route Kerd uses, by the work:
 
 - **A review** (a checkpoint, before a push, a pull request) goes to a fresh,
-  record-briefed reviewer from the other provider that Kerd starts through
-  Agent, read only: a Codex reviewer when Claude builds, which is the usual
-  case in Claude Code, and a Claude reviewer when Codex builds. If the other
-  provider can't start, Kerd uses a different model of the same provider and
+  record-briefed reviewer from another provider than the builder's, which Kerd
+  starts through Agent, read only: usually Codex for Claude's work, and Claude
+  for Codex's or Gemini's. If no other provider can start, Kerd uses a different model of the same provider and
   tells you so. Its
   brief names the records to read (the sketchbook, the decisions, the diff)
   and asks by name for the problems that tend to hide past one round,
