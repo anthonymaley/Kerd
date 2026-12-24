@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -43,25 +44,63 @@ GIT_PLACE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GI
              "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE")
 
 
-def git(folder, *args, env=None):
+def git(folder, *args, env=None, timeout=None, cancel=None):
     """Run git without the project's hooks, and return its raw output."""
     command = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
                "-c", "core.fileMode=true", "-c", "core.symlinks=true", "-c", "core.safecrlf=false",
                "-c", "core.compression=0", *args]
-    done = subprocess.run(command, cwd=folder, env={**os.environ, **(env or {})},
-                          stdin=subprocess.DEVNULL, capture_output=True)
+    environment = {**os.environ, **(env or {})}
+    if cancel is None:
+        done = subprocess.run(command, cwd=folder, env=environment, stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=timeout)
+    else:
+        # Let Git change directory after launch so a stuck checkout doesn't block Popen.
+        command[1:1] = ["-C", os.fspath(folder)]
+        done = cancellable_git(command, environment, timeout, cancel)
     if done.returncode:
         message = done.stderr.decode("utf-8", errors="replace").strip()
         raise RuntimeError(f"git {args[0]} failed: {message or done.returncode}")
     return done.stdout
 
 
-def git_line(folder, *args):
-    return os.fsdecode(git(folder, *args)).removesuffix("\n")
+def cancellable_git(command, env, timeout, cancel):
+    deadline = time.monotonic() + timeout if timeout is not None else math.inf
+    if cancel.is_set() or deadline <= time.monotonic():
+        raise subprocess.TimeoutExpired(command, timeout)
+    child = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        while not cancel.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                out, err = child.communicate(timeout=min(remaining, 0.1))
+            except subprocess.TimeoutExpired:
+                continue
+            return subprocess.CompletedProcess(command, child.returncode, out, err)
+        raise subprocess.TimeoutExpired(command, timeout)
+    except BaseException:
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            child.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass  # A process blocked inside the kernel may take longer to die.
+        raise
+    finally:
+        child.stdout.close()
+        child.stderr.close()
 
 
-def main_checkout(folder):
-    first = git(folder, "worktree", "list", "--porcelain", "-z").split(b"\0", 1)[0]
+def git_line(folder, *args, run_git=git):
+    return os.fsdecode(run_git(folder, *args)).removesuffix("\n")
+
+
+def main_checkout(folder, *, run_git=git):
+    first = run_git(folder, "worktree", "list", "--porcelain", "-z").split(b"\0", 1)[0]
     if not first.startswith(b"worktree "):
         raise ValueError("Git did not identify the main checkout")
     return Path(os.fsdecode(first[len(b"worktree "):])).resolve()
@@ -89,7 +128,15 @@ def remember_project(folder):
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            deadline = time.monotonic() + 1
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        return
+                    time.sleep(0.05)
             paths = known_projects(path)
             if root not in paths:
                 ask.save(path, sorted({*paths, root}))
@@ -206,10 +253,10 @@ def standard_page(job):
 class Jobs:
     RAW = ("--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none")
 
-    def __init__(self, project=".", commands=None, *, create=True):
-        self.root = Path(git_line(project, "rev-parse", "--show-toplevel")).resolve()
+    def __init__(self, project=".", commands=None, *, create=True, run_git=git):
+        self.root = Path(git_line(project, "rev-parse", "--show-toplevel", run_git=run_git)).resolve()
         # Every copy of a project shares this folder, so they all see the same list.
-        self.common = Path(self.root, git_line(self.root, "rev-parse", "--git-common-dir")).resolve()
+        self.common = Path(self.root, git_line(self.root, "rev-parse", "--git-common-dir", run_git=run_git)).resolve()
         self.state = self.common / "kerd-jobs"
         if create:
             self.state.mkdir(mode=0o700, exist_ok=True)
@@ -669,8 +716,9 @@ class Jobs:
                         notes[i]["read_at"] = stamp
                     ask.save(self.path(job_id, ".notes"), notes)
 
-    def list(self):
+    def list(self, *, fields=()):
         rows = []
+        keys = ("id", "name", "provider", "model", "effort", "state", "why", "detail", "created_at", *fields)
         for path in self.state.glob("*.json"):
             try:
                 job = self.status(path.stem)
@@ -682,9 +730,8 @@ class Jobs:
                 unread = sum(note["read_at"] is None for note in self.read_notes(path.stem))
             except ValueError as error:
                 unread, notes_error = 0, str(error)
-            rows.append({key: job.get(key) for key in ("id", "name", "provider", "model", "effort", "state", "why",
-                                                       "detail", "created_at")} | {"seconds": seconds, "unread_notes": unread,
-                                                                                   "notes_error": notes_error})
+            rows.append({key: job.get(key) for key in keys} | {"seconds": seconds, "unread_notes": unread,
+                                                             "notes_error": notes_error})
         return sorted(rows, key=lambda row: (row["created_at"] or "", row["id"]), reverse=True)
 
     @staticmethod

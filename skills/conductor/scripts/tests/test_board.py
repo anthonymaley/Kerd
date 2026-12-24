@@ -11,6 +11,7 @@ from pathlib import Path
 import pty
 import select
 import shlex
+import shutil
 import signal
 import struct
 import subprocess
@@ -634,7 +635,7 @@ MIXED_SCREEN = """All projects · 3 need you · 2 working · 2 idle
 Claude 31% · Codex 57% · Gemini 34%, save it
 Needs you
 > launch · Confirm the release date · 7h
-  3of3 · Pick the tester list and confirm who can ru… · 5h · also working: 1 job
+{tester}
   alapah · asks for input · 25m
 Working
   cosplay · session busy
@@ -642,6 +643,8 @@ Working
 Idle
   obair · 5h
   apple-music · 3h
+
+{folder}
 Older than a week: 2 sessions in 2 projects
 Codex sessions omitted: open status unavailable.
 ↑/↓ j/k Move  Enter Project  q Quit"""
@@ -698,6 +701,251 @@ class AllProjectsTests(unittest.TestCase):
         program = self.file(self.bin / "claude", '#!/bin/sh\ntest "$*" = "agents --json" || exit 7\n' + command)
         program.chmod(0o700)
 
+    def view(self, screen, draw):
+        window = mock.Mock()
+        window.getmaxyx.return_value = 24, 80
+        with mock.patch.object(screen.capacity, "poll", return_value=MIXED_USAGE), \
+                mock.patch.object(board, "hide_cursor"), mock.patch.object(board, "draw", side_effect=draw), \
+                mock.patch.object(time, "time", return_value=self.now):
+            return screen.view(window)
+
+    def fake_git(self, body):
+        real = shlex.quote(shutil.which("git"))
+        program = self.file(self.bin / "git", '#!/bin/sh\n' + body + f'\nexec {real} "$@"\n')
+        program.chmod(0o700)
+
+    def stall_git(self, root):
+        pids = self.area / "git-pids"
+        lock = self.area / "git-child.lock"
+        sleeper = ("import fcntl, sys, time; lock = open(sys.argv[1], 'w'); "
+                   "fcntl.flock(lock, fcntl.LOCK_EX); lock.write('ready'); lock.flush(); time.sleep(20)")
+        self.fake_git(f'''
+if [ "${{1:-}}" = "-C" ]; then test "$2" = {shlex.quote(str(root))}; else test "$PWD" = {shlex.quote(str(root))}; fi
+if [ "$?" -eq 0 ]; then
+    {shlex.quote(sys.executable)} -B -c {shlex.quote(sleeper)} {shlex.quote(str(lock))} &
+    child=$!
+    while [ ! -s {shlex.quote(str(lock))} ]; do /bin/sleep 0.01; done
+    echo "$$ $child" > {shlex.quote(str(pids))}
+    wait
+    exit 7
+fi
+''')
+
+        def cleanup():
+            if pids.exists():
+                for pid in pids.read_text().split():
+                    with contextlib.suppress(ProcessLookupError):
+                        os.kill(int(pid), signal.SIGKILL)
+
+        self.addCleanup(cleanup)
+        return pids
+
+    def assert_git_stopped(self, pids):
+        parent, _ = map(int, pids.read_text().split())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(parent, 0)
+        with (self.area / "git-child.lock").open("rb") as lock:
+            deadline = time.monotonic() + 0.5
+            while True:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    self.assertLess(time.monotonic(), deadline, "Git's child is still running")
+                    time.sleep(0.01)
+        pids.unlink()
+
+    def test_hung_git_leaves_other_projects_current_and_keeps_keys_working(self):
+        slow, current = [self.repo(name) for name in ("3of3", "Kerd")]
+        rows = [self.session(slow, "blocked", "waiting", 300, waitingFor="approval"),
+                self.session(current, "free", "idle", 120)]
+        self.asks(current, "Review the export", 60)
+        self.file(self.index, json.dumps([str(slow), str(current)]))
+        pids = self.stall_git(slow)
+        screen = board.AllBoard()
+        deadline = time.monotonic() + 9
+        moving, final = [], []
+
+        def draw(_window, lines, _again):
+            self.assertLess(time.monotonic(), deadline, lines)
+            if "1 project couldn't be read: 3of3" in lines:
+                if moving:
+                    final.extend(lines)
+                    return "q"
+                moving.append(True)
+                return "j"
+            self.assertIn("Reading…", lines)
+            self.assertIn(board.ALL_KEYS, lines)
+            time.sleep(0.01)
+            return "k"
+
+        with mock.patch.object(screen.sessions, "poll", return_value=(rows, "")), \
+                mock.patch.object(board.curses, "wrapper", side_effect=lambda _view: self.view(screen, draw)):
+            screen.run()
+        self.assertIn("  3of3 · waiting for approval · 5m", final)
+        self.assertIn("> Kerd · Review the export · 1m", final)
+        self.assertTrue(all(board.width_of(line) <= 80 for line in final))
+        self.assert_git_stopped(pids)
+
+    def test_quit_stops_git_and_its_child_during_the_first_read(self):
+        root = self.repo("stuck")
+        self.file(self.index, json.dumps([str(root)]))
+        pids = self.stall_git(root)
+        screen = board.AllBoard()
+        deadline = time.monotonic() + 2
+
+        def quit_after_git_starts(_window, _lines, _again):
+            self.assertLess(time.monotonic(), deadline)
+            if pids.exists() and pids.read_text().strip():
+                return "q"
+            time.sleep(0.01)
+            return "j"
+
+        with mock.patch.object(screen.sessions, "poll", return_value=([], "")), \
+                mock.patch.object(board.curses, "wrapper",
+                                  side_effect=lambda _view: self.view(screen, quit_after_git_starts)):
+            screen.run()
+        self.assertLess(time.monotonic(), deadline)
+        self.assert_git_stopped(pids)
+
+    def test_stale_projects_and_claude_failure_can_both_show(self):
+        screen = board.AllBoard()
+        sessions = []
+        with mock.patch.object(time, "monotonic", return_value=10):
+            screen.read_projects(sessions)
+        screen.requested, screen.again = sessions, float("inf")
+        with mock.patch.object(screen.sessions, "poll", return_value=(sessions, "Claude sessions couldn't be read.")), \
+                mock.patch.object(time, "monotonic", return_value=130):
+            screen.refresh(130)
+            with mock.patch.object(screen, "refresh"):
+                drawn = []
+                self.view(screen, lambda _window, lines, _again: drawn.extend(lines) or "q")
+        self.assertIn("Projects last read 2m ago", drawn)
+        self.assertIn("Claude sessions couldn't be read.", drawn)
+
+    def test_git_and_job_read_failures_keep_waiting_sessions_and_name_both_projects(self):
+        broken, damaged = [self.repo(name) for name in ("3of3", "alapah")]
+        base = Path(board.needs.needs_base(broken))
+        self.file(base / board.needs.session_file("one"), "Confirm the release date\n", 3600)
+        sessions = [self.session(broken, "one", "waiting", 30),
+                    self.session(damaged, "two", "waiting", 120)]
+        self.file(self.index, json.dumps([str(broken), str(damaged)]))
+        self.fake_git(f'''
+if [ "${{1:-}}" = "-C" ]; then test "$2" = {shlex.quote(str(broken))}; else test "$PWD" = {shlex.quote(str(broken))}; fi
+if [ "$?" -eq 0 ]; then echo "Git cannot read this project" >&2; exit 128; fi
+''')
+        screen = board.AllBoard()
+        list_jobs = board.ViewJobs.list
+
+        def list_or_fail(store, **kwargs):
+            if store.common is not None and store.root == damaged:
+                raise OSError("The job records could not be read")
+            return list_jobs(store, **kwargs)
+
+        drawn = []
+        with mock.patch.object(board.ViewJobs, "list", autospec=True, side_effect=list_or_fail):
+            screen.read_projects(sessions)
+        with mock.patch.object(screen.sessions, "poll", return_value=(sessions, "")):
+            screen.requested, screen.again = sessions, float("inf")
+            self.view(screen, lambda _window, lines, _again: drawn.extend(lines) or "q")
+        self.assertIn("2 projects couldn't be read: 3of3, alapah", drawn)
+        self.assertIn("> 3of3 · Confirm the release date · 1h", drawn)
+        self.assertIn("  alapah · asks for input · 2m", drawn)
+
+    def test_question_gets_space_before_two_busy_sessions_and_a_run(self):
+        kerd = self.repo("Kerd")
+        self.file(Path(board.needs.needs_base(kerd)) / board.needs.session_file("question"),
+                  "Confirm the release date\n", 5 * 3600)
+        sessions = [self.session(kerd, "question", "waiting", 0),
+                    self.session(kerd, "busy1", "busy", 20), self.session(kerd, "busy2", "busy", 10)]
+        self.run_record(kerd, "first", plan={"title": "First run"}, end=self.now + 3600,
+                        pieces={"a": {"state": "done"}, "b": {"state": "done"}, "c": {"state": "review"}})
+        with mock.patch.object(board, "run_alive", return_value=True):
+            rows, old, projects, _ = self.projects.read(sessions, self.home, self.index, self.now)
+        lines = board.all_screen(rows, 0, MIXED_USAGE, "", old, projects, self.now, 80, 24)
+        self.assertIn("> Kerd · Confirm the release date · 5h · also working: 2 sessions busy, run Fir…", lines)
+        self.assertIn("also working", board.project_line(rows[0], True, 55, self.now))
+
+    def test_asks_are_ordered_by_asked_and_use_file_time_if_a_cell_is_unreadable(self):
+        older, newer = [self.repo(name) for name in ("older", "newer")]
+        def todo(folder, question, asked, ago):
+            self.file(folder / "TODO.md", "## Now\n### Asks\n"
+                      "| Ask id | Question | Default | Why | Blocks | Kind | Asked | Answer where |\n"
+                      "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+                      f"| first | {question} | yes | | | decision | {asked} | here |\n", ago)
+        asked = board.datetime.fromtimestamp(self.now - 2 * board.DAY, board.timezone.utc).isoformat(timespec="seconds")
+        todo(older, "Keep the original date?", asked, 60)
+        todo(newer, "Publish the list?", "unknown", 5 * 3600)
+        self.file(self.index, json.dumps([str(older), str(newer)]))
+        rows = self.projects.read([], self.home, self.index, self.now)[0]
+        self.assertEqual([board.project_line(r, False, 80, self.now) for r in rows], [
+            "  older · Keep the original date? · 2d", "  newer · Publish the list? · 5h"])
+
+    def test_an_ask_from_a_worktree_names_the_folder_with_the_table(self):
+        main = self.repo("main")
+        self.git(main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "init", "--allow-empty")
+        linked = self.area / "linked"
+        self.git(main, "worktree", "add", "-q", "--detach", str(linked))
+        subfolder = linked / "subfolder"
+        subfolder.mkdir()
+        self.asks(linked, "Is the original list final?", 3600)
+        rows, old, projects, _ = self.projects.read(
+            [self.session(subfolder, "copy", "idle", 0)], self.home, self.index, self.now)
+        self.assertEqual((rows[0].root, rows[0].text, rows[0].details),
+                         (main, "Is the original list final?", (str(linked),)))
+        lines = board.all_screen(rows, 0, MIXED_USAGE, "", old, projects, self.now, 40, 24)
+        self.assertTrue(any(line.endswith("/linked") for line in lines), lines)
+
+    def test_label_in_another_checkout_carries_the_saved_timestamp_into_the_view(self):
+        main = self.repo("main")
+        self.git(main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "init", "--allow-empty")
+        linked = self.area / "linked"
+        self.git(main, "worktree", "add", "-q", "--detach", str(linked))
+        self.file(Path(board.needs.needs_base(main)) / board.needs.session_file("copy"),
+                  "Is the original list final?\n", 3600)
+        rows = self.projects.read([self.session(linked, "copy", "idle", 0)], self.home, self.index, self.now)[0]
+        self.assertEqual((rows[0].group, rows[0].text, rows[0].since),
+                         ("Needs you", "Is the original list final?", self.now - 3600))
+
+    def test_an_old_idle_session_with_an_open_label_still_needs_you(self):
+        root = self.repo("Kerd")
+        self.file(Path(board.needs.needs_base(root)) / board.needs.session_file("waiting"),
+                  "Is the original list final?\n", 8 * board.DAY)
+        session = self.session(root, "waiting", "idle", 8 * board.DAY)
+        rows, old, _, _ = self.projects.read([session], self.home, self.index, self.now)
+        self.assertEqual(old, 0)
+        self.assertEqual([(r.group, r.text) for r in rows], [("Needs you", "Is the original list final?")])
+
+    def test_uncollected_job_uses_the_workers_finish_time_and_keeps_record_time_as_fallback(self):
+        root = self.repo("Kerd")
+        self.file(self.index, json.dumps([str(root)]))
+        store = board.Jobs(root)
+        for name, status, finish, saved in (
+                ("old-start", "running", self.now - 60, self.now - 2 * board.DAY),
+                ("no-finish", "running", None, self.now - 3600),
+                ("dead-start", "preparing", self.now - 120, self.now - 2 * board.DAY)):
+            job = row(name, status, project=str(root), folder=str(root), role="Reviewer",
+                      write=False, allow=[], checks=[], context=[], notes=[], collecting=False, timeout_minutes=60,
+                      base=None, branch=None, git_dir=str(store.common), returned_at=None, session_id=None,
+                      worker_status="running", reply=None, stopped=None, check_copy=None)
+            store.save(job)
+            os.utime(store.path(name), (saved, saved))
+            finished = board.datetime.fromtimestamp(finish, board.timezone.utc).isoformat() if finish is not None else None
+            self.file(store.common / "cross-llm/requests" / name / "result.json",
+                      json.dumps({"status": "failed", "finished_at": finished}))
+        rows = self.projects.read([], self.home, self.index, self.now)[0]
+        self.assertEqual([(r.text, board.age(r.since, self.now)) for r in rows],
+                         [("no-finish failed", "1h"), ("dead-start unclear", "2m"), ("old-start failed", "1m")])
+        self.assertEqual(store.load("old-start")["state"], "running")
+
+    def test_a_starting_run_gets_ten_seconds_to_take_the_live_lock(self):
+        root = self.repo("Kerd")
+        self.file(self.index, json.dumps([str(root)]))
+        self.run_record(root, "start", state="starting", pieces={})
+        self.assertEqual(self.projects.read([], self.home, self.index, self.now + 9)[0], [])
+        rows = self.projects.read([], self.home, self.index, self.now + 11)[0]
+        self.assertEqual([r.text for r in rows], ["Run Night export stopped unexpectedly"])
+
     def test_mixed_screen_at_eighty_columns_and_no_writes(self):
         launch, testers, kerd = [self.repo(name) for name in ("launch", "3of3", "Kerd")]
         self.git(kerd, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
@@ -740,11 +988,12 @@ class AllProjectsTests(unittest.TestCase):
         before = {path: (path.stat().st_mtime_ns, path.stat().st_size)
                   for path in self.area.rglob("*") if path.is_file()}
         with mock.patch.object(board, "run_alive", return_value=True):
-            rows, old, projects = self.projects.read(sessions, self.home, self.index, self.now)
+            rows, old, projects, unread = self.projects.read(sessions, self.home, self.index, self.now)
+        self.assertEqual(unread, ())
         for width in (80, 140):
             with self.subTest(width=width):
                 screen = board.AllBoard()
-                screen.shown = (sessions, (rows, old, projects), self.projects.stores)
+                screen.shown = (sessions, (rows, old, projects, unread), self.projects.stores, None)
                 screen.rows, screen.old_sessions, screen.old_projects = rows, old, projects
                 screen.message = ""
                 window = mock.Mock()
@@ -754,8 +1003,9 @@ class AllProjectsTests(unittest.TestCase):
                         mock.patch.object(time, "time", return_value=self.now):
                     screen.view(window)
                 lines = draw.call_args.args[1]
-                expected = MIXED_SCREEN if width == 80 else MIXED_SCREEN.replace(
-                    "Pick the tester list and confirm who can ru…", LONG_LABEL)
+                tester = ("  3of3 · Pick the tester list and confirm who can run the live release che… · 5h"
+                          if width == 80 else f"  3of3 · {LONG_LABEL} · 5h · also working: 1 job")
+                expected = MIXED_SCREEN.format(tester=tester, folder=board.clip(str(launch), width, keep_end=True))
                 self.assertEqual("\n".join(lines), expected)
                 self.assertTrue(all(board.width_of(line) <= width for line in lines))
         self.assertEqual(board.needs.read_labels(testers, "tester"), [LONG_LABEL[:board.needs.LABEL_MAX].rstrip()])
@@ -777,7 +1027,7 @@ class AllProjectsTests(unittest.TestCase):
         self.run_record(root, "dead", plan={"title": "Night run"},
                         pieces={"one": {"state": "parked", "finished": self.now - 7200,
                                         "questions": ["Keep the list?", {"question": "Use the new set?"}]}})
-        rows, old, projects = self.projects.read([], self.home, self.index, self.now)
+        rows, old, projects, _ = self.projects.read([], self.home, self.index, self.now)
         self.assertEqual([row.text for row in rows], [
             "Keep the list?", "Use the new set?", "Run Night run stopped unexpectedly"])
         self.assertEqual([row.since for row in rows], [self.now - 7200, self.now - 7200, self.now])
@@ -789,7 +1039,7 @@ class AllProjectsTests(unittest.TestCase):
         root = self.repo("jeûné")
         session = self.session(root, "agent", "waiting", 900, state="blocked", kind="background",
                                startedAt=int((self.now - 9 * 86400) * 1000))
-        rows, old, _ = self.projects.read([session], self.home, self.index, self.now)
+        rows, old, _, _ = self.projects.read([session], self.home, self.index, self.now)
         self.assertEqual((rows[0].group, rows[0].since, old), ("Idle", self.now - 900, 0))
 
     def test_attention_expires_from_the_last_record_change(self):
@@ -805,7 +1055,7 @@ class AllProjectsTests(unittest.TestCase):
         job = self.file(root / ".git/kerd-jobs/broken.json", "{}", 0)
 
         def waits():
-            rows, _, _ = self.projects.read([], self.home, self.index, self.now)
+            rows, _, _, _ = self.projects.read([], self.home, self.index, self.now)
             return {r.text for r in rows if r.group == "Needs you"}
 
         failed = row("broken", "failed")
@@ -825,7 +1075,7 @@ class AllProjectsTests(unittest.TestCase):
         def read(*_):
             started.set()
             release.wait(3)
-            return [], 0, 0
+            return [], 0, 0, ()
 
         def quit_screen(_window, lines, _again):
             self.assertTrue(started.wait(1))
@@ -888,6 +1138,23 @@ class AllProjectsTests(unittest.TestCase):
         source.thread.join(3)
         self.assertEqual(source.poll(start + 11), ([session], "Claude sessions couldn't be read. Last read 0m ago."))
 
+    def test_one_broken_claude_entry_does_not_hide_the_valid_waiting_session(self):
+        root = self.repo("Kerd")
+        session = self.session(root, "valid", "waiting", 300)
+        payload = self.file(self.area / "agents.json", json.dumps([{"sessionId": "bad", "cwd": 17}, session]))
+        self.fake_claude(f'exec /bin/cat {shlex.quote(str(payload))}\n')
+        source = board.Sessions()
+        self.addCleanup(source.close)
+        start = time.monotonic()
+        source.poll(start)
+        source.thread.join(3)
+        self.assertFalse(source.thread.is_alive())
+        sessions, message = source.poll(start + 1)
+        rows, old, projects, _ = self.projects.read(sessions, self.home, self.index, self.now)
+        lines = board.all_screen(rows, 0, MIXED_USAGE, message, old, projects, self.now, 80, 24)
+        self.assertIn("Claude sessions: 1 entry skipped.", lines)
+        self.assertIn("> Kerd · asks for input · 5m", lines)
+
     def test_missing_or_hung_claude_reports_failure_and_the_empty_board_still_renders(self):
         for hang in (False, True):
             with self.subTest(hang=hang):
@@ -902,7 +1169,7 @@ class AllProjectsTests(unittest.TestCase):
                     self.assertFalse(source.thread.is_alive())
                     sessions, message = source.poll(start + 1)
                 self.assertEqual(message, "Claude sessions couldn't be read.")
-                rows, old, projects = self.projects.read(sessions, self.home, self.index, self.now)
+                rows, old, projects, _ = self.projects.read(sessions, self.home, self.index, self.now)
                 self.assertIn("Nothing open.", board.all_screen(rows, 0, MIXED_USAGE, message, old, projects, self.now, 80, 24))
 
     def test_all_window_opens_then_reuses_the_one_named_window(self):
@@ -920,7 +1187,38 @@ class AllProjectsTests(unittest.TestCase):
             self.assertEqual(board.all_window(), "Opened the board in kerd all.")
         self.assertEqual(launched, [("$5", "kerd all", board.window_command("board", "--all"))])
         self.assertIn(("select-window", "-t", "@5"), calls)
-        self.assertEqual([call[1] for call in calls if call[0] == "wait-for"], ["-L", "-U", "-L", "-U"])
+        self.assertFalse(any(call[0] == "wait-for" for call in calls))
+
+    def test_all_window_releases_its_file_lock_if_killed(self):
+        program = """
+import board, time
+board.tmux_session = lambda: "$5"
+def tmux(*args):
+    if args[0] == "list-windows":
+        print("locked", flush=True)
+        time.sleep(20)
+    return ""
+board.tmux = tmux
+board.all_window()
+"""
+        env = {**os.environ, "TMUX": "fake"}
+        child = subprocess.Popen([sys.executable, "-B", "-c", program], cwd=ROOT, env=env, stdout=subprocess.PIPE)
+        try:
+            self.assertTrue(select.select([child.stdout], [], [], 3)[0])
+            self.assertEqual(child.stdout.readline(), b"locked\n")
+            locks = list(self.index.parent.glob("*.lock"))
+            self.assertEqual(len(locks), 1)
+            with locks[0].open("rb") as lock:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                child.kill()
+                child.wait(timeout=3)
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=3)
+            child.stdout.close()
 
     def test_terminal_drills_into_a_project_and_returns_while_claude_hangs(self):
         root = self.repo("project-from-index")

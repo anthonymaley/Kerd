@@ -1,5 +1,6 @@
 """Worker jobs, tested with a fake worker and throwaway projects. Never calls a model."""
 import contextlib
+import fcntl
 import importlib.util
 import io
 import json
@@ -277,6 +278,18 @@ class JobsTests(unittest.TestCase):
         code, job = self.cli(*self.arguments("", write=False))
         self.assertEqual(code, 0, job)
         self.assertIn(job["state"], ("running", "returned"))
+
+    def test_a_held_index_lock_only_delays_a_job_briefly(self):
+        path = jobs.project_index()
+        path.parent.mkdir(parents=True)
+        with path.with_suffix(".lock").open("wb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            command = [sys.executable, "-B", str(ROOT / "jobs.py"), "--project", str(self.project),
+                       *self.arguments("", write=False)]
+            child = subprocess.run(command, capture_output=True, text=True, timeout=4)
+            self.assertEqual(child.returncode, 0, child.stderr)
+            self.assertIn(json.loads(child.stdout)["state"], ("running", "returned"))
+            self.assertFalse(path.exists())
 
     def test_the_workers_page_is_short_and_says_what_it_must(self):
         (self.project / "notes.md").write_text("edited since\n")
