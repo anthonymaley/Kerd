@@ -1,6 +1,6 @@
 ---
 name: conductor
-description: "Use when the work is a substantial build, design or workflow, new or existing: offer Conductor, and enter it when the person chooses its guidance, chooses work in answer to Switch In’s “Start a Conductor session?”, explicitly selects and authorizes work, or continues established Conductor work, including a push, merge or skipped review on it (“just push it”, “skip the review”). Small standalone fixes and status requests stay direct; ordinary Switch In composes its own arrival and Managed Roll keeps existing authority. Guides work as rehearsal, then a concert on its own branch with fanned-out players: choosing work never approves its operations, and a push or merge happens only on the person's go. Every native Claude Agent call names an explicit model and the matching Kerd model agent (kerd:opus-high or kerd:haiku-medium style; plain kerd:haiku only for sessions that predate them); an inherited or unnamed model is not a valid plan. Also for “make this a skill”, pasted decision notes and the weekly review."
+description: "Use when the work is a substantial build, design or workflow, new or existing: offer Conductor, and enter it when the person chooses its guidance, chooses work in answer to Switch In’s “Start a Conductor session?”, explicitly selects and authorizes work, or continues established Conductor work, including a push, merge or skipped review on it (“just push it”, “skip the review”). Small standalone fixes and status requests stay direct; ordinary Switch In composes its own arrival and Managed Roll keeps existing authority. Guides work as rehearsal, then a concert on its own branch with fanned-out players: choosing work never approves its operations, and a push or merge happens only on the person's go. Every native Claude Agent call names an explicit model and the matching Kerd model agent (kerd:opus-high or kerd:haiku-medium style; plain kerd:haiku only for sessions that predate them); an inherited or unnamed model is no valid plan. Also: unattended work, “make this a skill”, decision notes and the weekly review."
 ---
 
 # Conductor
@@ -157,5 +157,6 @@ first helper starts.
 | Large or unclear work, once the start guide's questions are not enough | [understanding.md](references/understanding.md) |
 | A helper from another provider or through a command-line tool, first-time setup, or a host that forces or limits models | [model-jobs.md](references/model-jobs.md) |
 | A chief of staff is on, or written steps need tracking in the sketchbook | [work-record.md](references/work-record.md) |
-| Work that must run unattended, or a managed run to look at | [managed-conductor.md](references/managed-conductor.md) |
+| Work to run while the person is away, or such a run | [unattended-plan.md](references/unattended-plan.md) |
+| A managed run | [managed-conductor.md](references/managed-conductor.md) |
 | The weekly review, which Switch In recommends first at the first sitting after it falls due each week; “make this a skill”; pasted notes that hold decisions | [weekly-review.md](references/weekly-review.md) |

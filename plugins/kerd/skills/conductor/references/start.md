@@ -40,8 +40,8 @@ leave to look into everything nearby.
 A managed run that owns the work keeps it: look, never take over, compete or drop it when
 the person leaves Conductor. A new chat or the word “resume” does not prove ownership. A
 verified managed continuation, or a chat roll claimed with `/kerd:switch roll in`, goes straight
-on from its own saved next action. Work that must run unattended or carry itself across contexts
-starts as a managed run, within what that guide says is supported, not when this chat is full.
+on from its own saved next action. Work to run while the person is away starts as a written plan
+or a managed run, within what its guide supports, not when this chat is full.
 
 ## The entry line
 

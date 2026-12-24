@@ -37,7 +37,7 @@ class ConductorPlansFreshReviewTests(unittest.TestCase):
     def test_fresh_record_briefed_reviewer_is_the_default(self):
         for phrase in (
             "**Reviews go to a fresh reviewer by default.**",
-            "goes to a fresh, record-briefed reviewer from the other provider, started through Agent (`start --kind worker`, read only)",
+            "goes to a fresh, record-briefed reviewer from another provider than the builder's, started through Agent (`start --kind worker`, read only)",
             "the sketchbook, the governing decisions, the diff and the rules that apply",
             "Its verdict, and the route it took, are written to the sketchbook.",
             "A standing Codex partner is for multi-turn Codex work",
@@ -77,8 +77,8 @@ class AgentSaysTheRoutingTests(unittest.TestCase):
         text = flat(AGENT_SKILL)
         for phrase in (
             "a review is the exception, fresh by default (step 3)",
-            "Say this routing when offering routes: a review (checkpoint, before-push, pull request) goes by default to a fresh, record-briefed reviewer from the other provider",
-            "Codex when Claude builds, Claude when Codex builds, or a different model of the same provider, said as such, when the other can't start",
+            "Say this routing when offering routes: a review (checkpoint, before-push, pull request) goes by default to a fresh, record-briefed reviewer from another provider than the builder's",
+            "any suitable one with room, usually Codex for Claude's work and Claude for Codex's or Gemini's, or a different model of the same provider, said as such, when no other can start",
             "a standing Codex partner is for multi-turn Codex work, or when the person asks for one",
             "when start or delivery fails, use a fresh Codex worker per turn, briefed from the records, and say so",
             "the person's own `codex` window only while they are at it",
@@ -92,15 +92,15 @@ class AgentSaysTheRoutingTests(unittest.TestCase):
     def test_description_keeps_named_partner_and_states_default(self):
         skill = AGENT_SKILL.read_text(encoding="utf-8")
         description = skill.split("---", 2)[1]
-        self.assertIn("sends reviews to a fresh, record-briefed reviewer from the other provider by default but never substitutes one for a named partner", description)
+        self.assertIn("sends reviews to a fresh, record-briefed reviewer from another provider by default but never substitutes one for a named partner", description)
         self.assertLessEqual(len(description.split("description:", 1)[1].strip()), 1024)
 
     def test_user_guide_routes_reviews_and_explains_stale_and_retire(self):
         text = flat(USER_GUIDE)
         for phrase in (
             "Which route Kerd uses, by the work:",
-            "goes to a fresh, record-briefed reviewer from the other provider that Kerd starts through Agent, read only",
-            "a Codex reviewer when Claude builds, which is the usual case in Claude Code, and a Claude reviewer when Codex builds",
+            "goes to a fresh, record-briefed reviewer from another provider than the builder's, which Kerd starts through Agent, read only",
+            "usually Codex for Claude's work, and Claude for Codex's or Gemini's",
             "**Multi-turn Codex work**",
             "Kerd uses a fresh Codex worker for each turn, briefed from the records, and tells you so",
             "**Your own `codex` window** is used only while you are at it",
@@ -140,18 +140,19 @@ class SwitchInOffersRetirementTests(unittest.TestCase):
 class ReviewDefaultPointersTests(unittest.TestCase):
     def test_model_choice_keeps_cross_provider_and_points_at_the_rule(self):
         text = flat(REPO / "skills" / "conductor" / "references" / "guidance" / "model-choice.md")
-        self.assertIn("through a fresh, record-briefed reviewer from the other provider", text)
+        self.assertIn("**The reviewer comes from another company than the builder**", text)
         # 0.193.2: named in words, since the page is also read from the catalogue copy.
-        self.assertIn("“Plan independent review from the pairing” in Conductor's orchestration guide", text)
+        self.assertIn("“Plan independent review from the pairing” in Conductor's review guide", text)
         self.assertNotIn("the fresh-reviewer fallback are unchanged", text)
 
     def test_orchestration_and_model_choice_state_the_same_reviewer(self):
         # Review round 2, 2026-11-12: the two guides named different reviewers.
-        # Both carry the standing ruling (2026-09-24, 0.151.0) in the same words.
+        # Both carry the standing ruling (2026-12-24, replacing 2026-09-24) in the same words.
         shared = (
-            "a fresh, record-briefed reviewer from the other provider, started through Agent (`start --kind worker`, read only): "
-            "a fresh Codex reviewer when Claude builds (the usual case in Claude Code), a fresh Claude reviewer when Codex builds. "
-            "When the other provider can't start, it goes to a fresh reviewer on a different model of the same provider, said as such."
+            "a fresh, record-briefed reviewer from another provider than the builder's, started through Agent (`start --kind worker`, read only): "
+            "any suitable one with room, so usually Codex for Claude's work and Claude for Codex's or Gemini's. "
+            "When no other provider can start, it goes to a fresh reviewer on a different model of the same provider, "
+            "said as such; in an unattended run that piece waits instead."
         )
         review = flat(REVIEW)
         model_choice = flat(REPO / "skills" / "conductor" / "references" / "guidance" / "model-choice.md")

@@ -303,7 +303,7 @@ class ClaudeStreamBridgeTests(unittest.TestCase):
         at = command.index("--input-format")
         self.assertEqual(command[at:at + 2], ["--input-format", "stream-json"])
         self.assertEqual(command[command.index("--tools") + 1], "Read,Glob,Grep,Edit,Write")
-        self.assertEqual(command[command.index("--allowedTools") + 1], "Read,Glob,Grep,Edit,Write")
+        self.assertEqual(command[command.index("--allowedTools") + 1], "Read,Glob,Grep,Edit(./**),Write(./**)")
         self.assertEqual(command[command.index("--permission-mode") + 1], "dontAsk")
         self.assertNotIn("--resume", command)
         self.assertEqual(self.saved(), outcome)

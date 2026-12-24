@@ -1,6 +1,6 @@
 ---
 name: agent
-description: Connect Claude and Codex for a contribution, define ongoing partner roles and review cadence, carry designated roles across verified session-ID changes and recover eligible Claude roles after restart, announce arrivals to established partners, discover or pair local sessions, retire a stale pairing, or start a bounded worker or persistent partner. Use for “ask Codex”, “ask Claude”, “which session is you”, “use the session with the context”, “pair these sessions”, “show Codex this screenshot”, or “start a reviewer”. Keeps the chosen session and native queue, shows a partner an image by its file path, says a Codex it starts can't reach the network from its commands by default (reviews never) and offers the person's own open `codex` session instead, sends reviews to a fresh, record-briefed reviewer from the other provider by default but never substitutes one for a named partner; when that partner leaves a review unanswered, recommends a fresh one-off reviewer on the person's yes, never a waiver.
+description: Connect Claude and Codex for a contribution, define ongoing partner roles and review cadence, carry designated roles across verified session-ID changes and recover eligible Claude roles after restart, announce arrivals to established partners, discover or pair local sessions, retire a stale pairing, or start a bounded worker (Gemini too) or persistent partner. Use for “ask Codex”, “ask Claude”, “which session is you”, “use the session with the context”, “pair these sessions”, “show Codex this screenshot”, or “start a reviewer”. Keeps the chosen session and native queue, shows a partner an image by its file path, says a Codex it starts can't reach the network from its commands by default (reviews never) and offers the person's own open `codex` session instead, sends reviews to a fresh, record-briefed reviewer from another provider by default but never substitutes one for a named partner; when that partner leaves a review unanswered, recommends a fresh one-off reviewer on the person's yes, never a waiver.
 ---
 
 # Agent
@@ -99,13 +99,15 @@ not shell subcommands. For execution, use the workflow below.
    handoff is project context, not proof a listed session has loaded it. See the
    [user guide](references/user-guide.md#recognize-your-partner) for the display.
 3. Choose deliberately: **existing partner**, **new persistent partner**, or
-   **fresh bounded worker**. Do not silently replace one with another. A fresh
+   **fresh bounded worker** (Claude, Codex or Gemini; Gemini is only ever a worker, and
+   private material goes to it only after the person has said yes). A fresh worker that edits
+   follows Conductor's [own-copy route](../conductor/references/model-jobs.md#an-editing-worker-gets-its-own-copy). Do not silently replace one with another. A fresh
    independent review and a contextual pairing conversation serve different jobs.
    Say this routing when offering routes: a review (checkpoint, before-push, pull
-   request) goes by default to a fresh, record-briefed reviewer from the other
-   provider (`start --kind worker`, read only): Codex when Claude builds, Claude
-   when Codex builds, or a different model of the same provider, said as such,
-   when the other can't start; briefed with record paths (sketchbook,
+   request) goes by default to a fresh, record-briefed reviewer from another
+   provider than the builder's (`start --kind worker`, read only): any suitable one
+   with room, usually Codex for Claude's work and Claude for Codex's or Gemini's, or a
+   different model of the same provider, said as such, when no other can start; briefed with record paths (sketchbook,
    decisions, diff) and the problems Conductor's review guide asks for by name,
    and its verdict written to the sketchbook; a standing Codex
    partner is for multi-turn Codex work, or when the person asks for one; the

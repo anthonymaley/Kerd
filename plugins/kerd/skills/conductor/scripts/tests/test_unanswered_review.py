@@ -21,7 +21,7 @@ class UnansweredReviewTests(unittest.TestCase):
                          "does not take over the partner's role or binding",
                          "Never recommend waiving the review",
                          "Ten minutes after a checkpoint or before-push request with no reply",
-                         "on the same provider as the partner, or a fresh Claude reviewer on a different model when that provider cannot start",
+                         "on the same provider as the partner, or, when that provider cannot start, a fresh one from any other provider that didn't build the work",
                          "hold the gate's protected effect (the push, the release) until it clears"):
             self.assertIn(fragment, text)
 

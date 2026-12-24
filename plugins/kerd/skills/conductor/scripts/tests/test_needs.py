@@ -131,6 +131,40 @@ class NeedsTest(unittest.TestCase):
         run("set", "--project", wt, "wt q", session="s")
         self.assertTrue(os.path.exists(os.path.join(gd, "kerd", "needs-you", needs.session_file("s"))))
 
+    def test_show_finds_only_this_sessions_label_across_registered_worktrees(self):
+        with tempfile.TemporaryDirectory() as area:
+            main, linked, sibling, separate = (str(Path(area, name)) for name in ("main", "linked", "sibling", "separate"))
+            subprocess.run(["git", "init", "-q", main], check=True)
+            subprocess.run(["git", "-C", main, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                            "commit", "-qm", "init", "--allow-empty"], check=True)
+            for checkout in (linked, sibling):
+                subprocess.run(["git", "-C", main, "worktree", "add", "-q", "--detach", checkout], check=True)
+            subprocess.run(["git", "clone", "-q", main, separate], check=True)
+            for checkout, label, ident in ((sibling, "Sibling's label", "s"), (main, "Someone else's label", "other"),
+                                            (separate, "Different repository", "foreign")):
+                self.assertEqual(run("set", "--project", checkout, label, session=ident).returncode, 0)
+            self.assertEqual(show(linked, "s"), "Sibling's label\n")
+            self.assertEqual(run("show", "--line", "--project", main, "--session", "s").stdout,
+                             "💬 Needs you: Sibling's label\n")
+            self.assertEqual(show(linked, "foreign"), "")
+            self.assertEqual(show(linked, "never-set"), "")
+            self.assertEqual(run("set", "--project", linked, "Local label", session="s").returncode, 0)
+            self.assertEqual(show(linked, "s"), "Local label\n")
+            # A label that can be shown from anywhere must also be answered from anywhere.
+            self.assertEqual(show(sibling, "s"), "Local label\n")
+            stuck = Path(main, ".git/worktrees/linked/kerd/needs-you")
+            other = Path(main, ".git/worktrees/sibling/kerd/needs-you", needs.session_file("s"))
+            other.write_text("Left behind\n")
+            stuck.chmod(0o500)
+            self.assertEqual(run("clear", "--project", main, session="s").returncode, 1)
+            self.assertFalse(other.exists(), "one checkout that can't be cleared stopped the rest")
+            stuck.chmod(0o700)
+            self.assertEqual(run("clear", "--project", main, session="s").returncode, 0)
+            for checkout in (main, linked, sibling):
+                self.assertEqual(show(checkout, "s"), "")
+            self.assertEqual(show(main, "other"), "Someone else's label\n")
+            self.assertEqual(show(separate, "foreign"), "Different repository\n")
+
     def test_asks_only_contiguous_table_and_case(self):
         text = "## NOW\n\n### Asks\n\n" + HEAD + "| a | First | | | | | | |\n\nstray\n| b | Not mine | | | | | | |\n"
         self.assertEqual(needs.asks_questions(text), ["First"])
@@ -139,6 +173,15 @@ class NeedsTest(unittest.TestCase):
         d = repo()
         run("set", "--project", d, "x" * 200, session="s")
         self.assertEqual(len(show(d, "s").strip()), needs.LABEL_MAX)
+
+    def test_set_retains_two_hundred_characters_for_the_overview(self):
+        d = repo()
+        text = "Confirm the release date and the checklist " * 6
+        self.assertEqual(run("set", "--project", d, text, session="s").returncode, 0)
+        self.assertEqual(needs.read_labels(d, "s", full=True), [text[:200].rstrip()])
+        self.assertEqual(show(d, "s"), text[:60].rstrip() + "\n")
+        self.assertEqual(run("show", "--line", "--project", d, "--session", "s").stdout,
+                         "💬 Needs you: " + text[:60].rstrip() + "\n")
 
     def test_asks_table_rows(self):
         qs = needs.asks_questions(todo("Push release 0.205.0 to the remote now please ok", "[Merge it](http://x)"))

@@ -19,6 +19,12 @@ import time
 import uuid
 
 
+TARGETS = ("codex", "claude", "gemini")
+GEMINI_EFFORTS = ("low", "medium", "high", "xhigh")
+GEMINI_SETTINGS = '{"permissions":{"allow":[]},"allowNonWorkspaceAccess":false}'
+GEMINI_EDIT_VERBS = ("write", "edit", "replace", "create", "delete", "sed_")
+
+
 def now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -27,6 +33,21 @@ def name(value):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", value):
         raise ValueError("Names must contain 1–80 letters, digits, hyphens or underscores")
     return value
+
+
+def gemini_model(model, effort):
+    if effort is not None and effort not in GEMINI_EFFORTS:
+        raise ValueError("Gemini effort must be low, medium, high or xhigh")
+    base, _, suffix = (model or "").rpartition("-")
+    if suffix not in GEMINI_EFFORTS:
+        base, suffix = model, None
+    if suffix and effort and suffix != effort:
+        raise ValueError("Gemini model effort suffix disagrees with --effort")
+    if base == "gemini-4-carbon" and (suffix or effort) == "xhigh":
+        raise ValueError("Gemini model gemini-4-carbon does not support xhigh effort")
+    if model and effort and not suffix:
+        return model + "-" + effort
+    return model
 
 
 def read(path):
@@ -83,11 +104,48 @@ def exclusive(path):
         os.close(fd)
 
 
-def parse_events(provider, output):
+def gemini_edit_path(step):
+    if step.get("step_type") != "tool":
+        return None
+    info = step.get("tool_info")
+    if not isinstance(info, dict):
+        return None
+    tool = step.get("tool_name") or info.get("name")
+    parameters = info.get("parameters")
+    if not isinstance(tool, str) or not any(verb in tool.lower() for verb in GEMINI_EDIT_VERBS):
+        return None
+    path = parameters.get("Path") if isinstance(parameters, dict) else None
+    return path if isinstance(path, str) and path else None
+
+
+def gemini_result_error(payload, reply):
+    denied = payload.get("denied_actions")
+    if payload.get("error"):
+        return payload["error"]
+    if denied:
+        actions = [str(action.get("action") or action.get("display_name") or "unknown action")
+                   if isinstance(action, dict) else str(action) for action in denied
+                   ] if isinstance(denied, list) else [str(denied)]
+        return "Gemini denied actions: " + ", ".join(actions)
+    if not reply.strip():
+        return "Gemini returned an empty reply"
+    if "finished_reason" in payload:
+        return f"Gemini ended the turn early (finished_reason: {payload['finished_reason']!r})"
+    if payload.get("status") != "SUCCESS":
+        return f"Gemini result status was {payload.get('status')!r}"
+    return None
+
+
+def parse_events(provider, output, stderr=""):
     result = {"session_id": None, "reply": "", "usage": None,
               "model": None, "files_reported": [], "provider_error": None,
               "provider_completed": False}
     session_ids = set()
+    edit_paths = {}
+    if provider == "gemini":
+        result.update(denied_actions=[], provider_error=next(
+            (line.strip() for line in reversed(stderr.splitlines()) if line.strip()),
+            "Gemini exited without a result event"))
     for line in output.splitlines():
         try:
             event = json.loads(line)
@@ -112,6 +170,31 @@ def parse_events(provider, output):
                 result["usage"] = event.get("usage")
             if event.get("type") == "turn.failed":
                 result["provider_error"] = event.get("error", event)
+        elif provider == "gemini":
+            kind = event.get("event")
+            if kind not in ("init", "result", "step_update"):
+                continue
+            payload = event.get(kind)
+            if not isinstance(payload, dict):
+                payload = {}
+            if kind == "step_update":
+                path = gemini_edit_path(payload)
+                if path:
+                    edit_paths[path] = None
+                continue
+            for sid in (event.get("conversation_id"), payload.get("conversation_id")):
+                if isinstance(sid, str) and sid.strip():
+                    result["session_id"] = sid
+                    session_ids.add(sid)
+            if kind == "init":
+                result["model"] = payload.get("model")
+                continue
+            reply = payload.get("response")
+            result["reply"] = reply if isinstance(reply, str) else ""
+            result["usage"] = payload.get("usage")
+            result["denied_actions"] = payload.get("denied_actions", [])
+            result["provider_error"] = gemini_result_error(payload, result["reply"])
+            result["provider_completed"] = result["provider_error"] is None
         else:
             if event.get("session_id") and event.get("type") in ("system", "result") and not event.get("parent_tool_use_id"):
                 result["session_id"] = event["session_id"]
@@ -127,7 +210,48 @@ def parse_events(provider, output):
                     result["provider_error"] = event.get("errors") or event.get("result") or event
     if len(session_ids) > 1:
         result.update(session_id=None, provider_error="Conflicting session IDs within provider response")
+    if provider == "gemini":
+        result["files_reported"] = list(edit_paths)
     return result
+
+
+def descendant_start_times(pid):
+    # Capture parentage and start times together before stopping the worker group.
+    output = subprocess.check_output(["ps", "-axo", "pid=,ppid=,lstart="],
+                                     text=True, stderr=subprocess.PIPE, timeout=1)
+    children = {}
+    for line in output.splitlines():
+        child, parent, started = line.split(maxsplit=2)
+        children.setdefault(int(parent), []).append((int(child), started.strip()))
+    if not children:
+        raise ValueError("Process list was empty")
+    found = {}
+    pending = [pid]
+    while pending:
+        for child, started in children.get(pending.pop(), ()):
+            if child > 1 and child != pid and child not in found:
+                found[child] = started
+                pending.append(child)
+    return found
+
+
+def stop_descendant(pid, started):
+    current = subprocess.run(["ps", "-p", str(pid), "-o", "lstart=", "-o", "stat="],
+                             capture_output=True, text=True, timeout=1)
+    if current.returncode == 1 and not (current.stdout.strip() or current.stderr.strip()):
+        return  # ps found no such process.
+    current.check_returncode()
+    current_start, state = current.stdout.strip().rsplit(maxsplit=1)
+    if current_start == started and not state.startswith(("Z", "X")):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def warn_cleanup(record, message):
+    previous = record.get("cleanup_warning")
+    record["cleanup_warning"] = f"{previous} {message}" if previous else message
 
 
 class Bridge:
@@ -140,7 +264,7 @@ class Bridge:
         self.state = git_dir / "cross-llm"
         for folder in (self.state, self.state / "sessions", self.state / "requests"):
             folder.mkdir(mode=0o700, exist_ok=True)
-        self.commands = commands or {"codex": ["codex"], "claude": ["claude"]}
+        self.commands = commands or {"codex": ["codex"], "claude": ["claude"], "gemini": ["agy"]}
 
     def session_path(self, session):
         return self.state / "sessions" / (name(session) + ".json")
@@ -273,11 +397,23 @@ class Bridge:
             if sid:
                 args += ["resume", sid]
             args += ["-"]
+        elif target == "gemini":
+            args += ["--mode", "accept-edits" if writable else "plan",
+                     "--sandbox", "--settings", GEMINI_SETTINGS, "--no-server",
+                     "--input-format", "stream-json", "--output-format", "stream-json", "--print="]
+            if model:
+                args += ["--model", model]
+            elif effort:
+                args += ["--effort", effort]
+            if sid:
+                args += ["--conversation", sid]
         else:
-            allowed = "Read,Glob,Grep,Edit,Write" if writable else "Read,Glob,Grep"
+            tools = "Read,Glob,Grep,Edit,Write" if writable else "Read,Glob,Grep"
+            # A bare Edit or Write would allow any path on the machine.
+            allowed = "Read,Glob,Grep,Edit(./**),Write(./**)" if writable else tools
             args += ["-p", "--output-format", "stream-json", "--verbose",
                      "--permission-mode", "dontAsk", "--permission-prompts", "none",
-                     "--tools", allowed, "--allowedTools", allowed, "--strict-mcp-config"]
+                     "--tools", tools, "--allowedTools", allowed, "--strict-mcp-config"]
             if model:
                 args += ["--model", model]
             if effort:
@@ -288,12 +424,13 @@ class Bridge:
 
     def run(self, target, prompt, role, session, request_id=None, writable=False,
             model=None, effort=None, timeout=None, background=False):
-        if target not in self.commands:
-            raise ValueError("Target must be codex or claude")
+        if target not in TARGETS or target not in self.commands:
+            raise ValueError("Target must be codex, claude or gemini")
         if not prompt.strip() or not role.strip():
             raise ValueError("A task and caller-supplied role are required")
         if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
             raise ValueError("An optional timeout must be finite and positive")
+        launch_model = gemini_model(model, effort) if target == "gemini" else model
         session_path = self.session_path(session)
         request_id = name(request_id or str(uuid.uuid4()))
         request_dir = self.request_path(request_id)
@@ -349,12 +486,22 @@ class Bridge:
                              "Read-only contribution: inspect relevant project files using available read-only tools "
                              "or inspection commands. Do not change files, run write-producing tests/builds, "
                              "install anything, access the network, commit or publish.")
+                # A refused action ends the whole Gemini turn, so say what works before it tries `ls`.
+                read_instruction = ("Shell commands are refused here, even ls or cat, and one refusal ends this whole job. "
+                                    "Look with list_dir, find_by_name, grep_search and view_file"
+                                    + (", and change files with your file-editing tools" if writable else "") +
+                                    ". Do not use the browser, the web, MCP tools or subagents. If the task needs a "
+                                    "command, say so in your reply instead of running it.\n"
+                                    "Read long files in parts until the end, and say so if any file was not read whole.\n"
+                                    if target == "gemini" else "")
                 task = (f"Current request: {request_id}\nProject: {self.root}\n"
                         f"Caller-supplied role for THIS request: {role}\n"
                         f"Authority: {authority}\nDo not dispatch other agents or access unrelated material.\n"
-                        "Return your contribution, evidence, relevant file paths and any limitations.\n\n"
+                        f"{read_instruction}Return your contribution, evidence, relevant file paths and any limitations.\n\n"
                         f"Task:\n{prompt}\n")
-                args = self.command(target, sid, writable, model, effort)
+                args = self.command(target, sid, writable, launch_model, effort)
+                if target == "gemini":
+                    task = json.dumps({"event": "user", "message": {"role": "user", "content": task}}) + "\n"
                 if (request_dir / "cancel.json").exists():
                     raise KeyboardInterrupt
                 launch_attempted = True
@@ -388,7 +535,7 @@ class Bridge:
                             record["status"] = "cancelled" if cancelled else "timed_out"
                             output, errors = self.stop_and_collect(proc, record)
                             break
-                parsed = parse_events(target, output)
+                parsed = self.parse_result(target, output, errors)
                 record.update(parsed, exit_code=proc.returncode)
                 returned_sid = parsed["session_id"]
                 if sid and returned_sid and sid != returned_sid and not record.get("cleanup_error"):
@@ -419,6 +566,8 @@ class Bridge:
                     output, errors = self.stop_and_collect(proc, record)
                 if not record.get("cleanup_error"):
                     record.update(status="failed", error=str(exc))
+            if target == "gemini" and "denied_actions" not in record:
+                record.update(self.parse_result(target, output, errors))
             record["finished_at"] = now()
             # Provider events are local troubleshooting evidence, not proof of task quality.
             for filename, content in (("events.jsonl", output), ("stderr.txt", errors)):
@@ -437,12 +586,41 @@ class Bridge:
                 os._exit(0 if record["status"] == "completed" else 1)
             return record
 
+    def parse_result(self, target, output, errors):
+        parsed = parse_events(target, output, errors)
+        if target != "gemini":
+            return parsed
+        invalid_paths = []
+        for path in parsed["files_reported"]:
+            try:
+                inside = (self.root / path).resolve().is_relative_to(self.root)
+            except (OSError, RuntimeError, ValueError):
+                inside = False
+            if not inside:
+                invalid_paths.append(path)
+        if invalid_paths:
+            parsed.update(provider_completed=False, unverified_edit_paths=invalid_paths)
+            if not parsed["provider_error"]:
+                parsed["provider_error"] = "Gemini reported edit attempts outside the project or with unresolvable paths: " + ", ".join(invalid_paths)
+        return parsed
+
     def stop_and_collect(self, proc, record):
+        try:
+            descendants = descendant_start_times(proc.pid)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            warn_cleanup(record, "Could not read worker descendants with ps; detached descendants may survive.")
+            descendants = {}
         try:
             self.stop(proc)
         except OSError as exc:
             record.update(status="interrupted", cleanup_error=str(exc),
                           error="Process cleanup could not be confirmed; session reuse blocked")
+        else:
+            for pid, started in reversed(descendants.items()):
+                try:
+                    stop_descendant(pid, started)
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    warn_cleanup(record, f"Could not confirm cleanup of worker descendant PID {pid}.")
         return self.collect_stopped(proc, record)
 
     @staticmethod
@@ -450,7 +628,7 @@ class Bridge:
         try:
             return proc.communicate(timeout=1)
         except subprocess.TimeoutExpired as pending:
-            record["cleanup_warning"] = "Output pipe stayed open after group cleanup; detached descendants may survive. Stopped collecting output."
+            warn_cleanup(record, "Output pipe stayed open after group cleanup; detached descendants may survive. Stopped collecting output.")
             for stream in (proc.stdin, proc.stdout, proc.stderr):
                 if stream:
                     stream.close()
@@ -495,7 +673,7 @@ def main():
     parser.add_argument("--project", default=".")
     sub = parser.add_subparsers(dest="action", required=True)
     run = sub.add_parser("run", help="Run a caller-defined job and return its result")
-    run.add_argument("--target", choices=["codex", "claude"], required=True)
+    run.add_argument("--target", choices=TARGETS, required=True)
     run.add_argument("--session", required=True, help="Local name; created on first use, reused thereafter")
     run.add_argument("--role", required=True)
     run.add_argument("--prompt-file", help="Read task from file; otherwise stdin")

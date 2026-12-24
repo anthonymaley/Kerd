@@ -128,7 +128,7 @@ class InlineEntryIsOnePlainLine(unittest.TestCase):
                        "and shown after it.",
                        "Start every dispatch the go covers on a background route the person can stop: "
                        "`Agent` with `run_in_background`, the Agent helper's `start` (it returns at once), "
-                       "or `ask.py run … --background` for a CLI worker",
+                       "`jobs.py start` for a CLI worker that edits, or `ask.py run … --background` for one that only reads",
                        "Then end that response with the grid and its Fit lines, with no tool call after them, and last, if a "
                        "job is still running, one line saying it can be stopped and the named wait",
                        "A route, CLI or partner, that cannot run in the background has its row shown as "

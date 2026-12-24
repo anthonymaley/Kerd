@@ -19,6 +19,7 @@ import re
 import sys
 
 LABEL_MAX = 60
+STORED_LABEL_MAX = 200
 SHORT_WORDS = 6
 SHORT_CHARS = 40
 
@@ -28,7 +29,7 @@ _ESC = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
-def find_git(project):
+def find_git(project, *, strict=False):
     """(toplevel, git dir) found by walking up for `.git`; no git process. (None, None) if none."""
     try:
         here = os.path.abspath(project)
@@ -42,11 +43,15 @@ def find_git(project):
                 if first.startswith("gitdir:"):
                     target = first[7:].strip()
                     return here, target if os.path.isabs(target) else os.path.normpath(os.path.join(here, target))
+                if strict:
+                    raise ValueError("The checkout has an unreadable .git file")
             parent = os.path.dirname(here)
             if parent == here:
                 return None, None
             here = parent
     except Exception:
+        if strict:
+            raise
         return None, None
 
 
@@ -107,10 +112,9 @@ def split_row(line):
     return cells
 
 
-def asks_questions(todo_text):
-    """Question cells of the `### Asks` table under `## Now`: only the contiguous pipe-table
-    rows directly under the heading. Tolerant, never raises."""
-    questions, in_now, fence, table = [], False, False, None
+def ask_rows(todo_text):
+    """Yield the question and Asked cells of the contiguous Asks table under Now."""
+    in_now, fence, table = False, False, None
     for raw in todo_text.splitlines():
         line = raw.strip()
         if line.startswith("```") or line.startswith("~~~"):
@@ -134,28 +138,94 @@ def asks_questions(todo_text):
             break
         if in_now and re.fullmatch(r"###\s+asks\s*", line, re.I):
             table = []
-    for n, line in enumerate(table or []):
+    if not table:
+        return
+    header = split_row(table[0]) or []
+    asked = next((i for i, cell in enumerate(header) if cell.casefold() == "asked"), None)
+    for line in table[2:]:
         cells = split_row(line)
-        if n < 2 or not cells or len(cells) < 2:
-            continue                  # header row, separator row, junk
+        if not cells or len(cells) < 2:
+            continue
         q = re.sub(r"^\[([^\]]*)\]\([^)]*\)$", r"\1", cells[1])
-        q = shorten(q)
-        if q:
-            questions.append(q)
-    return questions
+        yield q, cells[asked] if asked is not None and asked < len(cells) else None
 
 
-def read_labels(project, session=""):
+def asks_questions(todo_text, *, full=False):
+    """Question cells as shown in the status line, or in full for the overview."""
+    return [text for q, _ in ask_rows(todo_text) if (text := (clean(q, None) if full else shorten(q)))]
+
+
+def common_git_dir(gitdir):
+    try:
+        with open(os.path.join(gitdir, "commondir"), "rb") as file:
+            target = os.fsdecode(file.read()).removesuffix("\n")
+    except FileNotFoundError:
+        return gitdir
+    return os.path.realpath(os.path.join(gitdir, target))
+
+
+def label_git_dirs(gitdir):
+    own = os.path.realpath(gitdir)
+    yield own
+    common = common_git_dir(own)
+    if common != own:
+        yield common
+    # Git registers linked checkouts under the common directory, including those
+    # with no currently open session. No Git process is needed on the status line.
+    try:
+        with os.scandir(os.path.join(common, "worktrees")) as entries:
+            linked = sorted(entry.path for entry in entries if entry.is_dir(follow_symlinks=False))
+    except OSError:
+        return
+    for dirname in linked:
+        if dirname != own:
+            try:
+                if common_git_dir(dirname) == common:
+                    yield dirname
+            except OSError:
+                continue
+
+
+def session_label(project, session, *, full=False):
+    """Read this session's label and its timestamp together, preferring its checkout."""
+    _, gitdir = find_git(project)
+    if gitdir and session:
+        filename = session_file(session)
+        try:
+            for directory in label_git_dirs(gitdir):
+                try:
+                    with open(os.path.join(directory, "kerd", "needs-you", filename),
+                              encoding="utf-8", errors="replace") as file:
+                        label = clean(file.readline(), None if full else LABEL_MAX)
+                        if label:
+                            return label, os.fstat(file.fileno()).st_mtime
+                except OSError:
+                    continue
+        except (OSError, ValueError):
+            pass
+    return "", None
+
+
+def forget_label(project, session, keep=None):
+    """Remove this session's label wherever `session_label` would find it, so an answered one can't come back
+    after the session moved to another checkout of the repository."""
+    _, gitdir = find_git(project)
+    failed = None
+    for directory in label_git_dirs(gitdir):
+        path = os.path.join(directory, "kerd", "needs-you", session_file(session))
+        try:
+            if os.path.isfile(path) and not (keep and os.path.samefile(path, keep)):
+                os.remove(path)
+        except OSError as error:
+            failed = error  # The other checkouts still lose theirs.
+    if failed:
+        raise failed
+
+
+def read_labels(project, session="", *, full=False):
     """This session's label only: <git dir>/kerd/needs-you/<file for the id>. No id, no label.
     (An old single `needs-you` file cannot be attributed to a session, so it is ignored.)"""
-    base = needs_base(project)
-    if not base or not session:
-        return []
-    try:
-        with open(os.path.join(base, session_file(session)), encoding="utf-8", errors="replace") as f:
-            label = clean(f.readline())
-    except Exception:
-        return []
+    label, _ = session_label(project, session, full=full)
     return [label] if label else []
 
 
@@ -240,10 +310,9 @@ def main(argv=None):
             base = needs_base(args.project)
             if not base:
                 return 1 if args.cmd == "set" else 0
-            keep = session_file(raw)
-            mine = os.path.join(base, keep)
+            mine = os.path.join(base, session_file(raw))
             if args.cmd == "set":
-                label = clean(args.label)
+                label = clean(args.label, STORED_LABEL_MAX)
                 if not label:
                     return 1
                 if os.path.isfile(base):          # old single shared file: ignored, replaced
@@ -251,8 +320,7 @@ def main(argv=None):
                 os.makedirs(base, exist_ok=True)
                 with open(mine, "w", encoding="utf-8") as f:
                     f.write(label + "\n")
-            elif os.path.isfile(mine):
-                os.remove(mine)
+            forget_label(args.project, raw, keep=mine if args.cmd == "set" else None)
         else:
             project, session = args.project, args.session
             if args.status_json:

@@ -56,8 +56,8 @@ comparison yet.
 The 2026-12-22 additions are a Sonnet 5.6 profile (`anthropic/sonnet-5-6.md`), from full reads of
 its prompting guide and what's new page and the relevant parts of the other pages it cites, beside
 the Sonnet 5.5 profile, which it builds on; and one Gemini profile
-(`google/gemini.md`) for Carbon, Neon, Helium and 3.5 Flash-Lite. The Gemini profile is advice
-only: Kerd has no Gemini route. Neither has a Kerd comparison yet. The same day's Opus 5.6 version
+(`google/gemini.md`) for Carbon, Neon, Helium and 3.5 Flash-Lite. The Gemini profile was advice
+only until 2026-12-24, when Kerd gained a Gemini worker route. Neither has a Kerd comparison yet. The same day's Opus 5.6 version
 corrects which Opus runs where, the Fable 5.2 and 5.1 versions send a refusal to a person instead
 of rewording the brief, the Sonnet 5.5 and Fable 5.2 versions update Claude Code's fallback, and the shared Claude version updates only its model list (prior versions in
 `anthropic/archive/`).

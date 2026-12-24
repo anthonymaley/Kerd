@@ -111,7 +111,7 @@ class TransportTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.project = Path(self.temp.name).resolve()
         subprocess.run(["git", "init", "-q", str(self.project)], check=True, timeout=30)
-        commands = {p: [sys.executable, str(ROOT / "tests/fake_cli.py"), p] for p in ("codex", "claude")}
+        commands = {p: [sys.executable, str(ROOT / "tests/fake_cli.py"), p] for p in ask.TARGETS}
         self.bridge = ask.Bridge(self.project, commands)
 
     def wait_for_group(self, ready, runner=None):
@@ -179,8 +179,8 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(returned["reply"], result["reply"])
         self.assertEqual(returned["request_id"], "portable")
 
-    def test_both_providers_capture_and_reuse_session_and_new_role(self):
-        for provider in ("codex", "claude"):
+    def test_providers_capture_and_reuse_session_and_new_role(self):
+        for provider in ask.TARGETS:
             with self.subTest(provider=provider):
                 first = self.run_job(provider)
                 second = self.run_job(provider, role="different role")
@@ -196,7 +196,7 @@ class TransportTests(unittest.TestCase):
             self.run_job(prompt="different", request_id="same")
 
     def test_failure_and_incomplete_protocol_never_report_success(self):
-        for provider in ("codex", "claude"):
+        for provider in ask.TARGETS:
             for prompt in ("FAIL", "BROKEN"):
                 self.assertEqual(self.run_job(provider, prompt)["status"], "failed")
 
@@ -260,10 +260,143 @@ class TransportTests(unittest.TestCase):
         self.assertTrue(str(self.bridge.state).startswith(str(self.project / ".git")))
 
     def test_conflicting_ids_within_one_provider_response_do_not_bind(self):
-        result = self.run_job("claude", "CONFLICT")
-        self.assertEqual(result["status"], "failed")
-        self.assertIn("Conflicting session IDs", result["provider_error"])
-        self.assertEqual(self.bridge.sessions(), [])
+        for provider in ("claude", "gemini"):
+            with self.subTest(provider=provider):
+                result = self.run_job(provider, "CONFLICT")
+                self.assertEqual(result["status"], "failed")
+                self.assertIn("Conflicting session IDs", result["provider_error"])
+                self.assertEqual(self.bridge.sessions(), [])
+
+    def test_gemini_plan_edit_resume_and_model_arguments(self):
+        bridge = ask.Bridge(self.project)
+        flags = ["--sandbox", "--settings", '{"permissions":{"allow":[]},"allowNonWorkspaceAccess":false}',
+                 "--no-server", "--input-format", "stream-json", "--output-format", "stream-json", "--print="]
+        self.assertEqual(bridge.command("gemini", None, False, "gemini-helium-high", None),
+                         ["agy", "--mode", "plan", *flags, "--model", "gemini-helium-high"])
+        self.assertEqual(bridge.command("gemini", "previous", True, "gemini-4-neon-xhigh", "xhigh"),
+                         ["agy", "--mode", "accept-edits", *flags,
+                          "--model", "gemini-4-neon-xhigh", "--conversation", "previous"])
+        self.assertEqual(bridge.command("gemini", None, False, None, "medium"),
+                         ["agy", "--mode", "plan", *flags, "--effort", "medium"])
+
+    def test_gemini_disagreeing_effort_is_refused_before_launch(self):
+        with mock.patch.object(ask.subprocess, "Popen") as launch:
+            with self.assertRaisesRegex(ValueError, "effort suffix disagrees"):
+                self.run_job("gemini", model="gemini-helium-high", effort="low",
+                             request_id="disagreement", background=True)
+        launch.assert_not_called()
+        self.assertFalse(self.bridge.request_path("disagreement").exists())
+
+    def test_gemini_literal_dash_prefixed_prompt_and_reported_model(self):
+        prompt = "- Review this literally: $(touch should-not-exist)\n" + "é" * 300_000
+        result = self.run_job("gemini", prompt, model="gemini-helium", effort="high")
+        self.assertEqual(result["status"], "completed", result)
+        self.assertEqual(result["model"], "gemini-helium-high")
+        self.assertEqual(result["usage"], {"output_tokens": 4})
+        self.assertIn("Read long files in parts until the end, and say so if any file was not read whole.",
+                      result["reply"])
+        self.assertTrue(result["reply"].endswith("Task:\n" + prompt + "\n"))
+        self.assertFalse((self.project / "should-not-exist").exists())
+        resumed = self.run_job("gemini", model="gemini-4-neon-xhigh", effort="xhigh", writable=True)
+        self.assertEqual(resumed["status"], "completed", resumed)
+        self.assertEqual(resumed["model"], "gemini-4-neon-xhigh")
+        self.assertEqual(resumed["session_id"], result["session_id"])
+
+    def test_gemini_rejects_invalid_efforts_before_launch(self):
+        for model, effort, message in (
+            (None, "max", "Gemini effort must be"),
+            (None, "", "Gemini effort must be"),
+            ("gemini-4-carbon", "xhigh", "does not support xhigh"),
+            ("gemini-4-carbon-xhigh", None, "does not support xhigh"),
+        ):
+            with self.subTest(model=model, effort=effort):
+                with mock.patch.object(ask.subprocess, "Popen") as launch:
+                    with self.assertRaisesRegex(ValueError, message):
+                        self.run_job("gemini", model=model, effort=effort, request_id="invalid-effort")
+                launch.assert_not_called()
+        self.assertFalse(self.bridge.request_path("invalid-effort").exists())
+
+    def test_gemini_incomplete_or_denied_result_fails_even_at_exit_zero(self):
+        for prompt, error in (("DENIED_EMPTY", "write_file"), ("EMPTY", "empty reply"),
+                              ("NO_RESULT", "without a result event"), ("FAIL", "FAILURE"),
+                              ("EARLY_FINISH", "ended the turn early"),
+                              ("RESULT_ERROR", "fixture result error")):
+            with self.subTest(prompt=prompt):
+                result = self.run_job("gemini", prompt)
+                self.assertEqual(result["exit_code"], 0)
+                self.assertEqual(result["status"], "failed")
+                self.assertFalse(result["provider_completed"])
+                self.assertIn(error, result["provider_error"])
+                if prompt in ("DENIED_EMPTY", "RESULT_ERROR"):
+                    self.assertEqual(result["denied_actions"], [
+                        {"action": "write_file", "display_name": "Edit"}])
+
+    def test_gemini_denial_keeps_nonempty_reply_in_both_modes(self):
+        for writable in (False, True):
+            with self.subTest(writable=writable):
+                result = self.run_job("gemini", "DENIED", writable=writable)
+                self.assertEqual(result["status"], "failed")
+                self.assertFalse(result["provider_completed"])
+                self.assertEqual(result["denied_actions"][0]["action"], "write_file")
+                self.assertTrue(result["reply"].endswith("Task:\nDENIED\n"))
+                self.assertEqual(self.bridge.status(result["request_id"]), result)
+
+    def test_gemini_no_result_keeps_last_nonblank_stderr_line(self):
+        result = self.run_job("gemini", "STDERR_CRASH")
+        self.assertEqual(result["exit_code"], 1)
+        self.assertEqual(result["error"], "fixture crash reason")
+        self.assertEqual(result["provider_error"], result["error"])
+
+    def test_only_gemini_is_told_that_a_shell_command_ends_the_job(self):
+        for writable in (False, True):
+            reply = self.run_job("gemini", writable=writable)["reply"]
+            self.assertIn("Shell commands are refused here", reply)
+            self.assertEqual("your file-editing tools" in reply, writable)
+        self.assertNotIn("Shell commands are refused here", self.run_job("codex")["reply"])
+
+    def test_gemini_reports_edit_tool_paths_and_ignores_reads(self):
+        paths = ["file.txt", str(self.project / "absolute.txt"), "copy.txt", "new.txt", "old.txt", "stream.txt"]
+        prompt = "\n".join(f"TOOL {verb}_file {path}" for verb, path in zip(
+            ("write", "edit", "replace", "create", "delete", "sed"), paths))
+        result = self.run_job("gemini", prompt + "\nTOOL read_file ../read.txt\nTOOL write_file file.txt",
+                              writable=True)
+        self.assertEqual(result["status"], "completed", result)
+        self.assertEqual(result["files_reported"], paths)
+        self.assertEqual(result["denied_actions"], [])
+
+    def test_gemini_outside_edit_attempts_fail_in_both_modes(self):
+        (self.project / "link").symlink_to(self.project.parent, target_is_directory=True)
+        paths = ["../relative.txt", str(self.project.parent / "absolute.txt"), "link/through-link.txt"]
+        prompt = "\n".join(f"TOOL write_file {path}" for path in paths)
+        for writable in (False, True):
+            with self.subTest(writable=writable):
+                result = self.run_job("gemini", prompt, writable=writable)
+                self.assertEqual(result["status"], "failed")
+                self.assertFalse(result["provider_completed"])
+                self.assertEqual(result["files_reported"], paths)
+                self.assertEqual(result["unverified_edit_paths"], paths)
+                self.assertIn("edit attempts outside the project", result["error"])
+
+    def test_gemini_reports_progress_and_cancels_the_running_provider(self):
+        output = []
+        request = "gemini-cancel"
+        thread = self.start_job_thread(output, request, provider="gemini", prompt="SLEEP")
+        deadline = time.monotonic() + 10
+        while True:
+            record = self.bridge.wait(request, timeout=0) if (
+                self.bridge.request_path(request) / "result.json").exists() else {}
+            if record.get("session_id"):
+                break
+            self.assertLess(time.monotonic(), deadline, record)
+            time.sleep(0.02)
+        self.assertEqual(record["status"], "running")
+        self.assertEqual(record["model"], "fixture")
+        self.assertEqual(self.bridge.cancel(request)["status"], "cancellation_requested")
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(self.bridge.wait(request), output[0])
+        self.assertEqual(output[0]["status"], "cancelled")
+        self.wait_for_group_gone(record["process_id"], 3)
 
     def test_abandoned_submission_recovers_without_rerunning(self):
         first = self.run_job(request_id="template")
@@ -610,13 +743,60 @@ class TransportTests(unittest.TestCase):
     def test_detached_output_pipe_does_not_hang_cleanup(self):
         output = []
         ready = self.project / "fixture-detached.json"
-        thread = self.start_job_thread(output, "detached", ready, prompt="DETACHED")
-        group = self.wait_for_group(ready)
-        self.bridge.cancel("detached")
-        thread.join(5)
+        with mock.patch.object(ask.subprocess, "check_output", side_effect=PermissionError("ps denied")):
+            thread = self.start_job_thread(output, "detached", ready, prompt="DETACHED")
+            self.wait_for_group(ready)
+            self.bridge.cancel("detached")
+            thread.join(5)
         self.assertFalse(thread.is_alive())
         self.assertEqual(output[0]["status"], "cancelled")
-        self.assertIn("detached descendants", output[0]["cleanup_warning"])
+        self.assertIn("Could not read worker descendants with ps", output[0]["cleanup_warning"])
+        self.assertIn("Output pipe stayed open", output[0]["cleanup_warning"])
+
+    def test_gemini_cancels_a_detached_descendant_with_real_ps(self):
+        try:
+            ask.descendant_start_times(os.getpid())
+        except PermissionError as exc:
+            self.skipTest(f"sandbox blocks ps: {exc}")
+        output = []
+        ready = self.project / "fixture-detached.json"
+        thread = self.start_job_thread(output, "gemini-detached", ready,
+                                       provider="gemini", prompt="DETACHED")
+        group = self.wait_for_group(ready)
+        self.bridge.cancel("gemini-detached")
+        thread.join(7)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(output[0]["status"], "cancelled", output)
+        self.assertNotIn("cleanup_warning", output[0])
+        self.wait_for_group_gone(group, 3)
+
+    def test_stop_tracks_descendants_before_stopping_group_and_rechecks_identity(self):
+        started = "Thu Dec 24 12:00:00 2026"
+        ps = (f"20 1 {started}\n21 20 {started}\n22 21 {started}\n"
+              f"23 20 {started}\n99 1 {started}\n")
+        proc = mock.Mock(pid=20)
+        proc.communicate.return_value = ("", "")
+        record = {}
+        calls = []
+        def capture_tree(*args, **kwargs):
+            calls.append("snapshot")
+            return ps
+
+        def recheck(argv, **kwargs):
+            pid = int(argv[2])
+            calls.append(pid)
+            timestamp = "Thu Dec 24 12:00:01 2026" if pid == 21 else started
+            state = "Z" if pid == 23 else "S"
+            return subprocess.CompletedProcess(argv, 0, f"{timestamp} {state}\n", "")
+
+        with mock.patch.object(ask.subprocess, "check_output", side_effect=capture_tree), \
+             mock.patch.object(ask.subprocess, "run", side_effect=recheck), \
+             mock.patch.object(self.bridge, "stop", side_effect=lambda proc: calls.append("group stopped")), \
+             mock.patch.object(ask.os, "kill") as kill:
+            self.bridge.stop_and_collect(proc, record)
+        self.assertEqual(calls, ["snapshot", "group stopped", 22, 23, 21])
+        kill.assert_called_once_with(22, signal.SIGKILL)
+        self.assertEqual(record, {})
 
     def test_cleanup_permission_failure_is_saved_and_blocks_reuse(self):
         created = []
@@ -626,7 +806,9 @@ class TransportTests(unittest.TestCase):
             created.append(proc)
             return proc
         try:
-            with mock.patch.object(ask.subprocess, "Popen", side_effect=capture), mock.patch.object(self.bridge, "stop", side_effect=PermissionError("fixture denial")):
+            with mock.patch.object(ask.subprocess, "Popen", side_effect=capture), \
+                 mock.patch.object(ask, "descendant_start_times", return_value={}), \
+                 mock.patch.object(self.bridge, "stop", side_effect=PermissionError("fixture denial")):
                 result = self.run_job(prompt="SLEEP", timeout=0.01)
             self.assertEqual(result["status"], "interrupted")
             self.assertEqual(self.bridge.status(result["request_id"])["status"], "interrupted")
@@ -703,7 +885,9 @@ class TransportTests(unittest.TestCase):
             subprocess.TimeoutExpired("fixture", 0.2),
             (json.dumps({"type": "thread.started", "thread_id": "different-session"}), ""),
         ]
-        with mock.patch.object(ask.subprocess, "Popen", return_value=proc), mock.patch.object(self.bridge, "stop", side_effect=PermissionError("fixture denial")):
+        with mock.patch.object(ask.subprocess, "Popen", return_value=proc), \
+             mock.patch.object(ask, "descendant_start_times", return_value={}), \
+             mock.patch.object(self.bridge, "stop", side_effect=PermissionError("fixture denial")):
             result = self.run_job(request_id="mismatch-and-cleanup", timeout=1e-9)
         self.assertEqual(result["status"], "interrupted")
         self.assertIn("fixture denial", result["cleanup_error"])

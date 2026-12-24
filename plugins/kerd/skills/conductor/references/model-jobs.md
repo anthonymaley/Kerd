@@ -55,6 +55,7 @@ applied. Set it through the route's own control:
 | Claude native subagent, a session from 0.146.0 or earlier | `subagent_type: kerd:effort-<level>` plus the per-call `model` | requested via definition; observed with `job_evidence.py` |
 | Claude native subagent, no effort agents | the ordinary native route; the call still names `model` | effort unset and unverified; requested model still shown |
 | Fresh Codex worker or native Codex subagent | that route's supported model and effort controls | requested; observed where the route reports it |
+| Fresh Gemini worker | `--model gemini-helium --effort high`: Kerd joins them, since effort is part of Gemini's model name | requested; the model name it reports |
 | Established Codex partner or TUI | not retunable by a queued contribution; the session keeps its own pair | configured, observed or unknown |
 | Managed Conductor | its existing explicit pair | as that route records it |
 
@@ -230,8 +231,8 @@ user stop.
 ## First use: handle setup, not a session-ID exercise
 
 When another model is needed, check only the chosen route: CLI availability,
-supported flags and sign-in status. Do not make every new project configure both
-providers. Use status commands without displaying account identifiers or reading
+supported flags and sign-in status. Do not make every new project configure every
+provider. Use status commands without displaying account identifiers or reading
 credential files; a successful sign-in check is not a successful model job.
 
 If a tool is missing, explain what would be installed, where and why, and offer
@@ -242,7 +243,7 @@ for credentials in chat or save authentication material in the repository.
 For Codex, `codex login status` checks sign-in and `codex login` opens its sign-in
 flow ([official authentication guidance](https://developers.openai.com/codex/auth)).
 For Claude, consult installed `claude auth --help` for the supported status/login
-commands. Respect managed account restrictions; do not change billing or accounts.
+commands. For Gemini, `agy --no-server usage` answers only when signed in; `agy login` signs in. Respect managed account restrictions; do not change billing or accounts.
 
 Once ready, Conductor handles the project path, prompt, alias, request, waiting
 and returned evidence. Use the first real authorized contribution to verify the
@@ -268,14 +269,50 @@ reasoning effort. Keep requested and observed effort distinct. A subagent's retu
 retrieved from a transcript. Prefer a different suitable model for independent
 assessment, as for any route. Use the bundled runner below only when the job
 needs what this host's subagents lack: another provider, resumability by native ID, a CLI sandbox,
-or a life beyond this session. Another provider for implementation is the
-[agreed exception](guidance/model-choice.md#who-delivers-and-who-reviews), not a
-routine choice: the person asked for it or approved it, with a concrete reason.
+or a life beyond this session. [Fit, then room](guidance/model-choice.md#who-delivers-and-who-reviews)
+decides which provider builds.
 
 Claude Code's native subagents are not a way for a Codex host to run Claude.
 Use Agent for a named/existing Claude partner from Codex; a deliberately fresh
 cross-provider worker uses the bounded CLI route. Do not substitute an OpenAI
 subagent and label it a Claude review (or vice versa).
+
+## An editing worker gets its own copy
+
+A command-line worker that edits, from any provider, runs through `../scripts/jobs.py`, never in the shared
+folder:
+
+```sh
+python3 /path/to/conductor/scripts/jobs.py --project /path/to/project start --name short-name \
+  --provider codex --model VERIFIED_MODEL --effort SUPPORTED_EFFORT --role "Builder" --why "one line" \
+  --prompt-file /path/to/step.md --context docs/rules.md --write --allow src/export.py tests/test_export.py \
+  --check "python3 tests/test_export.py"
+```
+
+- It makes a git worktree from the last commit (`--base` for another), and uncommitted work isn't in it. If the worker
+  needs that work, name the files with `--context` to read, or commit where the go covers a commit. It gives
+  the worker a short standard page (rules, limits, checks, what to report), then your step.
+- `collect ID` when it has returned: a change outside `--allow` fails the job and no check runs. Otherwise the
+  change is saved as a patch, put on a clean copy, and each `--check` runs there. `passed` means that patch
+  kept to the limits and every check given passed; with no `--check`, nothing was run.
+- Then read the patch, have it reviewed, and apply it to the project. If applying it changes anything, the
+  review is reopened. A failed job's edits stay in its own copy: look there before sending the step again.
+- `status ID` says where it stands. To wait or cancel, use `ask.py --project <the job's folder> wait ID` or
+  `cancel ID`; its request lives in that copy, not in the project.
+- The limits are checked when the job is collected. While it runs, each provider's own rules keep its edits
+  inside its copy. The checks run the worker's code with your own access.
+- Files git ignores are listed under `ignored`, not checked against `--allow`, and never leave the copy. Look
+  at the list: a result that needs one of them isn't complete.
+- `list` shows every job in the project; `open ID` prints the command with which the person can talk to a
+  finished worker. `../scripts/board.py --project P --window` shows them live in a tmux window, and opens one with
+  Enter; what the person then sends you is in `jobs.py notes --unread --mark-read`: look when a job they opened
+  matters to your next step, and at the end of a batch. A job stops after 60 minutes unless `--timeout` says otherwise.
+  `board.py --all --window` shows every project on this computer: what waits for the person, longest first, what
+  is working and what sits idle. Enter opens a project. It leaves out Codex sessions the person opened.
+- A worker that must run commands itself needs Codex or a native subagent.
+
+`list` covers the jobs started this way, across all worktrees of this repository. Native agents and workers
+started with Agent or `ask.py` aren't on it.
 
 ## Send it without adding project infrastructure
 
@@ -287,7 +324,7 @@ successful cross-model contribution hidden in a final evidence document.
 The bundled `../scripts/ask.py` is resolved relative to this reference file.
 Invoke it with Python 3 and the **current project's absolute root**; never use
 the skill's repository as the project by accident. It uses Git, authenticated
-Codex/Claude CLIs and POSIX process controls (macOS/Linux); this adapter is not
+Codex, Claude or Gemini (`agy`) CLIs and POSIX process controls (macOS/Linux); this adapter is not
 Windows-tested. Kerd's native job route may work where this adapter does not.
 No CI, service, inbox, hook, SDK, API key setup or project script copy is required.
 Existing CLI authentication, host permissions and usage charges still apply.
@@ -307,8 +344,8 @@ starts in the background so its row can end the response that sends it, or, on a
 route that cannot, its row is shown as the turn's first text before any tool call,
 or the response says why it couldn't be ([where the grid goes](orchestration.md#one-visible-startup-view)). Omit model/effort only when deliberately
 using native defaults; record that choice and any unknown resolved value.
-Omit `--write` for review. Add it only for an authorized editing job, with the
-file boundary stated in its prompt. Claude workers have file tools, not Bash
+Omit `--write` for review. An editing job goes through [its own copy](#an-editing-worker-gets-its-own-copy)
+instead; `--write` here edits the shared folder and is for resuming work already begun there. Claude workers have file tools, not Bash
 or further delegation; a job needing shell tests needs another suitable route
 or Conductor to run the tests. Codex's workspace-write option is not a per-file
 allowlist. The prompt's narrower file boundary is an instruction, not a sandbox.
