@@ -118,9 +118,10 @@ class FakeJobs:
 
     def collect(self, ident):
         job = self.load(ident)
-        if job["state"] != "returned":
+        if job["state"] != "returned" and job.get("stopped") != "collecting":
             raise AssertionError(f"Collected {ident} twice or before it returned.")
         job["state"] = job["result_state"]
+        job.pop("stopped", None)
         self.save(job)
         if self.case.collect_hook:
             self.case.collect_hook(job)
@@ -130,6 +131,7 @@ class FakeJobs:
         job["state"] = "failed"
         job["detail"] = "Cancelled fixture."
         job["cancelled"] = True
+        job["worker_status"] = "cancelled"
         self.save(job)
 
 
@@ -323,14 +325,14 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(c.jobs[0]["provider"], expected)
                 self.assertEqual(record["pieces"]["a"]["state"], "done")
 
-    def test_save_waits_for_a_week_that_can_reset_in_time(self):
+    def test_save_is_used_before_sleeping_for_a_reset(self):
         c = self.case()
         c.plan(piece("a"))
         c.reader = lambda: [row("claude"), row("codex", "save", week_resets=c.clock.after(3))
                             if c.clock.now().isoformat() < c.clock.after(3) else row("codex")]
         record = c.finish()
-        self.assertEqual(c.jobs[0]["at"], c.clock.after(3))
-        self.assertIn("weekly reset", next(e["why"] for e in record["events"] if e["kind"] == "sleep"))
+        self.assertEqual(c.jobs[0]["at"], c.clock.after(0))
+        self.assertFalse(any(e["kind"] == "sleep" for e in record["events"]))
 
     def test_there_must_be_an_independent_reviewer_before_a_build_can_start(self):
         c = self.case()
@@ -338,8 +340,10 @@ class PlanTests(unittest.TestCase):
         c.reader = lambda: [row("codex", week_left=19), row("claude", "unknown")]
         record = c.finish()
         self.assertFalse(c.jobs)
-        self.assertIn("below 20%", record["finish_reason"].lower())
-        self.assertIn("no independent reviewer", record["finish_reason"])
+        self.assertIn("below 20%", str(record["events"]).lower())
+        self.assertIn("no independent reviewer", str(record["events"]).lower())
+        self.assertEqual([e["until"] for e in record["events"] if e["kind"] == "sleep"][:2],
+                         [c.clock.after(10), c.clock.after(20)])
         self.assertEqual(record["pieces"]["a"]["state"], "pending")
         self.assertEqual(len(record["final_checks"]), 1)
 
@@ -355,9 +359,18 @@ class PlanTests(unittest.TestCase):
     def test_gemini_does_not_get_private_material_without_an_explicit_decision(self):
         c = self.case()
         c.plan(piece("a", builders=(GEMINI, CODEX)))
-        record = c.finish()
-        self.assertEqual([job["provider"] for job in c.jobs], ["codex", "claude"])
-        self.assertTrue(any("decision on sharing" in e["why"] for e in record["events"]))
+        with self.assertRaisesRegex(run.InvalidPlan, "Gemini data: public.*Gemini data: approved"):
+            c.finish()
+        c.plan(piece("a", reviewers=(CODEX, GEMINI, {**CLAUDE, "model": "fable"})))
+        with self.assertRaises(run.InvalidPlan) as caught:
+            c.finish()
+        self.assertIn("Fable usage credits: approved", str(caught.exception))
+        self.assertIn("no reviewer from another provider", str(caught.exception))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(SystemExit):
+            run.main(["start", "--help"])
+        for line in ("Gemini data: public", "Gemini data: approved", "Fable usage credits: approved"):
+            self.assertIn(line, " ".join(output.getvalue().split()))
 
     def test_practice_limit_forces_one_builder_switch_and_one_sleep(self):
         c = self.case()
@@ -388,29 +401,30 @@ class PlanTests(unittest.TestCase):
                             row("codex", "wait", short_resets=c.clock.after(reset))]
                 c.reader = capacity
                 record = c.finish()
-                scheduled = [e["until"] for e in record["events"] if e["kind"] == "sleep"]
+                scheduled = [at for e in record["events"] if e["kind"] == "sleep" for at in e["wakeups"]]
                 self.assertEqual(scheduled, [c.clock.after(m) for m in ([10] if early else [5, 15, 25])])
                 self.assertEqual(c.jobs[0]["at"], c.clock.after(10 if early else 25))
 
-    def test_readings_over_five_minutes_old_cannot_start_jobs(self):
+    def test_stale_reading_gets_retried_before_starting_jobs(self):
         c = self.case()
         c.plan(piece("a"))
         def capacity():
-            c.clock.sleep(301)
+            if len(c.reads) == 1:
+                c.clock.sleep(301)
             return [row("claude"), row("codex")]
         c.reader = capacity
         record = c.finish()
-        self.assertEqual(c.jobs, [])
+        self.assertEqual(c.jobs[0]["at"], (START + timedelta(seconds=901)).isoformat())
         self.assertTrue(any("over five minutes" in event["why"] for event in record["events"]))
 
     def test_a_reset_that_leaves_too_little_time_stops_without_sleeping(self):
         c = self.case()
-        c.plan(piece("a", minutes=15), minutes=20)
+        c.plan(piece("a", minutes=15), minutes=35)
         c.reader = lambda: [row("codex", "wait", short_resets=c.clock.after(6)), row("claude")]
         record = c.finish()
         self.assertFalse(c.jobs)
         self.assertFalse(c.clock.sleeps)
-        self.assertIn("No suitable builder", record["finish_reason"])
+        self.assertIn("needs a suitable builder", record["finish_reason"])
 
     def test_attempts_use_facts_and_two_failed_jobs_cool_down_that_provider(self):
         c = self.case()
@@ -495,7 +509,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(git(worktree, "status", "--porcelain"), "")
         self.assertEqual(git(worktree, "rev-list", "--count", "HEAD"), "1")
 
-    def test_branch_move_during_build_uses_a_try_and_keeps_that_commit(self):
+    def test_branch_move_before_review_rebases_without_using_a_try(self):
         c = self.case()
         c.plan(piece("a"))
         def move(job):
@@ -504,8 +518,9 @@ class PlanTests(unittest.TestCase):
         c.start_hook = move
         record = c.finish()
         self.assertEqual(record["pieces"]["a"]["state"], "done")
-        self.assertIn("moved since the build began", record["pieces"]["a"]["attempts"][0]["failure"])
-        self.assertNotEqual(c.jobs[0]["options"]["base"], c.jobs[1]["options"]["base"])
+        self.assertEqual([job["role"] for job in c.jobs], ["builder", "reviewer"])
+        self.assertEqual(len(record["pieces"]["a"]["attempts"]), 1)
+        self.assertNotEqual(c.jobs[0]["options"]["base"], record["pieces"]["a"]["attempts"][0]["base"])
         self.assertEqual(git(Path(record["worktree"]), "log", "-2", "--format=%s"),
                          "Complete plan piece a\nanother tip")
 
@@ -519,20 +534,22 @@ class PlanTests(unittest.TestCase):
 
     def test_end_arrives_during_a_build_and_only_final_checks_follow(self):
         c = self.case()
-        c.plan(piece("a", minutes=5), piece("b"), minutes=7)
+        c.plan(piece("a", minutes=5), piece("b"), minutes=10)
         c.answers[("a", "builder")] = [{"running_polls": 20}]
-        c.start_hook = lambda _: c.clock.sleep(8 * 60)
+        c.start_hook = lambda _: c.clock.sleep(11 * 60)
         record = c.finish()
         self.assertEqual(len(c.jobs), 1)
         self.assertTrue(c.jobs[0]["cancelled"])
         self.assertEqual(record["finish_reason"], "The end time arrived.")
+        self.assertEqual(record["pieces"]["a"]["attempts"], [])
+        self.assertEqual(record["providers"], {})
         self.assertEqual(record["final_checks"][0]["exit_code"], 0)
         self.assertEqual(run.details(record, "done"), [])
 
     def test_no_review_starts_that_cannot_finish_before_the_end(self):
         c = self.case()
-        c.plan(piece("a", minutes=5), minutes=7)
-        c.start_hook = lambda _: c.clock.sleep(3 * 60)
+        c.plan(piece("a", minutes=5), minutes=10)
+        c.start_hook = lambda _: c.clock.sleep(6 * 60)
         record = c.finish()
         self.assertEqual([job["role"] for job in c.jobs], ["builder"])
         self.assertIn("too little time", record["finish_reason"])
@@ -551,7 +568,7 @@ class PlanTests(unittest.TestCase):
         for immediate in (False, True):
             with self.subTest(immediate=immediate):
                 c = self.case()
-                c.plan(piece("a"))
+                c.plan(piece("a", tries=1), practice_limits={"codex": {"jobs": 1, "minutes": 60}})
                 ident = c.create()
                 c.answers[("a", "builder")] = [{"running_polls": 2}]
                 def stop(job):
@@ -570,9 +587,202 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(record["final_checks"], [])
                 c.poll_hook = None
                 self.resume(c, ident)
-                self.assertEqual(c.records.load(ident)["pieces"]["a"]["state"], "done")
+                resumed = c.records.load(ident)
+                self.assertEqual(resumed["pieces"]["a"]["state"], "done")
+                self.assertFalse(any(event["kind"] == "sleep" for event in resumed["events"]))
                 roles = [job["role"] for job in c.jobs]
                 self.assertEqual(roles, ["builder", "builder", "reviewer"] if immediate else ["builder", "reviewer"])
+
+
+    def test_three_piece_rehearsal(self):
+        c = self.case()
+        c.plan(*(piece(k, builders=(CODEX, CLAUDE), reviewers=(CLAUDE, CODEX), minutes=20)
+                 for k in "abc"), minutes=120, practice_limits={"codex": {"jobs": 2, "minutes": 60}})
+        record = c.finish()
+        self.assertEqual([(j["piece"], j["role"], j["provider"]) for j in c.jobs], [
+            ("a", "builder", "codex"), ("a", "reviewer", "claude"),
+            ("b", "builder", "codex"), ("b", "reviewer", "claude"),
+            ("c", "builder", "claude"), ("c", "reviewer", "codex")])
+        self.assertEqual(git(Path(record["worktree"]), "rev-list", "--count", "HEAD"), "4")
+        self.assertEqual(sum(e["kind"] == "switch" and e.get("role") == "builder" for e in record["events"]), 1)
+        cycles = [e for e in record["events"] if e["kind"] == "sleep"]
+        self.assertEqual(len(cycles), 1)
+        self.assertEqual({e["expected_reset"] for e in cycles}, {c.clock.after(60)})
+        self.assertEqual(c.jobs[-1]["at"], c.clock.after(60))
+
+    def test_waiting_reviews_and_long_pieces_do_not_hold_other_pieces(self):
+        c = self.case()
+        c.plan(piece("a", minutes=10), piece("long", minutes=40),
+               piece("b", builders=(CODEX,), reviewers=(GEMINI,)), minutes=60)
+        with (c.root / "steps/b.md").open("a") as step:
+            step.write("Gemini data: public\n")
+        c.reader = lambda: [row("codex"), row("gemini"),
+                            row("claude", "wait", short_resets=c.clock.after(30))
+                            if c.clock.now().isoformat() < c.clock.after(30) else row("claude")]
+        record = c.finish()
+        self.assertEqual([(j["piece"], j["role"]) for j in c.jobs],
+                         [("a", "builder"), ("b", "builder"), ("b", "reviewer"), ("a", "reviewer")])
+        self.assertEqual(record["pieces"]["a"]["attempts"][0]["base"], record["pieces"]["b"]["commit"])
+
+    def test_unapplicable_patch_is_rebuilt_without_charging_for_the_stale_build(self):
+        c = self.case()
+        c.plan(piece("a", tries=1))
+        c.answers[("a", "builder")] = [{}, {"patch": (
+            "diff --git a/out/a b/out/a\n--- a/out/a\n+++ b/out/a\n@@ -1 +1 @@\n-other\n+a\n")}]
+        def move(job):
+            if len(c.jobs) == 1:
+                folder = Path(job["folder"])
+                (folder / "out").mkdir()
+                (folder / "out/a").write_text("other\n")
+                git(folder, "add", "out/a")
+                git(folder, "commit", "-qm", "move the run tip")
+        c.start_hook = move
+        record = c.finish()
+        state = record["pieces"]["a"]
+        self.assertEqual(state["state"], "done")
+        self.assertEqual(run.tries_used(state), 1)
+        self.assertEqual([job["role"] for job in c.jobs], ["builder", "builder", "reviewer"])
+        self.assertIn("patch no longer applies", c.jobs[1]["prompt"])
+        self.assertIn("git apply failed", state["attempts"][0]["failure"])
+
+    def test_equal_builders_prefer_the_one_with_a_reviewer_available_now(self):
+        c = self.case()
+        c.plan(piece("a", builders=(CODEX, CLAUDE), reviewers=(GEMINI, CODEX), minutes=20), minutes=120)
+        with (c.root / "steps/a.md").open("a") as step:
+            step.write("Gemini data: public\n")
+        c.reader = lambda: [row("codex"), row("claude"),
+                            row("gemini", "wait", short_resets=c.clock.after(30))]
+        record = c.finish()
+        self.assertEqual([j["provider"] for j in c.jobs], ["claude", "codex"])
+        self.assertEqual(record["pieces"]["a"]["state"], "done")
+
+    def test_failed_capacity_is_retried_past_six_reads(self):
+        c = self.case()
+        c.plan(piece("a"), minutes=90)
+        def capacity():
+            if len(c.reads) <= 7:
+                raise RuntimeError("usage unavailable")
+            return [row("codex"), row("claude")]
+        c.reader = capacity
+        record = c.finish()
+        self.assertEqual(c.jobs[0]["at"], c.clock.after(70))
+        self.assertTrue(any("six" in e["why"].lower() for e in record["events"]))
+
+    def test_checks_undo_other_tracked_and_new_unignored_files(self):
+        c = self.case()
+        (c.project / ".gitignore").write_text("*.ignored\n")
+        git(c.project, "add", ".gitignore")
+        git(c.project, "commit", "-qm", "ignore local files")
+        c.plan(piece("a", tries=1, checks=("echo altered > base.txt; touch generated fresh.ignored; exit 7",)),
+               piece("b"))
+        def leave_ignored(job):
+            if job["piece"] == "a" and job["role"] == "builder":
+                (Path(job["folder"]) / "existing.ignored").write_text("keep this\n")
+        c.start_hook = leave_ignored
+        record = c.finish()
+        folder = Path(record["worktree"])
+        self.assertEqual((folder / "base.txt").read_text(), "agreed base\n")
+        self.assertFalse((folder / "generated").exists())
+        self.assertEqual((folder / "existing.ignored").read_text(), "keep this\n")
+        self.assertTrue((folder / "fresh.ignored").is_file())
+        self.assertEqual(record["pieces"]["b"]["state"], "done")
+
+    def test_dirty_worktree_stops_before_the_next_job(self):
+        c = self.case()
+        c.plan(piece("a"))
+        def dirty(job):
+            if job["role"] == "builder":
+                (Path(job["folder"]) / "untracked").touch()
+        c.collect_hook = dirty
+        record = c.finish()
+        self.assertEqual(len(c.jobs), 1)
+        self.assertEqual(record["state"], "stopped")
+        self.assertIn("clean", run.status(c.records, record))
+
+    def test_start_ignores_dead_jobs_and_names_unreadable_runs(self):
+        c = self.case()
+        c.plan(piece("a"))
+        ident = c.create()
+        record = c.records.load(ident)
+        record["job"] = {"id": "old-worker", "name": "old-worker"}
+        c.records.save(record)
+        c.records.path("broken").write_text("{")
+        args = ["--project", str(c.project), "start", str(c.source)]
+        with (mock.patch.object(run, "Jobs") as jobs,
+              mock.patch.object(run, "launch_runner") as launch,
+              contextlib.redirect_stderr(io.StringIO()) as output):
+            jobs.return_value.status.return_value = {"state": "returned"}
+            self.assertEqual(run.main(args), 0)
+            jobs.assert_called_with(c.project)
+            launch.assert_called_once()
+            self.assertIn("broken", output.getvalue())
+            jobs.return_value.status.return_value = {"state": "running"}
+            self.assertEqual(run.main(args), 2)
+
+    def test_interrupted_collection_is_retried_once(self):
+        c = self.case()
+        c.plan(piece("a"))
+        c.answers[("a", "builder")] = [{"return_state": "uncertain", "stopped": "collecting"}]
+        record = c.finish()
+        self.assertEqual(record["pieces"]["a"]["state"], "done")
+        self.assertEqual([j["role"] for j in c.jobs], ["builder", "reviewer"])
+
+    def test_launch_error_reaches_the_parking_reason(self):
+        c = self.case()
+        c.plan(piece("a"))
+        with mock.patch.object(FakeJobs, "start", side_effect=ValueError("bad launch parameters")):
+            record = c.finish()
+        self.assertIn("bad launch parameters", record["pieces"]["a"]["reason"])
+
+    def test_fenced_verdict_is_read_but_prompt_asks_for_no_fence(self):
+        c = self.case()
+        c.plan(piece("a"))
+        c.answers[("a", "reviewer")] = [{"reply": "```json\n" + PASS + "\n```"}]
+        record = c.finish()
+        self.assertEqual(record["pieces"]["a"]["state"], "done")
+        self.assertIn("code fence", c.jobs[-1]["prompt"].lower())
+        self.assertEqual(len(c.jobs), 2)
+
+    def test_live_waiting_free_and_finished_status(self):
+        c = self.case()
+        c.plan(piece("a"), piece("b", after=("a",)), minutes=45)
+        c.reader = lambda: [row("claude"), row("codex", "wait", short_resets=c.clock.after(25))]
+        ident = c.create()
+        snapshots = []
+        original = c.records.save
+        def capture(record):
+            original(record)
+            if record.get("sleep"):
+                snapshots.append(c.records.load(ident))
+        c.records.save = capture
+        c.runner(ident).run()
+        self.assertGreaterEqual(len(snapshots), 2)
+        first, second = snapshots[:2]
+        self.assertEqual(first["waiting"][0]["piece"], "a")
+        self.assertEqual(first["waiting"][0]["since"], second["waiting"][0]["since"])
+        self.assertIn("codex", first["waiting"][0]["for"])
+        self.assertEqual(first["waiting"][1]["piece"], "b")
+        self.assertEqual([p["provider"] for p in first["free"]], ["claude"])
+        self.assertTrue(first["free"][0]["why"])
+        with c.records.lock(ident):
+            self.assertIn("since", run.status(c.records, first))
+        final = c.records.load(ident)
+        status = run.status(c.records, final)
+        self.assertNotIn("Piece a — waiting for a builder", status)
+        self.assertIn("Final checks", status)
+        self.assertIn("passed", status)
+        self.assertEqual((final["waiting"], final["free"]), ([], []))
+
+    def test_python_helpers_start_in_isolated_mode(self):
+        c = self.case()
+        c.plan(piece("a"))
+        ident = c.create()
+        with mock.patch.object(run.subprocess, "Popen") as start, contextlib.redirect_stdout(io.StringIO()):
+            run.launch_runner(c.records, c.records.load(ident), ())
+            self.assertIn("-I", start.call_args.args[0])
+        with mock.patch.object(run.subprocess, "check_output", return_value=b"{}") as check:
+            c.runner(ident, locks=(1,)).check("true", c.project)
+            self.assertIn("-I", check.call_args.args[0])
 
     def resume(self, case, ident):
         with (mock.patch.object(run, "launch_runner", side_effect=lambda *_: case.runner(ident).run()),
@@ -663,7 +873,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([job["role"] for job in c.jobs], ["builder", "reviewer"])
         self.assertEqual(record["pieces"]["a"]["state"], "done")
 
-    def test_resume_removes_a_half_applied_addition_and_keeps_other_untracked_files(self):
+    def test_resume_removes_new_files_and_the_worktree_index_lock(self):
         c = self.case()
         c.plan(piece("a"))
         ident = c.create()
@@ -677,7 +887,9 @@ class PlanTests(unittest.TestCase):
                     path = runner.folder / "out/a"
                     path.parent.mkdir()
                     path.write_text("a\n")
-                    (runner.folder / "out/keep").write_text("a person's file")
+                    (runner.folder / "out/generated").write_text("a new file")
+                    index = Path(runner.line("rev-parse", "--absolute-git-dir")) / "index.lock"
+                    index.touch()
                     os.kill(os.getpid(), signal.SIGKILL)
                 return git_call(*args, **kwargs)
 
@@ -688,7 +900,8 @@ class PlanTests(unittest.TestCase):
         self.resume(c, ident)
         record = c.records.load(ident)
         path = Path(record["worktree"])
-        self.assertEqual((path / "out/keep").read_text(), "a person's file")
+        self.assertFalse((path / "out/generated").exists())
+        self.assertFalse((Path(git(path, "rev-parse", "--absolute-git-dir")) / "index.lock").exists())
         self.assertEqual((path / "out/a").read_text(), "a\n")
         self.assertEqual(git(path, "rev-list", "--count", "HEAD"), "2")
         self.assertEqual(len(c.jobs), 2)
