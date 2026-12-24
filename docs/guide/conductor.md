@@ -130,6 +130,42 @@ than quietly routed around. A staffing row that names a hand-typed `codex exec`
 is not a valid plan: reviewers started through Agent can be listed from either
 side, hand-typed runs cannot. See [Agent](agent.md).
 
+## Seeing the work, and talking to a worker
+
+Claude, Codex and Gemini can all build as well as review, as long as you are signed in to
+their command-line tools here. Conductor looks at how much of each allowance is left and
+when it resets, then gives a job to a model that suits it and has room. Another company's
+model reviews what one of them built. Each building job works in its own copy of the
+project, and nothing comes back if it changed a file it wasn't given.
+
+Two live screens, both opened by asking Conductor for them ("open the live view"):
+
+- **One project:** every job, who has it and why, what is waiting for what, and how much
+  room each company has left. Press Enter on a finished job to open that worker and talk
+  to it yourself, or `n` to leave Conductor a note.
+- **All your projects:** which ones need an answer from you, longest wait first, which are
+  working and which sit idle. It names any project it couldn't read. It can't show Codex
+  sessions you opened yourself.
+
+They need a terminal on the computer where the work runs; with tmux, each opens in its own
+window.
+
+## Leaving work to run without you
+
+Ask for it: "make a plan that can run this evening without me". Conductor writes the work
+as small pieces, each with examples of what right looks like, the files it may change, the
+checks, who builds and who reviews, and when it must end. It runs only on your yes to that
+plan.
+
+Then a program carries it out, with no session open. It picks whoever has room, has
+another company's model review every piece, switches or sleeps until a reset when someone
+runs out, and saves each accepted piece on a branch of its own. A question it can't answer
+sets that piece aside, and the rest carries on. It never pushes, merges, installs, deletes
+your work or uses one of your usage resets. After a crash or a restart, tell Conductor to resume it.
+
+The computer has to stay on. When it ends you get a report: what is done, what was set
+aside and why. "Finished" means the run ended, not that every piece succeeded.
+
 ## A short exchange
 
 Conductor's questions all take one form. A consequential one comes after a decision block:
@@ -174,9 +210,9 @@ second read comes from a fresh reviewer, or from the partner you name for it. A
 returned review is not a passed outcome.
 
 It will not drag a small change through an intake, and it will not stop at a
-document when implementation is authorized and possible. A build that has to run
-unattended uses managed Conductor instead, which currently performs one player at
-a time rather than fanning out.
+document when implementation is authorized and possible. Work that has to run
+while you are away needs its own plan and your yes to it: see
+[Leaving work to run without you](#leaving-work-to-run-without-you).
 
 Said honestly: rehearsal and the concert are new in 0.139.0, and the package you
 are reading is their first real use. The whole journey has not yet been through a

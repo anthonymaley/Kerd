@@ -442,9 +442,21 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.211.0)
+## What's New (v0.212.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.212.0
+
+**Leave agreed work running while you are away, and see what every project is doing.**
+
+- **Claude, Codex and Gemini can all build.** Conductor checks how much of each allowance is left and when it resets, then gives each job to a model that suits it and has room. Another company's model reviews it. Until now Gemini could only advise. Each building job works in its own copy of the project, and its result is refused if it changed a file it wasn't given.
+- **A plan can run without you.** Ask Conductor for one, agree the pieces, the examples and the end time, and a program carries it out with no session open: it builds, reviews and saves each accepted piece on its own branch, changes to another company or sleeps until a reset when one runs out, and sets a piece aside when it has a question. It never pushes, merges, installs or uses one of your usage resets.
+- **Live views.** One shows a project's jobs, who has each and why, and what is waiting; open a finished worker and talk to it, or leave Conductor a note. The other shows every project on the computer: what needs your answer, longest wait first, what is working and what sits idle.
+- **Fixed: a Claude worker could change files outside its own folder.** Workers started through Kerd could, in 0.211.0 and earlier, although Kerd said they couldn't. They are now held to their copy.
+- **Fixed:** an answered question could stay in the status line after a session moved to another copy of the project; a question that was only a dash was accepted.
+
+What we have seen: one agreed run of three small fixes went for an hour with nobody stepping in. It finished two and set the third aside after two tries; the second try had started from nothing, so a new try now starts from the last one. Not seen yet: a run of several hours, a restart of the computer during a run, or real workers on Linux. The view of all projects can't show Codex sessions you opened yourself.
 
 ### v0.211.0
 

@@ -30,6 +30,10 @@ one, you may be the first, and what happens is worth reporting.
 - **Rolling a long Conductor build into a fresh window** (`/kerd:switch roll`).
   The session has to run inside tmux. Outside tmux, Kerd saves and shows you one
   line to run.
+- **An unattended plan for longer than an hour or so.** One run of three small fixes went
+  for an hour with nobody stepping in: two were finished, one was set aside. Several
+  hours, a restart of the computer in the middle, and real workers on Linux have not
+  been tried. Start with a short one.
 - **Picking up on a second machine** when your project keeps its working notes in
   a separate private notes repository.
 
@@ -47,6 +51,13 @@ one, you may be the first, and what happens is worth reporting.
   goes by default to a fresh Codex reviewer. If Codex cannot start, the review
   goes to a different Claude model and Kerd says so. If you name a reviewer, the
   request goes to that partner and Kerd does not silently substitute another.
+- **Gemini asks once for each new folder.** Opening a finished Gemini worker to talk to it
+  shows Gemini's own question about trusting that folder. The answer is yours.
+- **What Gemini's makers may do with what it reads depends on your account.** Kerd can't
+  tell. In a plan that runs without you, Gemini gets only material you said it may see, or
+  that is already public.
+- **The view of all projects leaves out Codex sessions you opened yourself.** Codex gives
+  no reliable sign of which are open; the screen says so.
 - **Kerd's own words.** Conductor talks about rehearsal (working out what you
   want), the concert (building it), the sketchbook (its notes on your work) and
   players (the helpers it starts). [Conductor](conductor.md) explains each.
