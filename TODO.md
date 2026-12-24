@@ -6,10 +6,10 @@
 
 | Rank | Task id | Task | Outcome | Status | ETA | Depends on |
 |---|---|---|---|---|---|---|
-| 1 | records-spec | [SAM/Intersect records-format spec](TODO.md) | Published spec with a format version | queued | unknown | — |
+| 1 | all-models | [Use Claude, Codex and Gemini well, with work he can see and join](notes:all-models/work.md) | All three can build; live views; agreed plans run unattended | in progress (releasing as 0.212.0) | unknown | — |
 | 2 | site-newer-features | [Site: Capabilities section on the "Needs you" status line (0.205.0) and question bubbles with a picker (0.207.0)](TODO.md) | Draft shown to him before any push; his yes 2026-12-12 | queued | <1 sitting | — |
 
-Updated: 2026-12-23T20:28:28-05:00
+Updated: 2026-12-24T16:07:27-05:00
 
 - **You: updates after 0.211.0 (his hands, 2026-12-23).** Update Kerd in his Codex (last known 0.188.1). Claude Code here has 0.211.0; sessions already open keep the old version until restarted.
 
