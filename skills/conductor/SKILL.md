@@ -157,5 +157,6 @@ first helper starts.
 | Large or unclear work, once the start guide's questions are not enough | [understanding.md](references/understanding.md) |
 | A helper from another provider or through a command-line tool, first-time setup, or a host that forces or limits models | [model-jobs.md](references/model-jobs.md) |
 | A chief of staff is on, or written steps need tracking in the sketchbook | [work-record.md](references/work-record.md) |
-| Work that must run unattended, or a managed run to look at | [managed-conductor.md](references/managed-conductor.md) |
+| Work to run while the person is away, or such a run | [unattended-plan.md](references/unattended-plan.md) |
+| A managed run | [managed-conductor.md](references/managed-conductor.md) |
 | The weekly review, which Switch In recommends first at the first sitting after it falls due each week; “make this a skill”; pasted notes that hold decisions | [weekly-review.md](references/weekly-review.md) |

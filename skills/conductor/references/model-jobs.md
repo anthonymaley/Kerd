@@ -304,7 +304,9 @@ python3 /path/to/conductor/scripts/jobs.py --project /path/to/project start --na
 - Files git ignores are listed under `ignored`, not checked against `--allow`, and never leave the copy. Look
   at the list: a result that needs one of them isn't complete.
 - `list` shows every job in the project; `open ID` prints the command with which the person can talk to a
-  finished worker. A job stops after 60 minutes unless `--timeout` says otherwise.
+  finished worker. `../scripts/board.py --project P --window` shows them live in a tmux window, and opens one with
+  Enter; what the person then sends you is in `jobs.py notes --unread --mark-read`: look when a job they opened
+  matters to your next step, and at the end of a batch. A job stops after 60 minutes unless `--timeout` says otherwise.
 - A worker that must run commands itself needs Codex or a native subagent.
 
 `list` covers the jobs started this way, across all worktrees of this repository. Native agents and workers

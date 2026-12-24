@@ -121,9 +121,11 @@ roll](../../switch/references/to-roll.md#roll-the-conductor-chat-tmux)): it save
 and picks up. Outside tmux, show the one line it prints. A roll with no progress since the last (same commit,
 same sketchbook) is refused, and a fourth roll in a row stops for the person.
 
-**A build that must run unattended** uses [managed Conductor](managed-conductor.md), from the start of
-delivery; it runs one player at a time, with Codex building and one fixed reviewer. It can't yet follow the
-staffing rules on room and on the reviewer's company.
+**A build that must run unattended** is written as [a plan that runs without the person](unattended-plan.md)
+when it splits into pieces that can each be described, checked and reviewed alone: it changes company when one
+runs out, and waits for a reset. Work that needs one mind deciding each next step uses [managed
+Conductor](managed-conductor.md), from the start of delivery; it runs one player at a time, with Codex building
+and one fixed reviewer, and doesn't follow the staffing rules on room and on the reviewer's company.
 
 **A worker-only roll,** where this chat stays the decision owner of a long local build, follows [Switch's
 Roll guide](../../switch/references/to-roll.md). Prepare the agreement and a small saved place; the worker

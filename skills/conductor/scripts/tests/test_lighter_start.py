@@ -31,14 +31,15 @@ OPENED_BY = {
     "understanding.md": "Large or unclear work",
     "model-jobs.md": "A helper from another provider",
     "work-record.md": "A chief of staff is on",
-    "managed-conductor.md": "Work that must run unattended",
+    "unattended-plan.md": "Work to run while the person is away",
+    "managed-conductor.md": "A managed run",
     "weekly-review.md": "The weekly review",
 }
 
 # Names a guide other than the start guide goes by, in a link or in plain words.
 GUIDE = re.compile(
     r"\b(?:orchestration|execution|review|finish|showing|questions|understanding|model-jobs|work-record|"
-    r"managed-conductor|weekly-review|journey|entry)\.md\b"
+    r"managed-conductor|unattended-plan|weekly-review|journey|entry)\.md\b"
     r"|\b(?:staffing|concert|review|finish|showing|questions?|understanding|model[- ]jobs|work[- ]record|"
     r"journey|entry|orchestration|execution) guides?\b", re.I)
 READ = re.compile(r"\b(?:read|open|load|reopen)\b", re.I)
