@@ -602,6 +602,10 @@ class ProjectTests(unittest.TestCase):
         os.kill(child.pid, signal.SIGWINCH)
         output.clear()
         see(b"active")
+        # A resize whose signal never arrives is still drawn, at the next redraw.
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 21, 60, 0, 0))
+        output.clear()
+        see(b"active")
         os.write(master, b"j\r")
         see(b"Conversation resumed")
         see(b"What did you decide?")

@@ -1222,6 +1222,21 @@ def hide_cursor():
         pass
 
 
+def screen_size(window):
+    """The terminal's real size: curses on Linux can lose a resize that arrives between a redraw and a key wait."""
+    try:
+        width, height = os.get_terminal_size(sys.__stdout__.fileno())
+    except (AttributeError, OSError, ValueError):
+        return window.getmaxyx()
+    if width and height and (height, width) != window.getmaxyx():
+        try:
+            curses.resize_term(height, width)
+            window.clear()
+        except curses.error:
+            pass
+    return window.getmaxyx()
+
+
 def draw(window, lines, again):
     window.erase()
     for i, line in enumerate(lines):
@@ -1279,7 +1294,7 @@ class Board:
             if now >= again:
                 self.refresh()
                 again = self.store.next_refresh(now)
-            height, width = window.getmaxyx()
+            height, width = screen_size(window)
             usage = self.capacity.poll(now)
             keys = KEYS + "  b/← Back" if self.can_go_back else KEYS
             lines = screen_lines(self.store.root.name, self.rows, self.selected, self.job,
@@ -1375,7 +1390,7 @@ class AllBoard:
         while True:
             now = time.monotonic()
             self.refresh(now)
-            height, width = window.getmaxyx()
+            height, width = screen_size(window)
             reading = self.shown is None or self.shown[0] is None
             stale = None
             if self.checked is not None and now - self.checked > PROJECT_STALE:
