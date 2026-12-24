@@ -134,7 +134,8 @@ rule that the host's own workers build). Four rules decide:
    Work by several builders is split so that no company reviews its own part.
 
 In an unattended run every piece is reviewed by another company's model before it counts as done, a named
-partner's review included, so check that such a reviewer can start before the build does. Name the reason in the Fit line: what
+partner's review included, so before the build starts, check that such a reviewer has room, or gets it back at a
+known reset in time. Name the reason in the Fit line: what
 the job needs, then room when room decided it. A model with no comparative evidence is a reasonable trial,
 not a better model. A standing partner reviews only when the person chooses it; see “Plan independent review
 from the pairing” in Conductor's review guide (`references/review.md` in the Conductor skill).
