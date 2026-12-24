@@ -5,6 +5,7 @@ import argparse
 from contextlib import contextmanager
 import curses
 from datetime import datetime, timezone
+import errno
 import fcntl
 import json
 import math
@@ -180,9 +181,10 @@ def ordered(rows):
                   key=lambda row: state_of(row)[0])
 
 
-def heading(project, rows, width):
+def heading(project, rows, width, run_attention=0):
     groups = [state_of(row)[0] for row in rows]
-    counts = [f"{groups.count(1)} running", f"{groups.count(0)} needs attention"]
+    attention = groups.count(0) + run_attention
+    counts = [f"{groups.count(1)} running", f"{attention} needs attention"]
     if back := groups.count(2):
         counts.append(f"{back} back")
     counts.append(f"{groups.count(3)} done")
@@ -192,7 +194,7 @@ def heading(project, rows, width):
         totals = "·".join(counts)
         room = width - width_of(totals + SEPARATOR)
     if room < 2 and back:
-        counts[1] = f"{groups.count(0)} attention"
+        counts[1] = f"{attention} attention"
         totals = "·".join(counts)
         room = width - width_of(totals + SEPARATOR)
     return clip(clip(project, room) + SEPARATOR + totals if room > 0 else totals, width)
@@ -289,12 +291,147 @@ def detail_lines(job, width, height):
     return [clip(line, width) for line in lines[:height]]
 
 
-def screen_lines(project, rows, selected, job, capacity_line, message, width, height):
+def timestamp(value):
+    if type(value) in (int, float) and -62135596800 <= value <= 253402300799:
+        return value
+    if isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+        except (ValueError, OverflowError, OSError):
+            pass
+    return None
+
+
+def local_time(value):
+    at = timestamp(value)
+    try:
+        return datetime.fromtimestamp(at).strftime("%H:%M") if at is not None else "time unknown"
+    except (ValueError, OverflowError, OSError):
+        return "time unknown"
+
+
+def run_alive(path):
+    """Probe the runner's exclusive record lock without creating its live file."""
+    try:
+        with path.open("rb") as stream:
+            try:
+                fcntl.lockf(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except OSError as error:
+                return True if error.errno in (errno.EACCES, errno.EAGAIN) else None
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return None
+    return False
+
+
+def read_run(folder, now):
+    """Prefer the newest run still going, with a one-day look back for those that ended."""
+    newest = None
+    for path in folder.glob("*.json"):
+        try:
+            modified = path.stat().st_mtime
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            continue
+        if not isinstance(record, dict) or not isinstance(record.get("state"), str) or not record["state"]:
+            continue
+
+        def date(*fields, fallback=modified):
+            return next((at for key in fields if (at := timestamp(record.get(key))) is not None), fallback)
+
+        active = record["state"] not in ("finished", "stopped")
+        if not active:
+            end = timestamp(record.get("end"))
+            ended = date("finished_at", "ended_at", "finished", "ended",
+                         fallback=end if end is not None and end <= now else modified)
+            if not 0 <= now - ended <= 86400:
+                continue
+        order = (active, date("created_at", "started_at", "start", "created", "started"), modified, path.name)
+        if newest is None or order > newest[0]:
+            newest = order, path, record
+    if newest is None:
+        return None
+    _, path, record = newest
+    stopped = record["state"] not in ("finished", "stopped") and run_alive(path.with_suffix(".live")) is False
+    return run_lines(record, now, stopped)
+
+
+def run_lines(run, now, stopped=False):
+    """The run heading, then its activity in the order it should be shown."""
+    def fields(value):
+        return value if isinstance(value, dict) else {}
+
+    def entries(value):
+        return [item for item in items(value) if isinstance(item, dict)]
+
+    pieces = fields(run.get("pieces"))
+    parked = []
+    for key, value in pieces.items():
+        piece = fields(value)
+        if piece.get("state") != "parked":
+            continue
+        title = piece.get("title") or key
+        reason = piece.get("reason") or "reason unknown"
+        questions = piece.get("questions")
+        questions = questions if isinstance(questions, list) else [questions]
+        questions = [q.get("question") or q.get("text") if isinstance(q, dict) else q for q in questions]
+        parked.append(SEPARATOR.join(map(plain, ("! parked", title, reason, *(q for q in questions if q)))))
+
+    waiting = []
+    for entry in entries(run.get("waiting")):
+        since = timestamp(entry.get("since"))
+        minutes = int(max(0, now - since) // 60) if since is not None else None
+        duration = f" {minutes}m" if minutes is not None else ""
+        piece = plain(entry.get("piece"))
+        title = entry.get("title") or fields(pieces.get(piece)).get("title") or piece or "piece"
+        line = SEPARATOR.join((f"waiting{duration}", plain(title), plain(entry.get("for") or "reason unknown")))
+        waiting.append((minutes if minutes is not None else -1, line))
+    waiting.sort(key=lambda entry: entry[0], reverse=True)
+    late = ["! " + line for minutes, line in waiting if minutes >= 30]
+    sleep = fields(run.get("sleep"))
+    sleeping = [f"sleeping until {local_time(sleep.get('until'))}: {plain(sleep.get('why') or 'reason unknown')}"] if sleep else []
+    free = [SEPARATOR.join(("free", plain(entry.get("provider") or "provider unknown").capitalize(),
+                            plain(entry.get("why") or "reason unknown"))) for entry in entries(run.get("free"))]
+    title = plain(fields(run.get("plan")).get("title") or "Untitled run")
+    state = "stopped unexpectedly" if stopped else plain(run["state"]).replace("_", " ").replace("-", " ")
+    done = sum(fields(piece).get("state") == "done" for piece in pieces.values())
+    summary = (f"Run {title}", state, f"{done} of {len(pieces)} done", f"ends {local_time(run.get('end'))}")
+    activity = parked + late + sleeping + [line for minutes, line in waiting if minutes < 30] + free
+    return summary, activity, len(parked) + len(late)
+
+
+def run_heading(summary, width):
+    title, *facts = summary
+    separator = SEPARATOR if width_of(SEPARATOR.join(summary)) <= width else "·"
+    tail = separator + separator.join(facts)
+    room = width - width_of(tail)
+    if room >= 5:
+        return clip(title, room) + tail
+    # Keep the state visible when a long title and the remaining facts cannot all fit.
+    room = min(width_of(title), max(5, width - width_of(separator + facts[0])))
+    return clip(clip(title, room) + tail, width)
+
+
+def screen_lines(project, rows, selected, job, capacity_line, message, width, height, run=None):
     """Return the text for a screen, independently of curses."""
     if width_of(capacity_line) > width:
         capacity_line = capacity_line.replace(SEPARATOR, "·")
-    header = [heading(project, rows, width), clip(capacity_line, width)]
+    summary, activity, attention = run if run is not None else (None, [], 0)
+    header = [heading(project, rows, width, attention), clip(capacity_line, width)]
     footer = ([clip(message, width)] if message else []) + [clip(KEYS, width)]
+    limit = min(height // 3, max(0, height - len(header) - len(footer) - 1))
+    if summary and limit:
+        title = run_heading(summary, width)
+        if len(activity) >= limit:
+            kept = max(0, limit - 2)
+            more = f"and {len(activity) - kept} more"
+            if limit == 1:
+                title = clip(title, width - width_of(SEPARATOR + more)) + SEPARATOR + more
+                activity = []
+            else:
+                activity = activity[:kept] + [more]
+        header.extend(clip(line, width) for line in [title, *activity])
     available = max(0, height - len(header) - len(footer))
     if rows and available:
         count = min(len(rows), max(1, available - 11), max(1, available // 2))
@@ -516,8 +653,8 @@ def converse(project, job_id, folder, command):
                 signal.signal(signal.SIGINT, previous)
     except ask.Busy:
         raise ask.Busy("This conversation is already open.") from None
-    if result.returncode not in (0, -signal.SIGINT, 130):
-        raise RuntimeError(f"The conversation ended with exit code {result.returncode}.")
+    if result.returncode:
+        print(f"The conversation ended with exit code {result.returncode}.", flush=True)
     return ask_note(project, job_id)
 
 
@@ -565,6 +702,7 @@ class Board:
         self.rows, self.selected = [], 0
         self.message = ""
         self.job = None
+        self.run_panel = None
 
     def details(self):
         if not self.rows:
@@ -584,6 +722,7 @@ class Board:
     def refresh(self):
         chosen = self.rows[self.selected]["id"] if self.rows else None
         self.rows = ordered(self.store.list())
+        self.run_panel = read_run(self.store.common / "kerd-runs", time.time())
         self.selected = next((i for i, row in enumerate(self.rows) if row["id"] == chosen),
                              min(self.selected, max(0, len(self.rows) - 1)))
         self.details()
@@ -601,7 +740,7 @@ class Board:
                 again = self.store.next_refresh(now)
             height, width = window.getmaxyx()
             lines = screen_lines(self.store.root.name, self.rows, self.selected, self.job,
-                                 self.capacity.poll(now), self.message, width, height)
+                                 self.capacity.poll(now), self.message, width, height, self.run_panel)
             window.erase()
             for i, line in enumerate(lines):
                 try:

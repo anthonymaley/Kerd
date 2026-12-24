@@ -46,6 +46,18 @@ SAMPLE_DETAIL = SAMPLE_ROWS[0] | {
     "conductor_notes": [{"text": "Keep the original field name."}],
 }
 SAMPLE_CAPACITY = "Claude 34% · Codex 61% · Gemini 36%, save it"
+RUN_NOW = 1798117200
+SAMPLE_RUN = {
+    "plan": {"title": "Night export"}, "state": "waiting", "end": RUN_NOW + 3600,
+    "pieces": {"export": {"state": "review"}, "schema": {"state": "done"},
+               "index": {"title": "Index", "state": "parked", "reason": "Needs a decision",
+                         "questions": ["Keep the old index?"]}},
+    "waiting": [{"piece": "export", "title": "Export", "for": "reviewer", "since": RUN_NOW - 1800},
+                {"piece": "schema", "title": "Schema", "for": "approval", "since": RUN_NOW - 1500}],
+    "sleep": {"until": RUN_NOW + 300, "why": "Give the provider time to reset"},
+    "free": [{"provider": "codex", "why": "No piece is ready"},
+             {"provider": "gemini", "why": "Waiting for review"}],
+}
 
 
 class TextTests(unittest.TestCase):
@@ -112,6 +124,7 @@ class TextTests(unittest.TestCase):
         running = row("chosen", "running")
         other = row("other", "passed")
         store = mock.Mock()
+        store.common = ROOT
         store.list.side_effect = [[running], [running, other | {"state": "failed"}]]
         store.status.return_value = running
         view = board.Board(store)
@@ -121,6 +134,37 @@ class TextTests(unittest.TestCase):
         store.status.assert_called_with("chosen")
         lines = board.screen_lines("River", view.rows, 1, view.job, "reading…", "", 50, 8)
         self.assertTrue(any(line.startswith(">* running · chosen") for line in lines))
+
+    def test_run_panel_prioritizes_attention_and_counts_even_the_hidden_entries(self):
+        panel = board.run_lines(SAMPLE_RUN, RUN_NOW)
+        summary, activity, attention = panel
+        self.assertEqual(summary[:3], ("Run Night export", "waiting", "1 of 3 done"))
+        self.assertEqual(attention, 2)
+        self.assertEqual(activity[:2], ["! parked · Index · Needs a decision · Keep the old index?",
+                                        "! waiting 30m · Export · reviewer"])
+        self.assertTrue(activity[2].startswith("sleeping until "))
+        self.assertEqual(activity[3:], ["waiting 25m · Schema · approval", "free · Codex · No piece is ready",
+                                        "free · Gemini · Waiting for review"])
+        for width in (100, 50):
+            screen = board.screen_lines("River", SAMPLE_ROWS, 0, SAMPLE_DETAIL, SAMPLE_CAPACITY, "",
+                                        width, 15, panel)
+            self.assertIn("3 needs attention", screen[0])
+            self.assertTrue(screen[2].startswith("Run Night"))
+            self.assertIn("1 of 3 done", screen[2])
+            self.assertIn("ends ", screen[2])
+            self.assertEqual(screen[6], "and 3 more")
+            self.assertIn("checks failed", screen[7])
+            self.assertTrue(all(board.width_of(line) <= width for line in screen))
+
+    def test_partial_run_data_keeps_missing_times_and_reasons_readable(self):
+        summary, activity, attention = board.run_lines(
+            {"state": "waiting_for_review", "plan": [], "pieces": {"x": None},
+             "sleep": {"why": "later", "until": "invalid"}, "waiting": [{"piece": "x", "since": []}],
+             "free": ["codex", {"provider": "claude"}]}, RUN_NOW)
+        self.assertEqual(summary, ("Run Untitled run", "waiting for review", "0 of 1 done", "ends time unknown"))
+        self.assertEqual(activity, ["sleeping until time unknown: later", "waiting · x · reason unknown",
+                                    "free · Claude · reason unknown"])
+        self.assertEqual(attention, 0)
 
     def test_a_capacity_read_runs_away_from_the_view_and_is_throttled(self):
         started, finish = threading.Event(), threading.Event()
@@ -204,6 +248,73 @@ class ProjectTests(unittest.TestCase):
                   reply="One reply", stopped=None, check_copy=None) | changes
         self.store.save(job)
         return job["id"]
+
+    def test_run_selection_prefers_newest_unfinished_and_ignores_damage_and_old_finishes(self):
+        folder = self.store.common / "kerd-runs"
+        folder.mkdir()
+
+        def fixture(name, state, created, **extra):
+            path = folder / (name + ".json")
+            path.write_text(json.dumps({"plan": {"title": name}, "state": state, "created_at": created} | extra))
+            return path
+
+        (folder / "damaged.json").write_text("{")
+        newest = fixture("recent", "finished", RUN_NOW - 60, finished_at=RUN_NOW - 5)
+        older = fixture("older", "running", RUN_NOW - 500)
+        current = fixture("current", "running", RUN_NOW - 400)
+        fixture("old-finish", "finished", RUN_NOW - 30, end=RUN_NOW - 86401)
+        view = board.Board(board.ViewJobs(self.project))
+        view.refresh()
+        picked = board.read_run(folder, RUN_NOW)
+        self.assertEqual(picked[0][:2], ("Run current", "stopped unexpectedly"))
+        self.assertFalse(current.with_suffix(".live").exists())
+        self.assertIsNotNone(view.run_panel)
+        current.unlink()
+        older.unlink()
+        self.assertEqual(board.read_run(folder, RUN_NOW)[0][:2], ("Run recent", "finished"))
+        newest.unlink()
+        self.assertIsNone(board.read_run(folder, RUN_NOW))
+
+    def test_run_lock_probe_leaves_the_runners_lock_and_file_alone(self):
+        folder = self.store.common / "kerd-runs"
+        folder.mkdir()
+        record = folder / "run.json"
+        record.write_text(json.dumps(SAMPLE_RUN))
+        live = record.with_suffix(".live")
+        code = ("import fcntl, sys; lock = open(sys.argv[1], 'w'); "
+                "fcntl.lockf(lock, fcntl.LOCK_EX); print('ready', flush=True); sys.stdin.read()")
+        with subprocess.Popen([sys.executable, "-B", "-c", code, str(live)], text=True,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as runner:
+            try:
+                self.assertTrue(select.select([runner.stdout], [], [], 5)[0])
+                self.assertEqual(runner.stdout.readline().strip(), "ready")
+                for _ in range(2):
+                    self.assertEqual(board.read_run(folder, RUN_NOW)[0][1], "waiting")
+            finally:
+                runner.communicate(timeout=5)
+        self.assertTrue(live.exists())
+        for state in ("waiting", "starting", "running", "finishing"):
+            record.write_text(json.dumps(SAMPLE_RUN | {"state": state}))
+            self.assertEqual(board.read_run(folder, RUN_NOW)[0][1], "stopped unexpectedly", state)
+
+    def test_run_the_person_stopped_leaves_after_a_day(self):
+        folder = self.store.common / "kerd-runs"
+        folder.mkdir()
+        record = folder / "run.json"
+        for ago, shown in ((3600, True), (90000, False)):
+            record.write_text(json.dumps(SAMPLE_RUN | {"state": "stopped", "end": RUN_NOW - ago}))
+            os.utime(record, (RUN_NOW - ago,) * 2)
+            run = board.read_run(folder, RUN_NOW)
+            self.assertEqual(run and run[0][1], "stopped" if shown else None)
+
+    def test_nonzero_conversation_reports_exit_before_collecting_note(self):
+        job_id = self.record()
+        with contextlib.redirect_stdout(io.StringIO()) as printed, \
+                mock.patch("builtins.input", side_effect=["Keep it", "", "yes"]):
+            answer = board.converse(self.project, job_id, str(self.project), ["/bin/sh", "-c", "exit 7"])
+        self.assertEqual(answer, "Sent to Conductor.")
+        self.assertLess(printed.getvalue().index("exit code 7"), printed.getvalue().index("export"))
+        self.assertEqual(self.store.read_notes(job_id)[0]["text"], "Keep it")
 
     def script(self, name, source):
         path = self.bin / name
