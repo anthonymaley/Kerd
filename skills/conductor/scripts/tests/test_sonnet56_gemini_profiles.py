@@ -136,20 +136,22 @@ class NewProfileTests(unittest.TestCase):
         for model in ("gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-3.5-flash-lite"):
             self.row(model)
         block = clauses(self.gemini)["kerd-route"]
-        self.assertIn("Every shell command is refused, ls included, and one refusal ends the whole job", block)
+        self.assertIn("every shell command tried was refused, ls included, and a refusal ended the turn", block)
         self.assertIn("web search isn't blocked", block)
         self.assertIn("A plan, design or handoff that someone will use is a deliverable",
                       clauses(self.gemini)["no-reasoning-scaffolding"])
-        self.assertIn("never type an agy command by hand", block)
+        self.assertIn("never start a Kerd job with an agy command of your own", block)
 
     def test_any_provider_builds_and_another_reviews(self):
         text = " ".join(raw("model-choice.md").split("## Who delivers and who reviews")[1].split("### Task fit")[0].split())
         self.assertIn("Claude, Codex and Gemini may each build and review", text)
-        for rule in ("**Fit first, pass or fail.**", "**Then room.**",
+        for rule in ("**Fit first, pass or fail.**", "**Then room.**", "**Hold some back.**",
+                     "Undecided means no Gemini for that material.",
+                     "In an unattended run every piece is reviewed before it counts as done.",
                      "**The reviewer comes from another company than the builder**"):
             self.assertIn(rule, text)
-        self.assertIn("`wait` and `unknown` get no new work", text)
-        self.assertIn("Keep the last fifth of the conducting provider's week", text)
+        self.assertIn("`unknown` (couldn't be read): no new work", text)
+        self.assertIn("Below a fifth of a week left, a provider gets no more builds", text)
 
     def test_gemini_levels_and_data_use(self):
         levels = clauses(self.gemini)["thinking-level"]

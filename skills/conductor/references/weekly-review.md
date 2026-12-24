@@ -83,7 +83,7 @@ Survivors appear as one grouped list, each a single line saying where it came
 from (“Tuesday's chat: exports keep the original file names”). One bubble asks
 about them as a group, standing on its own:
 
-> 💬 **<Project> weekly review: are these decisions from last week's chats settled — exports keep the original file names; reviews go to a fresh Codex reviewer?** Settle = written into its record as shown · Drop = never raised again · Skip = left as it is, not asked again
+> 💬 **<Project> weekly review: are these decisions from last week's chats settled — exports keep the original file names; reviews go to a different company's model?** Settle = written into its record as shown · Drop = never raised again · Skip = left as it is, not asked again
 
 The bubble names each decision's subject, so it can be answered cold. Where the
 host has a picker, it follows with one single-choice question per decision (up to

@@ -65,7 +65,7 @@ edit, reopening, refusals); that shows the route works, not how good its buildin
 | Gemini Carbon · `gemini-4-carbon` | Long unattended work and deep verification; Google's strongest reasoning model |
 | Gemini Neon · `gemini-4-neon` | Complex interactive engineering, dense knowledge work and science, faster than Carbon |
 | Gemini Helium · `gemini-helium` | High-volume work, parallel helpers and complex everyday tasks |
-| Gemini 3.5 Flash-Lite · `gemini-3.5-flash-lite` | Google's fastest, lowest-cost general model, for high-volume tasks |
+| Gemini 3.5 Flash-Lite · `gemini-3.5-flash-lite` | Google's fastest, lowest-cost general model, for high-volume tasks; not on Kerd's route |
 
 **Older:** Claude Opus 5 (`claude-opus-5`, [profile](anthropic/opus-5.md)),
 which Anthropic now lists as a legacy model, still available. Claude Fable 5.1
@@ -104,28 +104,44 @@ Claude, Codex and Gemini may each build and review (the person's decision, 2026-
 rule that the host's own workers build). Three rules decide:
 
 1. **Fit first, pass or fail.** Leave out a model that can't do this job on its route: missing tools or
-   access, too small a context, or a poor result on similar work. Don't rank the rest by reputation.
-2. **Then room.** Run `python3 <Conductor skill directory>/scripts/capacity.py` before sending a batch, and
-   again after a limit or a reset. It reads what each provider has left. `use first` goes before `yes`; `yes`
-   before `small only`, which takes short jobs; `save` only when no other suitable model has room; `wait` and
-   `unknown` get no new work. Keep the last fifth of the conducting provider's week for conducting and for
-   reviews: below that, send its builds elsewhere. The fifth is a starting guess.
-3. **The reviewer comes from another company than the builder**: a fresh, record-briefed reviewer from
-   another provider than the builder's, started through Agent (`start --kind worker`, read only): a fresh
-   Codex reviewer when Claude builds, a fresh Claude reviewer when Codex or Gemini builds. When no other
-   provider can start, it goes to a fresh reviewer on a different model of the same provider, said as such.
+   access (a Gemini worker and a command-line Claude worker can't run commands), too small a context, or a
+   poor result on similar work. Leave out a provider the person has ruled out. Before the first Gemini job
+   that would see private material (code, notes or a diff), ask the person: how their `agy` plan treats
+   content was not checked. Undecided means no Gemini for that material. Don't rank the rest by reputation.
+2. **Then room.** Run `python3 <Conductor skill directory>/scripts/capacity.py` before each batch, even when
+   the model choice is a repeat, and again after a limit or a reset. Go by what it says of each suitable
+   provider, in this order; between equals, take the row it lists first:
+   - `use first`: good room, and a short limit resets within the hour, so use it now.
+   - `yes`: good room.
+   - `small only`: little left before a short limit resets. Short jobs only.
+   - `save`: its week is being spent faster than it passes. Only when none of the above suits, and only for
+     work that can't wait for a reset; take the one with the smallest shortfall.
+   - `wait` (a limit is nearly or fully reached) and `unknown` (couldn't be read): no new work.
 
-Name the reason in the Fit line: what the job needs, then room when room decided it. A model with no
-comparative evidence is a reasonable trial, not a better model. A standing partner reviews only when the
-person chooses it; see “Plan independent review from the pairing” in Conductor's orchestration guide
-(`references/orchestration.md` in the Conductor skill). If the person limits a project to some providers, or
-its material may not go to one, that limit wins.
+   A model with its own weekly limit, such as Fable, can be out while its provider has room: read the notes.
+   If nothing is left to send to, read again at the next reset it names; with none before the agreed end,
+   that work pauses. Using a free usage reset needs the person's own yes.
+3. **Hold some back.** Before each job, count what is already running. Below a fifth of a week left, a
+   provider gets no more builds if it runs this session or is the only one that can review what is being
+   built. The fifth is a starting guess, and what a job will use can't be known before it runs.
+4. **The reviewer comes from another company than the builder**: a fresh, record-briefed reviewer from
+   another provider than the builder's, started through Agent (`start --kind worker`, read only): any
+   suitable one with room, so usually Codex for Claude's work and Claude for Codex's or Gemini's. Check that
+   one can start before the build does. When no other provider can start, it goes to a fresh reviewer on a
+   different model of the same provider, said as such; in an unattended run that piece waits instead.
+   Work by several builders is split so that no company reviews its own part.
 
-**Starting choices.** Guesses to correct from results, not a ranking:
+In an unattended run every piece is reviewed before it counts as done. Name the reason in the Fit line: what
+the job needs, then room when room decided it. A model with no comparative evidence is a reasonable trial,
+not a better model. A standing partner reviews only when the person chooses it; see “Plan independent review
+from the pairing” in Conductor's review guide (`references/review.md` in the Conductor skill).
+
+**Starting choices.** Candidates to try first when they have room. Guesses to correct from results, not a
+ranking:
 
 | Job | First choice | Second choice |
 | --- | --- | --- |
-| Conducting, unclear work, shaping a design | Opus, medium to high | Codex Astra, high |
+| A helper for unclear work or shaping a design | Opus, medium to high | Codex Astra, high |
 | Building something well defined | Codex Sol, medium | Sonnet, medium; Gemini Helium, high |
 | Writing tests | Codex Sol, medium | Sonnet, medium; Gemini Helium, medium |
 | Code review, from another company than the builder | Codex Sol, high, or Opus, high | Gemini Carbon, high (untried in Kerd) |
@@ -196,7 +212,7 @@ These are product choices; vendor cost-first strategies do not override them.
 For independent review, use a different suitable model where available, with
 the original brief, raw artifacts and relevant sources. Different branding is
 not proof of independence; avoid priming with the builder's verdict. If only
-the same model is suitable, use a fresh session and disclose the limitation.
+the same model is suitable, use a fresh session and disclose the limitation; an unattended run waits instead.
 Do not add model-to-model conversation rounds without a concrete job to do.
 
 Official basis for task-specific evaluation and quality-first optimization:
@@ -208,12 +224,12 @@ Effort differences and testing advice:
 
 | Job | A defensible decision |
 | --- | --- |
-| Review a draft guide against supplied notes | Consider appropriate analysis-capable models from either provider. GPT-5.6 Terra has one relevant bounded example here; that supports considering a similar model, not superiority over Sonnet or Opus, and is not GPT-6.1 Terra's result. Use a different suitable reviewer from the builder. |
+| Review a draft guide against supplied notes | Consider appropriate analysis-capable models from any provider. GPT-5.6 Terra has one relevant bounded example here; that supports considering a similar model, not superiority over Sonnet or Opus, and is not GPT-6.1 Terra's result. Use a different suitable reviewer from the builder. |
 | Implement a change and run its tests | Choose a route with authorized editing and shell/testing. Claude's file-only bridge can contribute implementation, but cannot claim the test result; name who runs it. |
 | Judge a diagram's readability | Require actual rendered-image access. A text-only reply about SVG source cannot establish visual quality, regardless of model tier. |
 | Draft a novel executive recommendation | Consider strong reasoning/source-synthesis candidates from any available provider. Novel work may have no close local baseline; disclose that and independently check claims, options and decision consequences. |
 | A well-defined build, and Codex has the most room (Conductor in Claude Code) | Send it to Codex Sol and say room decided. The review goes to a Claude or Gemini model. |
-| A player has stalled twice on the same step | Move that step to another suitable provider with room, with the stall as the reason, and tell the person in the next report. |
+| A player has failed twice on the same step, or ran out of allowance | Move that step to another suitable provider with room and tell the person in the next report. A refused permission or a model declining the work is different: that goes to the person. |
 | User says “ask Claude” | Use a suitable available Claude route. If unavailable, ask about the alternative; do not silently substitute Codex to keep moving. |
 
 User-facing example: “I'll use an independent source-based review for this draft.

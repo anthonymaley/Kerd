@@ -25,17 +25,17 @@ profile:
 
 # Google Gemini profile
 
-Kerd starts, watches, cancels and reopens a Gemini worker through the installed `agy` command
-(checked on agy 1.6.4, 2026-12-24). No Kerd job has been compared on Gemini. One file covers all
+Kerd starts, watches and cancels a Gemini worker through the installed `agy` command, and can
+continue or open its conversation afterwards (checked on agy 1.6.4, 2026-12-24). No Kerd job has been compared on Gemini. One file covers all
 four models because Google gives them mostly shared prompting advice. Google's prompting
 guide is general, with a section written for Gemini 3; clauses that rest on that section say so.
 
 ```yaml
 - id: kerd-route
   applies_when: a Gemini model builds or reviews in a Kerd job
-  guidance: "Start it with Agent (start --provider gemini --kind worker) or ask.py (--target gemini); never type an agy command by hand, because a bare one uses the person's own saved command approvals. Kerd clears those for its jobs, keeps edits inside the project folder and never attaches to a shared server. Every shell command is refused, ls included, and one refusal ends the whole job as failed: so give it work that needs only reading and editing files, name the files, and let Kerd or another worker run the checks. It is told not to use web search or helper agents, but web search isn't blocked. Not a partner, not the conductor. Its limits are read by capacity.py."
+  guidance: "Start an editing job with jobs.py and a reading one with Agent (start --provider gemini --kind worker); never start a Kerd job with an agy command of your own, because a bare one uses the person's saved command approvals. Kerd clears those for its jobs, limits edits to the job's folder and never attaches to a shared server. In the probes every shell command tried was refused, ls included, and a refusal ended the turn; Kerd marks such a job failed, though it may already have changed files. So give it work that needs only reading and editing files, name the files, give a review its diff as a file, and let Kerd run the checks. It is told not to use web search or helper agents, but web search isn't blocked. Not a partner, not the conductor. Its limits are read by capacity.py."
   basis: kerd-eval
-  source: Kerd entry test and locked-job probes, 2026-12-24, agy 1.6.4, Helium at low, medium and high
+  source: Kerd entry test and locked-job probes, 2026-12-24, agy 1.6.4, Helium only, at low, medium and high; Carbon and Neon untried
   evaluation: pending
   review_trigger: a new agy version, or the first Gemini build reviewed on real work
 - id: kerd-route-models
@@ -82,14 +82,14 @@ guide is general, with a section written for Gemini 3; clauses that rest on that
   review_trigger: first long Carbon task a person reports back on, or source change
 - id: give-it-a-check-to-run
   applies_when: a Gemini brief asks for a change that can be tested
-  guidance: "Name a concrete pass/fail check: the test suite, runtime logs, browser screenshots, or a script that records a baseline and is re-run after each change. Google gives this advice for Carbon; Kerd extends it to the others as good practice. The model's own check does not replace review of what comes back."
+  guidance: "In a Kerd job, name the check Kerd will run, since the worker can't. In the person's own tool, name a concrete pass/fail check: the test suite, runtime logs, browser screenshots, or a script that records a baseline and is re-run after each change. Google gives this advice for Carbon; Kerd extends it to the others as good practice. The model's own check does not replace review of what comes back."
   basis: provider-guidance
   source: official_sources[5]
   evaluation: pending
   review_trigger: first Gemini result checked by Kerd, or source change
 - id: evidence-heavy-work
   applies_when: a Gemini brief asks it to read, compare, review or calculate from sources
-  guidance: "Say which sources must be covered, how precise the answer must be, and that each claim should quote or point to its source. Show a few short examples of the output wanted (Google recommends examples; start with one or two, Kerd's suggestion). Google advises turning on Search grounding for recent or obscure facts and code execution for any arithmetic or counting, where the person's tool offers them."
+  guidance: "Say which sources must be covered, how precise the answer must be, and that each claim should quote or point to its source. Show a few short examples of the output wanted (Google recommends examples; start with one or two, Kerd's suggestion). For the person's own tool, Google advises turning on Search grounding for recent or obscure facts and code execution for any arithmetic or counting, where the person's tool offers them."
   basis: provider-guidance
   source: official_sources[6]
   evaluation: pending

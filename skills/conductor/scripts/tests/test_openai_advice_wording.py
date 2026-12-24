@@ -99,7 +99,7 @@ class OpenAIAdviceTests(unittest.TestCase):
                 self.assertTrue((GUIDANCE / target).exists(), target)
 
     def test_conductor_guides_named_in_words(self):
-        for fragment in ("“Plan independent review from the pairing” in Conductor's orchestration guide",
+        for fragment in ("“Plan independent review from the pairing” in Conductor's review guide",
                          "“Prepare work the chosen model can do well” in Conductor's `references/model-jobs.md`",
                          "“One visible startup view” in Conductor's `references/orchestration.md`"):
             self.assertIn(fragment, self.page)

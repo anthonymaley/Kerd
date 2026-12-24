@@ -24,8 +24,8 @@ for the final review only.
   the work. A step that is already written is cheap to hand over: its missing paths and permissions are no
   reason to keep it. One “better inline” for a linked edit does not cover the surveys and checks around it.
 - Independent jobs run in parallel. Editors own separate files; changes to a shared file go one at a
-  time. Weigh context to hand over, waiting time and cost, not the number of agents: no quota, and no
-  helper started for show.
+  time. Weigh context to hand over, waiting time and cost, not the number of agents: no target
+  number, and no helper started for show.
 - A helper that lacks access doesn't get it invented: collect an authorized live sample yourself and
   hand over its safe result. A background shell script is not a helper. A missing route is a limit
   to say, not leave to install something, swap the model or paste a secret into a brief.
@@ -189,8 +189,10 @@ the grid and Fit lines wait for the end.
 
 ## Prepare, send and check
 
-- **The route:** a native subagent when the host offers the chosen model. Another provider, a command-line
-  worker or a job that must outlive this session follows [model jobs](model-jobs.md).
+- **The route:** first check who has room ([fit, then room](guidance/model-choice.md#who-delivers-and-who-reviews)).
+  A native subagent when the host offers the chosen model. Another provider, a command-line worker or a job
+  that must outlive this session follows [model jobs](model-jobs.md); one that edits runs through
+  [its own copy](model-jobs.md#an-editing-worker-gets-its-own-copy).
 - **The brief is the complete step.** Add only what this helper still lacks: the absolute project root, the
   results it depends on, its tools and permissions, where to put its answer. Name those additions apart from
   the step, and don't rewrite the step. With no step, write the brief: outcome, sources, the contribution,

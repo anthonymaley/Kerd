@@ -14,6 +14,8 @@ chat has already exhausted its memory. The chat remains the control surface;
 the managed decision sessions own the continuing work. Small work still belongs
 inline when a managed loop would add needless cost. Do not silently substitute
 this route for a named provider, existing partner, or an incompatible authority.
+It does not yet follow the staffing rules of 2026-12-24: Codex builds, one fixed reviewer reviews, and it
+neither reads allowances nor waits for a reset. Say so before starting it.
 
 ## Prepare once
 
