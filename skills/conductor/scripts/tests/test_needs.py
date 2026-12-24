@@ -150,6 +150,13 @@ class NeedsTest(unittest.TestCase):
             self.assertEqual(show(linked, "never-set"), "")
             self.assertEqual(run("set", "--project", linked, "Local label", session="s").returncode, 0)
             self.assertEqual(show(linked, "s"), "Local label\n")
+            # A label that can be shown from anywhere must also be answered from anywhere.
+            self.assertEqual(show(sibling, "s"), "Local label\n")
+            self.assertEqual(run("clear", "--project", main, session="s").returncode, 0)
+            for checkout in (main, linked, sibling):
+                self.assertEqual(show(checkout, "s"), "")
+            self.assertEqual(show(main, "other"), "Someone else's label\n")
+            self.assertEqual(show(separate, "foreign"), "Different repository\n")
 
     def test_asks_only_contiguous_table_and_case(self):
         text = "## NOW\n\n### Asks\n\n" + HEAD + "| a | First | | | | | | |\n\nstray\n| b | Not mine | | | | | | |\n"

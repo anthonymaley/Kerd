@@ -206,6 +206,16 @@ def session_label(project, session, *, full=False):
     return "", None
 
 
+def forget_label(project, session, keep=None):
+    """Remove this session's label wherever `session_label` would find it, so an answered one can't come back
+    after the session moved to another checkout of the repository."""
+    _, gitdir = find_git(project)
+    for directory in label_git_dirs(gitdir):
+        path = os.path.join(directory, "kerd", "needs-you", session_file(session))
+        if os.path.isfile(path) and not (keep and os.path.samefile(path, keep)):
+            os.remove(path)
+
+
 def read_labels(project, session="", *, full=False):
     """This session's label only: <git dir>/kerd/needs-you/<file for the id>. No id, no label.
     (An old single `needs-you` file cannot be attributed to a session, so it is ignored.)"""
@@ -294,8 +304,7 @@ def main(argv=None):
             base = needs_base(args.project)
             if not base:
                 return 1 if args.cmd == "set" else 0
-            keep = session_file(raw)
-            mine = os.path.join(base, keep)
+            mine = os.path.join(base, session_file(raw))
             if args.cmd == "set":
                 label = clean(args.label, STORED_LABEL_MAX)
                 if not label:
@@ -305,8 +314,7 @@ def main(argv=None):
                 os.makedirs(base, exist_ok=True)
                 with open(mine, "w", encoding="utf-8") as f:
                     f.write(label + "\n")
-            elif os.path.isfile(mine):
-                os.remove(mine)
+            forget_label(args.project, raw, keep=mine if args.cmd == "set" else None)
         else:
             project, session = args.project, args.session
             if args.status_json:

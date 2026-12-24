@@ -881,6 +881,19 @@ if [ "$?" -eq 0 ]; then echo "Git cannot read this project" >&2; exit 128; fi
         self.assertEqual([board.project_line(r, False, 80, self.now) for r in rows], [
             "  older · Keep the original date? · 2d", "  newer · Publish the list? · 5h"])
 
+    def test_a_file_that_may_hold_a_question_but_cannot_be_read_names_the_project(self):
+        tasks, runs = self.repo("tasks"), self.repo("runs")
+        self.file(tasks / "TODO.md", "# TODO\n").chmod(0)
+        self.file(runs / ".git/kerd-runs/broken.json", "{")
+        self.file(self.index, json.dumps([str(tasks), str(runs), str(self.repo("fine"))]))
+        *_, unread = self.projects.read([], self.home, self.index, self.now)
+        self.assertEqual([path.name for path in unread], ["runs", "tasks"])
+
+    def test_a_late_failed_collection_counts_from_the_failure(self):
+        job = {"state": "uncertain", "stopped": "collecting", "returned_at": "2026-12-20T10:00:00+00:00"}
+        self.assertEqual(board.job_view_time(job, self.now), self.now)
+        self.assertLess(board.job_view_time(job | {"stopped": None}, self.now), self.now - board.DAY)
+
     def test_an_ask_from_a_worktree_names_the_folder_with_the_table(self):
         main = self.repo("main")
         self.git(main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "init", "--allow-empty")

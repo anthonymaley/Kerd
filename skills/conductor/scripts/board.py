@@ -351,12 +351,17 @@ def run_alive(path):
     return False
 
 
-def run_records(folder):
+def run_records(folder, trouble=None):
+    """Every readable run record. `trouble` collects the ones that exist but can't be read."""
     for path in folder.glob("*.json"):
         try:
             modified = path.stat().st_mtime
             record = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
         except (OSError, ValueError, RecursionError):
+            if trouble is not None:
+                trouble.append(path)
             continue
         if not isinstance(record, dict) or not isinstance(record.get("state"), str) or not record["state"]:
             continue
@@ -595,7 +600,7 @@ def open_folder(path):
     return path.is_dir() and os.access(path, os.R_OK | os.X_OK)
 
 
-def ask_table(folder):
+def ask_table(folder, trouble):
     """The nearest Asks table used by needs.py, with its folder and file time."""
     top, _ = needs.find_git(folder)
     current = folder
@@ -606,8 +611,10 @@ def ask_table(folder):
                 text = stream.read()
                 if re.search(r"^###\s+Asks\s*$", text, re.M):
                     return list(needs.ask_rows(text)), current, os.fstat(stream.fileno()).st_mtime
-        except OSError:
+        except (FileNotFoundError, NotADirectoryError):
             pass
+        except OSError:
+            trouble.append(path)
         if top is None or str(current) == top or current == current.parent:
             return [], folder, None
         current = current.parent
@@ -646,9 +653,9 @@ class ProjectRow:
     details: tuple = ()
 
 
-def all_run_details(store, waits, activity, now):
+def all_run_details(store, waits, activity, now, trouble):
     active = []
-    for path, run, changed in run_records(store.common / "kerd-runs"):
+    for path, run, changed in run_records(store.common / "kerd-runs", trouble):
         plan = run.get("plan") if isinstance(run.get("plan"), dict) else {}
         title = plan.get("title") or "Untitled run"
         starting = run["state"] == "starting" and now - changed < 10
@@ -688,7 +695,8 @@ def all_run_details(store, waits, activity, now):
 
 
 def job_view_time(job, fallback):
-    if job["state"] in ("passed", "check_failed", "out_of_bounds") or job.get("collected_at"):
+    if (job["state"] in ("passed", "check_failed", "out_of_bounds") or job.get("collected_at")
+            or job.get("stopped") == "collecting"):
         return fallback
     ended = timestamp(job.get("returned_at"))
     if ended is not None:
@@ -705,7 +713,7 @@ def job_view_time(job, fallback):
     return fallback
 
 
-def project_rows(store, folders, sessions, home, now):
+def project_rows(store, folders, sessions, home, now, trouble):
     waits, activity, details, labeled = [], [], [], set()
     seen_asks = set()
     old = busy = running = 0
@@ -729,7 +737,7 @@ def project_rows(store, folders, sessions, home, now):
                           label_at if label_at is not None else at, (detail,)))
 
     for folder in folders:
-        questions, source, at = ask_table(folder)
+        questions, source, at = ask_table(folder, trouble)
         for text, asked in questions:
             question = needs.clean(text, None)
             key = question.casefold()
@@ -741,7 +749,7 @@ def project_rows(store, folders, sessions, home, now):
 
     run = ""
     if store.common is not None:
-        for job in store.list(fields=("returned_at", "collected_at", "git_dir")):
+        for job in store.list(fields=("returned_at", "collected_at", "git_dir", "stopped")):
             at = modified(store.state / (job["id"] + ".json"))
             at = job_view_time(job, timestamp(job["created_at"]) if at is None else at)
             if at is not None:
@@ -751,7 +759,7 @@ def project_rows(store, folders, sessions, home, now):
             if rank == 0 and (at is None or now - at <= DAY):
                 label = f"{job['name'] or job['id']} {state}"
                 waits.append((("job", job["id"]), label, at, ()))
-        run = all_run_details(store, waits, activity, now)
+        run = all_run_details(store, waits, activity, now, trouble)
 
     work = ["session busy" if busy == 1 else f"{busy} sessions busy"] if busy else []
     if running:
@@ -844,17 +852,20 @@ class Projects:
                 break
             project_folders = sorted(folders[root])
             project_sessions = grouped.get(root, {}).values()
+            trouble = []
             try:
-                found, old = project_rows(store, project_folders, project_sessions, home, now)
+                found, old = project_rows(store, project_folders, project_sessions, home, now, trouble)
             except ERRORS:
                 unread.add(root)
                 if store.common is None:
                     continue
                 stores[root] = ViewJobs(root, plain_folder=True)
                 try:
-                    found, old = project_rows(stores[root], project_folders, project_sessions, home, now)
+                    found, old = project_rows(stores[root], project_folders, project_sessions, home, now, trouble)
                 except ERRORS:
                     continue
+            if trouble:
+                unread.add(root)
             rows.extend(found)
             old_sessions += old
             old_projects += bool(old)

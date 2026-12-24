@@ -83,8 +83,8 @@ def cancellable_git(command, env, timeout, cancel):
     except BaseException:
         try:
             os.killpg(child.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        except (ProcessLookupError, PermissionError):
+            pass  # macOS refuses the signal when the group is already exiting.
         try:
             child.wait(timeout=0.5)
         except subprocess.TimeoutExpired:
