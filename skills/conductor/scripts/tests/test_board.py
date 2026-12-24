@@ -43,7 +43,7 @@ SAMPLE_DETAIL = SAMPLE_ROWS[0] | {
     "role": "Builder", "folder": "/work/river/export", "changed": ["records.py", "test_records.py"],
     "checks": ["python3 test_records.py"], "check_results": [{"command": "python3 test_records.py", "exit_code": 1}],
     "reply": "The export writes a single file.\nOne check found a missing field.\nThe patch is ready.",
-    "person_notes": [{"text": "Keep the original field name."}],
+    "conductor_notes": [{"text": "Keep the original field name."}],
 }
 SAMPLE_CAPACITY = "Claude 34% · Codex 61% · Gemini 36%, save it"
 
@@ -60,7 +60,7 @@ class TextTests(unittest.TestCase):
         ])
         self.assertEqual([r["id"] for r in rows],
                          ["outside", "failed", "checks", "bad", "starting", "running", "back", "done"])
-        self.assertEqual(board.heading("River", rows, 100), "River · 2 running · 4 needs attention · 2 done")
+        self.assertEqual(board.heading("River", rows, 100), "River · 2 running · 4 needs attention · 1 back · 1 done")
         labels = [board.job_line(r, False, 100) for r in rows]
         for line, label in zip(labels, ("went outside its files", "failed", "checks failed", "unclear",
                                         "starting", "running", "back (not checked yet)", "done")):
@@ -75,7 +75,8 @@ class TextTests(unittest.TestCase):
                                            SAMPLE_CAPACITY, "", width, 24)
                 self.assertTrue(all(board.width_of(line) <= width for line in lines), lines)
                 self.assertEqual(len(lines), 24)
-                for part in ("2 running", "1 needs attention", "2 done"):
+                attention = "1 needs attention" if width >= 50 else "1 attention"
+                for part in ("2 running", attention, "1 back", "1 done"):
                     self.assertIn(part, lines[0])
                 self.assertIn("Claude 34%", lines[1])
                 self.assertIn("Codex 61%", lines[1])
@@ -119,7 +120,7 @@ class TextTests(unittest.TestCase):
         self.assertEqual(view.selected, 1)
         store.status.assert_called_with("chosen")
         lines = board.screen_lines("River", view.rows, 1, view.job, "reading…", "", 50, 8)
-        self.assertTrue(any(line.startswith(">> running · chosen") for line in lines))
+        self.assertTrue(any(line.startswith(">* running · chosen") for line in lines))
 
     def test_a_capacity_read_runs_away_from_the_view_and_is_throttled(self):
         started, finish = threading.Event(), threading.Event()
@@ -234,6 +235,48 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), old)
         self.assertFalse(self.store.path(job_id, ".lock").exists())
 
+    def test_damaged_notes_are_named_on_the_row_and_job_state_stays_readable(self):
+        job_id = self.record()
+        self.store.path(job_id, ".notes").write_text("[")
+        view = board.ViewJobs(self.project)
+        row, = view.list()
+        self.assertEqual(row["state"], "returned")
+        self.assertIn("Notes can't be read", board.job_line(row, True, 40))
+        board_view = board.Board(view)
+        board_view.refresh()
+        self.assertIn(job_id, board_view.job["notes_error"])
+
+    def test_view_rechecks_the_runner_during_the_result_grace_without_sleeping(self):
+        for name in ("finishing", "interrupted"):
+            self.record(name=name, state="running", returned_at=None)
+            runner = self.store.common / "cross-llm" / "requests" / name / "result.json"
+            runner.parent.mkdir(parents=True)
+            board.ask.save(runner, {"status": "running"})
+        view = board.ViewJobs(self.project)
+        with mock.patch.object(board.time, "monotonic", return_value=100) as clock, \
+                mock.patch.object(board.time, "sleep", side_effect=AssertionError("the view cannot sleep per job")):
+            self.assertEqual([row["state"] for row in view.list()], ["running", "running"])
+            self.assertAlmostEqual(view.next_refresh(100), 100.05)
+            clock.return_value = 100.25
+            board.ask.save(self.store.common / "cross-llm" / "requests" / "finishing" / "result.json",
+                           {"status": "completed"})
+            states = {row["id"]: row["state"] for row in view.list()}
+            self.assertEqual(states, {"finishing": "returned", "interrupted": "running"})
+            clock.return_value = 100.5
+            self.assertEqual(view.status("interrupted")["state"], "uncertain")
+            self.assertEqual(view.next_refresh(100.5), 102.5)
+
+    def test_hup_and_term_exit_through_curses_and_capacity_cleanup(self):
+        for sig in (signal.SIGHUP, signal.SIGTERM):
+            with self.subTest(signal=sig):
+                view = board.Board(board.ViewJobs(self.project))
+                previous = signal.getsignal(sig)
+                with mock.patch.object(board.curses, "wrapper", side_effect=lambda *_: signal.raise_signal(sig)), \
+                        mock.patch.object(view.capacity, "close") as close:
+                    self.assertIsNone(view.run())
+                    close.assert_called_once()
+                self.assertIs(signal.getsignal(sig), previous)
+
     def test_window_outside_tmux_prints_one_shell_quoted_command(self):
         output = board.board_window(self.project)
         self.assertEqual(shlex.split(output), [sys.executable, "-B", str(board.SCRIPT), "--project", str(self.project)])
@@ -270,7 +313,7 @@ class ProjectTests(unittest.TestCase):
             self.assertIn(f"{self.project}\nresume\ntest-session\n--sandbox\nworkspace-write", worker.stdout)
             self.assertIn(board.PROMPT, worker.stdout)
             self.assertIn("Use this.\nKeep the field.\nSend this to Conductor? y/n", worker.stdout)
-            notes = self.store.load(job_id).get("person_notes", [])
+            notes = self.store.read_notes(job_id)
             self.assertEqual([note["text"] for note in notes], [] if answer == "n" else ["Use this.\nKeep the field."])
 
     def test_note_can_be_skipped_without_confirming(self):
@@ -279,6 +322,119 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(board.ask_note(self.project, job_id), "")
         read.assert_called_once_with(board.PROMPT + "\n")
         self.assertNotIn("person_notes", self.store.load(job_id))
+
+    def test_flush_reports_and_discards_an_unterminated_pasted_line(self):
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        original = termios.tcgetattr(slave)
+        os.write(master, b"extra without Enter")
+        with mock.patch.object(board.sys.stdin, "fileno", return_value=slave):
+            self.assertTrue(board.flush_input())
+            self.assertFalse(board.flush_input())
+        self.assertEqual(termios.tcgetattr(slave), original)
+
+    def test_note_names_job_validates_confirmation_and_retries_the_same_text(self):
+        job_id = self.record()
+        answers = ["first\nsecond\nextra", "maybe", "YeS", "yes"]
+        with mock.patch.object(board.Jobs, "note", autospec=True) as save, \
+                mock.patch("builtins.input", side_effect=answers) as read, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            save.side_effect = [OSError("disk full"), {"text": "first\nsecond"}]
+            self.assertEqual(board.ask_note(self.project, job_id), "Sent to Conductor.")
+        self.assertEqual([c.args[2] for c in save.call_args_list], ["first\nsecond"] * 2)
+        self.assertIn("export", output.getvalue())
+        self.assertIn("left out", output.getvalue())
+        self.assertIn("disk full", output.getvalue())
+        self.assertEqual(sum("Send this" in c.args[0] for c in read.call_args_list), 2)
+        with mock.patch("builtins.input", side_effect=["hello", "", "NO"]), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(board.ask_note(self.project, job_id), "Not sent.")
+        with mock.patch("builtins.input", side_effect=["x" * 2001, ""]) as read, contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(ValueError, "2,000"):
+                board.ask_note(self.project, job_id)
+            self.assertEqual(read.call_count, 2)
+
+    def test_converse_does_not_raise_keyboard_interrupt_in_its_parent(self):
+        job_id = self.record()
+        real = subprocess.run
+
+        def run(command, **kwargs):
+            if command != ["worker"]:
+                return real(command, **kwargs)
+            self.assertIsNot(signal.getsignal(signal.SIGINT), signal.SIG_IGN)
+            signal.raise_signal(signal.SIGINT)
+            finished.append(True)
+            return real([sys.executable, "-I", "-B", "-c",
+                         "import signal; assert signal.getsignal(signal.SIGINT) != signal.SIG_IGN"], **kwargs)
+        finished = []
+        with mock.patch.object(board.subprocess, "run", side_effect=run), mock.patch.object(board, "ask_note"):
+            board.converse(self.project, job_id, str(self.project), ["worker"])
+        self.assertEqual(finished, [True])
+
+    def test_window_bootstraps_ignore_modules_in_the_starting_folder(self):
+        self.fake_tmux()
+        job_id = self.record()
+        board.window_conversation(self.project, job_id, job_id, str(self.project), ["/bin/sh", "-c", ":"])
+        new = json.loads((self.area / "tmux.log").read_text().splitlines()[-1])
+        (self.project / "json.py").write_text("raise RuntimeError('loaded working-directory json')")
+        done = subprocess.run(new[new.index("--") + 1:], cwd=self.project, input="\n", text=True,
+                              capture_output=True, timeout=8)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(board.PROMPT, done.stdout)
+        payload = json.loads(new[-1])
+        self.assertIn("-I", payload[:3])
+        direct = subprocess.run(payload, cwd=self.project, input="\n", text=True, capture_output=True, timeout=8)
+        self.assertEqual(direct.returncode, 0, direct.stderr)
+
+    def test_conversation_lock_refuses_a_second_process_while_notes_still_work(self):
+        self.fake_tmux()
+        job_id = self.record()
+        self.script("worker", "echo started\nread line\n")
+        board.window_conversation(self.project, job_id, job_id, str(self.project), ["worker"])
+        new = json.loads((self.area / "tmux.log").read_text().splitlines()[-1])
+        command = new[new.index("--") + 1:]
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as first:
+            try:
+                self.assertTrue(select.select([first.stdout], [], [], 8)[0])
+                self.assertEqual(first.stdout.readline(), "started\n")
+                child = subprocess.run(command, input="\n", text=True, capture_output=True, timeout=8)
+                self.assertIn("already open", child.stdout)
+                self.assertNotIn("started", child.stdout)
+                with self.assertRaisesRegex(board.ask.Busy, "already open"):
+                    board.check_conversation(self.store, job_id)
+                with self.assertRaisesRegex(board.ask.Busy, "already open"):
+                    board.converse(self.project, job_id, str(self.project), ["/bin/sh", "-c", ":"])
+                self.store.note(job_id, "Still able to write")
+                with self.store.lock(job_id, wait=0):
+                    self.assertIsNone(first.poll())
+                first.communicate("\n\n", timeout=8)
+                self.assertEqual(first.returncode, 0)
+            finally:
+                if first.poll() is None:
+                    first.kill()
+        with mock.patch("builtins.input", return_value=""), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(board.converse(self.project, job_id, str(self.project), ["/bin/sh", "-c", ":"]), "")
+
+    def test_tmux_conversation_start_error_waits_for_enter(self):
+        self.fake_tmux()
+        job_id = self.record()
+        board.window_conversation(self.project, job_id, job_id, str(self.project), ["/nonexistent-worker"])
+        new = json.loads((self.area / "tmux.log").read_text().splitlines()[-1])
+        with subprocess.Popen(new[new.index("--") + 1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True) as child:
+            try:
+                if select.select([child.stdout], [], [], 8)[0]:
+                    first = child.stdout.readline()
+                else:
+                    self.fail("No error printed")
+                self.assertIn("couldn't start", first)
+                self.assertIsNone(child.poll())
+                self.assertIn("Press Enter", child.stdout.read(len("Press Enter")))
+                child.communicate("\n", timeout=8)
+                self.assertEqual(child.returncode, 2)
+            finally:
+                if child.poll() is None:
+                    child.kill()
 
     def test_real_curses_draws_resizes_handles_open_errors_and_leaves_on_q(self):
         active = self.record(name="active", state="running", returned_at=None, reply=None)
@@ -336,13 +492,17 @@ class ProjectTests(unittest.TestCase):
         see(b"active")
         os.write(master, b"j\r")
         see(b"Conversation resumed")
-        see(board.PROMPT.encode())
+        see(b"What did you decide?")
         os.write(master, b"\n")
         output.clear()
         see(b"active")
         os.write(master, b"n")
-        see(board.PROMPT.encode())
-        os.write(master, b"Keep the original format.\n\ny\n")
+        see(b"What did you decide?")
+        os.write(master, b"Keep the original format.\nUse this version.\nyes\nq\n")
+        see(b"Extra input was left out.")
+        see(b"Send this to Conductor? y/n")
+        self.assertEqual(self.store.read_notes("back"), [])
+        os.write(master, b"y\nq\n")
         see(b"Sent to Conductor.")
         output.clear()
         os.write(master, b"q")
@@ -352,8 +512,8 @@ class ProjectTests(unittest.TestCase):
         except subprocess.TimeoutExpired:
             self.fail(output.decode(errors="replace"))
         self.assertEqual(self.store.load(active)["state"], "running")
-        self.assertEqual([note["text"] for note in self.store.load("back")["person_notes"]],
-                         ["Keep the original format."])
+        self.assertEqual([note["text"] for note in self.store.read_notes("back")],
+                         ["Keep the original format.\nUse this version."])
 
 
 if __name__ == "__main__":

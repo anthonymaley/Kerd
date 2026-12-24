@@ -11,19 +11,28 @@ import math
 import os
 from pathlib import Path
 import re
+import select
 import shlex
+import signal
 import subprocess
 import sys
+import termios
 import threading
 import time
 import unicodedata
 
+try:
+    import readline  # noqa: F401  (enables editing in input())
+except ImportError:
+    pass
+
 import capacity
-from jobs import GIT_PLACE, Jobs, ask
+from jobs import GIT_PLACE, NOTE_LIMIT, Jobs, ask
 
 SCRIPT = Path(__file__).resolve()
 SEPARATOR = " · "
 REDRAW = 2
+RESULT_GRACE = 0.5
 CAPACITY_INTERVAL = 300
 WINDOW_NAME = "kerd jobs"
 WINDOW_OPTION = "@kerd-jobs-project"
@@ -35,7 +44,7 @@ STATES = {
     "out_of_bounds": (0, "!", "went outside its files"),
     "failed": (0, "!", "failed"),
     "uncertain": (0, "?", "unclear"),
-    "running": (1, ">", "running"),
+    "running": (1, "*", "running"),
     "preparing": (1, "+", "starting"),
     "returned": (2, "~", "back (not checked yet)"),
     "passed": (3, "=", "done"),
@@ -44,6 +53,10 @@ STATES = {
 
 class ViewJobs(Jobs):
     """Use Jobs' state transitions and open checks without saving a refresh."""
+
+    def __init__(self, project):
+        super().__init__(project)
+        self.finishing = {}
 
     def save(self, job, **changes):
         job.update(changes)
@@ -83,19 +96,32 @@ class ViewJobs(Jobs):
 
         worker = read()
         if worker["status"] not in ("starting", "running"):
+            self.finishing.pop(job_id, None)
             return worker
         try:
             with (state / "sessions" / (job_id + ".lock")).open("rb") as session:
                 fcntl.flock(session, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
+            self.finishing.pop(job_id, None)
             return worker
         except FileNotFoundError:
             pass
         # The runner releases its lock just before writing its final result.
         worker = read()
-        if worker["status"] in ("starting", "running"):
-            return {**worker, "status": "interrupted", "error": "The worker's process is gone"}
-        return worker
+        if worker["status"] not in ("starting", "running"):
+            self.finishing.pop(job_id, None)
+            return worker
+        now = time.monotonic()
+        deadline = self.finishing.setdefault(job_id, now + RESULT_GRACE)
+        if deadline is not None and now < deadline:
+            return worker
+        self.finishing[job_id] = None
+        return {**worker, "status": "interrupted", "error": "The worker's process is gone"}
+
+    def next_refresh(self, now):
+        deadline = min((deadline for deadline in self.finishing.values() if deadline is not None and deadline > now),
+                       default=None)
+        return min(deadline, now + 0.05) if deadline is not None else now + REDRAW
 
     @staticmethod
     def seconds(job):
@@ -156,11 +182,17 @@ def ordered(rows):
 
 def heading(project, rows, width):
     groups = [state_of(row)[0] for row in rows]
-    counts = [f"{groups.count(1)} running", f"{groups.count(0)} needs attention",
-              f"{groups.count(2) + groups.count(3)} done"]
+    counts = [f"{groups.count(1)} running", f"{groups.count(0)} needs attention"]
+    if back := groups.count(2):
+        counts.append(f"{back} back")
+    counts.append(f"{groups.count(3)} done")
     totals = SEPARATOR.join(counts)
     room = width - width_of(totals + SEPARATOR)
     if room < 2:
+        totals = "·".join(counts)
+        room = width - width_of(totals + SEPARATOR)
+    if room < 2 and back:
+        counts[1] = f"{groups.count(0)} attention"
         totals = "·".join(counts)
         room = width - width_of(totals + SEPARATOR)
     return clip(clip(project, room) + SEPARATOR + totals if room > 0 else totals, width)
@@ -182,6 +214,11 @@ def job_line(row, chosen, width):
     _, mark, label = state_of(row)
     prefix = f"{'>' if chosen else ' '}{mark} {label}{SEPARATOR}"
     name = plain(row["name"] or row["id"])
+    if row.get("notes_error"):
+        warning = SEPARATOR + "Notes can't be read"
+        if width_of(prefix + warning) >= width:
+            prefix = prefix[:3]
+        return clip(prefix + clip(name, width - width_of(prefix + warning)) + warning, width)
     duration = elapsed(row["seconds"])
     why = plain(row["why"] or row["detail"] or "")
     who = worker_name(row)
@@ -222,7 +259,7 @@ def detail_lines(job, width, height):
     if job.get("check_results") is None:
         checks = [f"not run · {plain(c)}" for c in job.get("checks", [])]
     reply = (job.get("reply") or "").splitlines()[:3]
-    notes = items(job.get("person_notes"))
+    notes = items(job.get("conductor_notes"))
     note = notes[-1]["text"].splitlines() if notes else []
     worker = labeled("Worker", worker_name(job))
     duration = elapsed(job.get("seconds"))
@@ -240,6 +277,8 @@ def detail_lines(job, width, height):
     ]
     if note:
         groups.append([labeled("Note", note[0]), *["      " + line for line in note[1:]]])
+    if job.get("notes_error"):
+        groups.append([job["notes_error"]])
     if job.get("detail"):
         groups.insert(2 + len(worker_lines), [labeled("Status", job["detail"])])
     extra, lines = max(0, height - len(groups)), []
@@ -345,7 +384,12 @@ def new_window(session, name, command, detached=False):
     launch = "import json, os, sys; args = json.loads(sys.argv[1]); os.execv(args[0], args)"
     focus = ["-d"] if detached else []
     return tmux("new-window", *focus, "-P", "-F", "#{window_id}", "-t", session + ":", "-n", name,
-                "--", sys.executable, "-B", "-c", launch, json.dumps(command))
+                "--", sys.executable, "-I", "-B", "-c", launch, json.dumps(command))
+
+
+def window_command(action, *args):
+    launch = "import sys; sys.path.insert(0, sys.argv.pop(1)); from board import run_window; sys.exit(run_window(*sys.argv[1:]))"
+    return [sys.executable, "-I", "-B", "-c", launch, str(SCRIPT.parent), action, *args]
 
 
 def board_window(project):
@@ -363,7 +407,7 @@ def board_window(project):
         tags = tmux("list-windows", "-t", session, "-F", "#{" + WINDOW_OPTION + "}").splitlines()
         if tag in tags:
             return "The board is already open in this tmux session."
-        window = new_window(session, WINDOW_NAME, command, detached=True)
+        window = new_window(session, WINDOW_NAME, window_command("board", *command[-2:]), detached=True)
         tmux("set-option", "-w", "-t", window, WINDOW_OPTION, tag)
     finally:
         os.close(fd)
@@ -378,41 +422,140 @@ def opened_command(opened):
     return parts[3:]
 
 
+def flush_input():
+    """Discard terminal typeahead, including a pasted line without its final Enter."""
+    try:
+        fd = sys.stdin.fileno()
+        if not os.isatty(fd):
+            return False
+        original = termios.tcgetattr(fd)
+        if original[3] & termios.ICANON:
+            mode = original[:]
+            mode[3] &= ~termios.ICANON
+            mode[6] = original[6][:]
+            mode[6][termios.VMIN] = 1
+            mode[6][termios.VTIME] = 0
+            termios.tcsetattr(fd, termios.TCSANOW, mode)
+        try:
+            waiting = bool(select.select([fd], [], [], 0)[0])
+            termios.tcflush(fd, termios.TCIFLUSH)
+            return waiting
+        finally:
+            if original[3] & termios.ICANON:
+                termios.tcsetattr(fd, termios.TCSANOW, original)
+                termios.tcflush(fd, termios.TCIFLUSH)
+    except (OSError, ValueError, termios.error):
+        pass
+    return False
+
+
+def yes_no(question):
+    while True:
+        flush_input()
+        answer = input(question + " ").strip().lower()
+        if answer in ("y", "yes", "n", "no"):
+            return answer in ("y", "yes")
+        print("Please answer yes or no.")
+
+
 def ask_note(project, job_id):
     try:
+        store = Jobs(project)
+        print(plain(store.load(job_id)["name"]))
         first = input(PROMPT + "\n")
         if not first.strip():
+            if flush_input() or first.count("\n") >= 2:
+                return "Not sent. The first line was empty and extra input was left out."
             return ""
-        second = input("Second line, or press Enter to finish.\n")
-        message = "\n".join(plain(line) for line in (first, second) if line.strip())
+        lines = first.split("\n")
+        if len(lines) == 1:
+            lines.extend(input("Second line, or press Enter to finish.\n").split("\n"))
+        message = "\n".join(plain(line) for line in lines[:2]).rstrip("\n")
+        queued = flush_input()
         print("\n" + message)
-        if input("Send this to Conductor? y/n ").strip().lower() != "y":
-            return ""
-        Jobs(project).note(job_id, message)
-        return "Sent to Conductor."
+        if len(lines) > 2 or queued:
+            print("Only the first two lines will be sent. Extra input was left out.")
+        if not message.strip():
+            return "Not sent."
+        if len(message) > NOTE_LIMIT:
+            raise ValueError("A note can have at most 2,000 characters.")
+        if not yes_no("Send this to Conductor? y/n"):
+            return "Not sent."
+        while True:
+            try:
+                store.note(job_id, message)
+                return "Sent to Conductor."
+            except ERRORS as error:
+                print(plain(f"Couldn't save the note. {error}"))
+                if not yes_no("Try saving again? y/n"):
+                    return "Not sent."
     except (EOFError, KeyboardInterrupt):
         return ""
-    except ERRORS as error:
-        return str(error)
+
+
+def check_conversation(store, job_id):
+    try:
+        with store.path(job_id, ".open").open("rb") as stream:
+            fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        pass
+    except BlockingIOError:
+        raise ask.Busy("This conversation is already open.") from None
 
 
 def converse(project, job_id, folder, command):
+    store = Jobs(project)
     try:
-        subprocess.run(command, cwd=folder, check=False)
-    except KeyboardInterrupt:
-        pass
-    except OSError as error:
-        return f"The conversation couldn't start: {error}"
+        with ask.exclusive(store.path(job_id, ".open")):
+            previous = signal.signal(signal.SIGINT, lambda *_: None)
+            try:
+                result = subprocess.run(command, cwd=folder, check=False)
+            except OSError as error:
+                raise RuntimeError(f"The conversation couldn't start: {error}") from None
+            finally:
+                signal.signal(signal.SIGINT, previous)
+    except ask.Busy:
+        raise ask.Busy("This conversation is already open.") from None
+    if result.returncode not in (0, -signal.SIGINT, 130):
+        raise RuntimeError(f"The conversation ended with exit code {result.returncode}.")
     return ask_note(project, job_id)
 
 
 def window_conversation(project, job_id, name, folder, command):
-    launch = "import sys; sys.path.insert(0, sys.argv.pop(1)); from board import converse; print(converse(*sys.argv[1:4], sys.argv[4:]))"
     # Job names normally meet Jobs.start's name rule. Keep tmux format syntax out of a damaged name.
     title = re.sub(r"[^A-Za-z0-9_-]", "_", name) or job_id
     new_window(tmux_session(), title,
-               [sys.executable, "-B", "-c", launch, str(SCRIPT.parent), str(project), job_id, folder, *command])
+               window_command("conversation", str(project), job_id, folder, *command))
     return f"Opened {name} in tmux."
+
+
+def wait_to_close():
+    flush_input()
+    try:
+        input("Press Enter to close this window. ")
+    except (EOFError, KeyboardInterrupt):
+        pass
+
+
+def run_window(action, *args):
+    if action == "board":
+        code = main(list(args))
+        if code == 2:
+            wait_to_close()
+        return code
+    try:
+        message = converse(*args[:3], args[3:])
+        if message:
+            print(message)
+        return 0
+    except ERRORS as error:
+        print(plain(error), flush=True)
+        wait_to_close()
+        return 2
+
+
+class LeaveBoard(Exception):
+    pass
 
 
 class Board:
@@ -432,6 +575,11 @@ class Board:
             self.job = self.store.status(row["id"]) | {"seconds": row["seconds"]}
         except ERRORS as error:
             self.job = {"detail": str(error)}
+            return
+        try:
+            self.job["conductor_notes"] = self.store.read_notes(row["id"])
+        except ValueError as error:
+            self.job["notes_error"] = str(error)
 
     def refresh(self):
         chosen = self.rows[self.selected]["id"] if self.rows else None
@@ -450,7 +598,7 @@ class Board:
             now = time.monotonic()
             if now >= again:
                 self.refresh()
-                again = now + REDRAW
+                again = self.store.next_refresh(now)
             height, width = window.getmaxyx()
             lines = screen_lines(self.store.root.name, self.rows, self.selected, self.job,
                                  self.capacity.poll(now), self.message, width, height)
@@ -478,6 +626,7 @@ class Board:
                 row = self.rows[self.selected]
                 job_id = row["id"]
                 try:
+                    check_conversation(self.store, job_id)
                     opened = self.store.open(job_id)
                     command = opened_command(opened)
                     if not os.environ.get("TMUX"):
@@ -489,11 +638,25 @@ class Board:
                     self.message = "This job " + reason[len(prefix):] if reason.startswith(prefix) else reason
 
     def run(self):
+        def leave(*_):
+            raise LeaveBoard
+
+        signals = (signal.SIGHUP, signal.SIGTERM)
+        previous = {sig: signal.signal(sig, leave) for sig in signals}
         try:
             while (action := curses.wrapper(self.view)) is not None:
                 run, arguments = action
-                self.message = run(*arguments)
+                try:
+                    self.message = run(*arguments)
+                except ERRORS as error:
+                    self.message = str(error)
+                finally:
+                    flush_input()
+        except LeaveBoard:
+            pass
         finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
             self.capacity.close()
 
 

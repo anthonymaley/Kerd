@@ -2,7 +2,7 @@
 """Worker jobs: each in its own copy, inside its limits, on one record for the project."""
 
 import argparse
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager
 from datetime import datetime
 import fcntl
 import json
@@ -25,6 +25,7 @@ RULE_FILES = ("CLAUDE.md", "AGENTS.md", "CONTEXT.md")
 JOB_MINUTES = 60
 CHECK_SECONDS = 900  # each check
 TAIL_LINES = 20
+NOTE_LIMIT = 2000
 LINK, REPOSITORY = "120000", "160000"  # git's file modes
 # What a readable record holds. Others are looked up only once they have been set.
 FIELDS = {**dict.fromkeys(("id", "name", "provider", "model", "effort", "role", "why", "state", "project",
@@ -192,11 +193,6 @@ class Jobs:
         if not isinstance(job, dict) or job.get("id") != job_id or not all(
                 field in job and isinstance(job[field], kind) for field, kind in FIELDS.items()):
             raise ValueError(f"The record of job {job_id} is damaged")
-        notes = job.get("person_notes", [])
-        if not isinstance(notes, list) or not all(
-                isinstance(note, dict) and isinstance(note.get("text"), str) and isinstance(note.get("at"), str)
-                and "read_at" in note and isinstance(note["read_at"], (str, type(None))) for note in notes):
-            raise ValueError(f"The notes of job {job_id} are damaged")
         return job
 
     def save(self, job, **changes):
@@ -314,7 +310,7 @@ class Jobs:
                "project": str(self.root), "folder": str(copy if write else self.root), "write": write,
                "allow": allow, "checks": checks, "context": context, "base": commit,
                "timeout_minutes": timeout, "branch": f"kerd-job/{job_id}" if write else None,
-               "git_dir": None, "check_copy": None, "notes": [], "person_notes": [],
+               "git_dir": None, "check_copy": None, "notes": [],
                "created_at": ask.now(), "returned_at": None, "session_id": None, "worker_status": None,
                "reply": None, "stopped": None, "collecting": False}
         with self.lock(job_id):
@@ -567,44 +563,70 @@ class Jobs:
 
     # Looking
 
+    def read_notes(self, job_id):
+        try:
+            source = self.path(job_id, ".notes").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError):
+            raise ValueError(f"The notes of job {job_id} can't be read") from None
+        try:
+            notes = json.loads(source)
+        except (ValueError, RecursionError):
+            notes = None
+        if not isinstance(notes, list) or not all(
+                isinstance(note, dict) and isinstance(note.get("text"), str) and isinstance(note.get("at"), str)
+                and "read_at" in note and isinstance(note["read_at"], (str, type(None))) for note in notes):
+            raise ValueError(f"The notes of job {job_id} can't be read")
+        return notes
+
+    @contextmanager
+    def notes_lock(self, job_id):
+        fd = os.open(self.path(job_id, ".notes.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
     def note(self, job_id, message):
         if not message.strip():
             raise ValueError("Write something for Conductor")
-        if len(message) > 2000:
+        if len(message) > NOTE_LIMIT:
             raise ValueError("A note can have at most 2,000 characters")
         self.load(job_id)
-        with self.lock(job_id):
-            job = self.load(job_id)
+        with self.notes_lock(job_id):
+            notes = self.read_notes(job_id)
             note = {"text": message, "at": ask.now(), "read_at": None}
-            self.save(job, person_notes=[*job.get("person_notes", []), note])
+            ask.save(self.path(job_id, ".notes"), [*notes, note])
         return note
 
     @contextmanager
     def notes(self, unread=False, mark_read=False):
-        """Keep the selected notes locked until their JSON has been printed."""
+        """Print a snapshot, then mark its entries in their append-only lists."""
         rows, changes = [], []
-        with ExitStack() as locks:
-            for path in sorted(self.state.glob("*.json")):
-                try:
-                    job = self.load(path.stem)
-                except (ValueError, OSError):
-                    continue
-                if not any(not unread or note["read_at"] is None for note in job.get("person_notes", [])):
-                    continue
-                if mark_read:
-                    locks.enter_context(self.lock(path.stem))
-                    job = self.load(path.stem)
-                selected = [note for note in job.get("person_notes", []) if not unread or note["read_at"] is None]
-                rows.extend({**note, "id": job["id"], "name": job["name"]} for note in selected)
-                if mark_read and selected:
-                    changes.append((job, selected))
-            yield sorted(rows, key=lambda row: row["at"])
-            if changes:
-                stamp = ask.now()
-                for job, selected in changes:
-                    for note in selected:
-                        note["read_at"] = stamp
-                    self.save(job)
+        for path in sorted(self.state.glob("*.notes")):
+            try:
+                notes = self.read_notes(path.stem)
+                job = self.load(path.stem)
+            except (ValueError, OSError) as error:
+                print(error, file=sys.stderr)
+                continue
+            selected = [(i, note) for i, note in enumerate(notes) if not unread or note["read_at"] is None]
+            rows.extend({**note, "id": job["id"], "name": job["name"]} for _, note in selected)
+            if mark_read and selected:
+                changes.append((job["id"], selected))
+        yield sorted(rows, key=lambda row: row["at"])
+        if changes:
+            stamp = ask.now()
+            for job_id, selected in changes:
+                with self.notes_lock(job_id):
+                    notes = self.read_notes(job_id)
+                    for i, note in selected:
+                        if i >= len(notes) or any(notes[i][key] != note[key] for key in ("at", "text")):
+                            raise ValueError(f"The notes of job {job_id} changed after they were printed")
+                        notes[i]["read_at"] = stamp
+                    ask.save(self.path(job_id, ".notes"), notes)
 
     def list(self):
         rows = []
@@ -614,9 +636,14 @@ class Jobs:
                 seconds = self.seconds(job)
             except (ValueError, OSError) as exc:
                 job, seconds = {"id": path.stem, "state": "uncertain", "detail": str(exc)}, None
-            unread = sum(note["read_at"] is None for note in job.get("person_notes", []))
+            notes_error = None
+            try:
+                unread = sum(note["read_at"] is None for note in self.read_notes(path.stem))
+            except ValueError as error:
+                unread, notes_error = 0, str(error)
             rows.append({key: job.get(key) for key in ("id", "name", "provider", "model", "effort", "state", "why",
-                                                       "detail", "created_at")} | {"seconds": seconds, "unread_notes": unread})
+                                                       "detail", "created_at")} | {"seconds": seconds, "unread_notes": unread,
+                                                                                   "notes_error": notes_error})
         return sorted(rows, key=lambda row: (row["created_at"] or "", row["id"]), reverse=True)
 
     @staticmethod
@@ -639,7 +666,10 @@ class Jobs:
         if job["provider"] == "codex":  # the person is there to answer an approval
             command = ["codex", "resume", session, "--sandbox", "workspace-write" if job["write"] else "read-only"]
         elif job["provider"] in bridge.commands:
-            command = reopened(bridge.command(job["provider"], session, job["write"], None, None))
+            model, effort = job["model"], job["effort"]
+            if job["provider"] == "gemini":
+                model = ask.gemini_model(model, effort)
+            command = reopened(bridge.command(job["provider"], session, job["write"], model, effort))
         else:
             raise ValueError(f"Kerd doesn't know how to open a {job['provider']} conversation")
         return {"id": job_id, "folder": job["folder"],
@@ -661,7 +691,7 @@ def table(rows):
 
     lines = [("ID", "NAME", "PROVIDER", "MODEL", "EFFORT", "STATE", "TOOK", "WHY")]
     lines += [tuple(cell(row[key]) for key in ("id", "name", "provider", "model", "effort", "state"))
-              + (took(row["seconds"]), cell(row["why"])) for row in rows]
+              + (took(row["seconds"]), cell(row.get("notes_error") or row["why"])) for row in rows]
     widths = [max(len(line[i]) for line in lines) for i in range(len(lines[0]) - 1)]
     return "\n".join("  ".join([c.ljust(w) for c, w in zip(line, widths)] + [line[-1]]) for line in lines)
 

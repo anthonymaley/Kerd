@@ -603,19 +603,29 @@ class JobsTests(unittest.TestCase):
 
     # Looking
 
-    def test_a_note_is_saved_on_a_running_older_job(self):
-        job = self.start("time.sleep(1.5)")
-        job_id = job["id"]
-        record = json.loads(self.record(job_id).read_text())
-        self.assertEqual(record.pop("person_notes"), [])
-        self.record(job_id).write_text(json.dumps(record))
+    def test_a_note_is_saved_during_collection_without_changing_the_job_record(self):
+        job_id = self.start(checks=["true"])["id"]
+        self.settled(job_id)
         self.assertEqual(self.only_job()["unread_notes"], 0)
-        code, note = self.cli("note", job_id, "--text", "Use the smaller change.\nKeep the old format.")
-        self.assertEqual((code, note["text"], note["read_at"]), (0, "Use the smaller change.\nKeep the old format.", None))
-        record = json.loads(self.record(job_id).read_text())
-        self.assertEqual((record["state"], record["person_notes"]), ("running", [note]))
+        real_check = jobs.Jobs.check
+        message = "Use the smaller change.\nKeep the old format."
+
+        def check(store, command, folder):
+            before = self.record(job_id).read_bytes()
+            self.assertTrue(json.loads(before)["collecting"])
+            done = subprocess.run([sys.executable, "-B", str(ROOT / "jobs.py"), "--project", str(self.project),
+                                   "note", job_id, "--text", message], capture_output=True, text=True, timeout=3)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertEqual(self.record(job_id).read_bytes(), before)
+            return real_check(store, command, folder)
+
+        with mock.patch.object(jobs.Jobs, "check", check):
+            code, record = self.cli("collect", job_id)
+        self.assertEqual((code, record["state"]), (0, "passed"), record)
+        self.assertNotIn("person_notes", record)
+        notes = json.loads(self.record(job_id).with_suffix(".notes").read_text())
+        self.assertEqual([(n["text"], n["read_at"]) for n in notes], [(message, None)])
         self.assertEqual(self.only_job()["unread_notes"], 1)
-        self.assertEqual(self.settled(job_id)["person_notes"], [note])
 
     def test_notes_are_oldest_first_across_jobs_and_mark_only_those_printed(self):
         first = self.start(name="first")["id"]
@@ -636,6 +646,11 @@ class JobsTests(unittest.TestCase):
         self.assertEqual((code, [r["text"] for r in marked]), (0, ["new"]))
         self.assertEqual(self.cli("notes")[1][:3], seen)
         self.assertEqual([r["unread_notes"] for r in self.cli("list", "--json")[1]], [0, 0])
+        self.record(first).with_suffix(".notes").write_text("{")
+        with contextlib.redirect_stderr(io.StringIO()) as warning:
+            self.assertEqual(self.cli("notes"), (0, [r for r in seen if r["id"] == second]))
+        self.assertIn(first, warning.getvalue())
+        self.assertEqual(self.cli("status", first)[0], 0)
         self.settled(first)
         self.settled(second)
 
@@ -658,6 +673,11 @@ class JobsTests(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             raise BrokenPipeError
         self.assertEqual(self.cli("notes", "--unread")[1], rows)
+        store = jobs.Jobs(self.project)
+        with store.notes(unread=True, mark_read=True) as rows:
+            self.assertEqual([row["text"] for row in rows], ["Read this"])
+            store.note(job, "Arrived while printing")
+        self.assertEqual([row["text"] for row in self.cli("notes", "--unread")[1]], ["Arrived while printing"])
 
     def test_concurrent_notes_do_not_overwrite_each_other(self):
         job = self.start()["id"]
@@ -702,9 +722,9 @@ class JobsTests(unittest.TestCase):
                     command = {
                         "codex": f"codex resume {session} --sandbox {'workspace-write' if write else 'read-only'}",
                         "claude": f"claude --permission-mode dontAsk --tools {tools[write]} --allowedTools {allowed[write]} "
-                                  f"--strict-mcp-config --resume {session}",
+                                  f"--strict-mcp-config --model m-1 --effort medium --resume {session}",
                         "gemini": f"agy --mode {'accept-edits' if write else 'plan'} --sandbox --settings {settings} "
-                                  f"--no-server --conversation {session}"}[provider]
+                                  f"--no-server --model m-1-medium --conversation {session}"}[provider]
                     code, answer = self.cli("open", job["id"])
                     self.assertEqual((code, answer["command"]), (0, f"cd {shlex.quote(job['folder'])} && {command}"))
         self.rewrite(job["id"], provider="nobody")
