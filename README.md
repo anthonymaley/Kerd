@@ -215,11 +215,19 @@ in real use yet: [known limits](docs/guide/known-limits.md).
 
 Every command, one line each: [reference](docs/guide/reference.md).
 
+**Ordinary choices don't stop the work.** When a choice is inside what you agreed,
+can be undone, costs nothing, stays inside the project and has one clearly best
+answer, Kerd takes it and lists it under **Decided for you**, with why and what to
+say to change it. Pushes, merges, releases, installs, live changes, deletions,
+spending, messages, facts only you know and how your product looks or behaves are
+still yours. Any you may not have seen are shown once at the next Switch In.
+
 **Every question is a clear bubble, with a picker when you're choosing.** A turn
 that needs you ends with one bold 💬 bubble per thing waiting on you: the project,
 the question in plain words, the window to answer in when it isn't this one, and
 what Yes and No each do, readable without scrolling back. When you are choosing and
-the answer belongs in this window, a picker follows with the recommendation first,
+the answer belongs in this window, a picker follows with the recommendation first
+(not while a job is running or a message is due, since an open picker holds those back),
 and you can always type something else. A question still open is shown again as the
 same full bubble, never one line and never "asked 10:20"; the longer decision
 explanation appears only the first time, or again when something behind it changes.
@@ -433,9 +441,13 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.210.0)
+## What's New (v0.211.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.211.0
+
+**Ordinary choices no longer stop the work.** Every choice used to open a question and hold the session until you answered. In 24 days, 146 questions waited over an hour; about 13 were ordinary choices, and the recommended answer was taken on all of them. In 57, a message or finished job sat unread behind the question. Now, when a choice is inside what you agreed, can be undone, costs nothing, stays inside the project and has one clearly best answer, Kerd takes it and lists it under **Decided for you** with why and what to say to change it. Any you may not have seen are shown once at the next Switch In. Pushes, merges, releases, installs, live changes, deletions, spending, messages, facts only you know, and how your product looks or behaves are still yours. While a job is running or a message is due, your question comes as text with no picker, because an open picker holds back finished jobs and messages from other sessions.
 
 ### v0.210.0
 

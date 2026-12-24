@@ -29,6 +29,7 @@ Formats: `YYYY-MM-DD HH:MM TZ` for a full stamp (marker lines, gate-record `**Cl
 ## Where We Are        — current working state, short, overwritten
 ## Key Decisions       — rulings only (bold sentence + date) for decisions that govern the next work; the full case lives in docs/decisions.md
 ## Open Questions      — genuinely unresolved; removed when answered
+## Decided for you     — ordinary choices the person may not have seen, one line each; Out removes only those a Switch In has shown
 ## Active Mode         — legacy: the conductor snapshot of the retired modes system; nothing writes it
 ```
 

@@ -5,6 +5,7 @@ Contents:
 - [Out](#out): read what changed, the session account, collaboration in history
   - [One coordinated closeout](#one-coordinated-closeout): one owner, the contribution checkpoint, reconciling active work
   - [Add to Conductor's sketchbook](#add-to-conductors-sketchbook): what the sitting settled
+  - [Carry the choices taken for the person](#carry-the-choices-taken-for-the-person): the arrival's “Decided for you”
   - [Keep the outside-the-repo list](#keep-the-outside-the-repo-list): live links outside the repository
   - [Save the selected continuation](#save-the-selected-continuation): the next action, its boundary, urgent risks
   - [Tidy the chief of staff's queue table](#tidy-the-chief-of-staffs-queue-table): only when the sitting's signal is on; `cos.py write`, open decisions through `cos.py ask`, then `cos.py check`
@@ -168,6 +169,17 @@ position line (stage, what is or is not yet approved) or a field marked pending 
 asked, rewrite that line too, never only append below it: a fresh reader trusts the
 header first. Ask the person nothing to fill it, and
 add no step to their closeout. Link it from the active list.
+
+### Carry the choices taken for the person
+
+Ordinary choices taken without asking ([which ones](../../conductor/references/questions.md#ordinary-choices))
+are shown again when the person may not have seen them. Under `## Decided for you` in `CONTEXT.md`, keep one
+line each (the choice, why, what to say to change it) for every one this sitting took and no report has
+listed (small work with no sketchbook or mark included), every one marked “not yet shown”, and every one
+shown in a report they have not written back since. Lines already there stay until a Switch In has shown them: when this
+sitting began with one that did, move them to the session log, with any the person reversed. With none to
+carry, leave the section out. It is never archived or trimmed for size. Never list something here that was
+the person's to decide: that is an open question.
 
 ### Keep the outside-the-repo list
 
@@ -347,8 +359,8 @@ order, each leaving a reachable link behind:
    earlier line is never edited. Leave one link line in the pointer that names the index. A legacy link to a single migration file (for example
    `CONTEXT-2026-11-26.md`) is kept and listed in the index at the next Out. The pointer
    keeps only: what this is, the current position, rulings one line each,
-   standing constraints, urgent risks, kept-out paths and the one current reading
-   list. Re-measure after the move and stay under the cap (`record_cap_bytes`)
+   standing constraints, urgent risks, kept-out paths, `## Decided for you` and the
+   one current reading list. Re-measure after the move and stay under the cap (`record_cap_bytes`)
    unless a recorded reason says why not. The same applies to every source in
    `over_cap_sources` (each carries its own `over_cap`): for `TODO.md`, done and
    closed blocks move to the backlog archive (`docs/backlog-archive.md`, with the
@@ -610,6 +622,12 @@ printf '%s' "$closing" | python3 "$SKILL_DIR/scripts/where_we_are.py" --closing 
 ```
 
 Pipe the JSON on stdin as shown, not through a fixed-name file in `/tmp`.
+
+When this sitting took any [ordinary choice](../../conductor/references/questions.md#ordinary-choices), the final
+message carries its **Decided for you** list above the box, in this order: the list, the full bubble of any
+question still open, then the box. It is there even when an earlier message in the same
+turn showed it: text between tool calls may never reach the person. One line each: the choice, why, and what
+to say to change it.
 
 The box is the last thing in the message: its closing line ends Out, and nothing
 follows it: no note, footer, commit trailer or remark about a preserved file.

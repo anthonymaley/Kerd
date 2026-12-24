@@ -63,7 +63,7 @@ class WeeklyReviewTests(unittest.TestCase):
             "**Corrections.**",
             "**Repeated jobs.**",
             "**Questions.**",
-            "**Unsure items.**",
+            "**Decided for you.**",
             "**Missed decisions.**",
         ):
             with self.subTest(lens=lens):

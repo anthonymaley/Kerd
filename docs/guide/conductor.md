@@ -71,11 +71,12 @@ not done because the steps ran out.
 
 **Asked once, then left to work.** At Ready, Conductor lists every gap still open
 at once, each with the default it will use; you change any you disagree with, and
-one go covers the rest. During the concert only something that costs money,
+one go covers the rest. During the concert the run stops only for something that costs money,
 cannot be undone, goes outward (a push, a merge, a release, an install, anything
-sent to someone) or falls outside what you agreed stops the run. A gap nobody foresaw takes a default only when it
-stays inside what you agreed, costs nothing and can be undone; it is listed for you
-to reverse at the finish. Any other gap stops that passage alone and comes back to you.
+sent to someone), falls outside what you agreed, or is otherwise yours to choose (how
+the product looks or behaves). A gap nobody foresaw takes a default only when it is an
+ordinary choice, with one clearly best answer; it is listed for you
+under **Decided for you**, to reverse if you disagree. Any other gap stops that passage alone and comes back to you.
 
 To start, or to resume saved work:
 
@@ -88,6 +89,11 @@ and **Unsure**, so you can stop reading there if they look right; the detail fol
 at most five items, with the rest kept in the sketchbook. When Needs you names a
 decision, the closing question asks exactly that; when it says nothing, Conductor
 keeps working.
+
+Choices that are ordinary (inside what you agreed, undoable, free, nothing leaving the
+project, one clearly best answer) are taken for you and listed under **Decided for
+you**, each with why and what to say to change it. How your product looks or behaves,
+anything you ruled on and anything that leaves the project still comes to you.
 
 Say "make this a skill" after doing a job twice and Conductor builds one in your
 own project with Anthropic's skill-creator, with how to run it and what to check.

@@ -2,7 +2,7 @@
 
 Ready lists every open gap at once with its default, inside the go's decision block;
 a concert stops only for what costs money or cannot be undone, and takes a free,
-reversible default for a gap nobody foresaw, listing it under Unsure; SKILL.md points
+reversible default for a gap nobody foresaw, listing it under Decided for you; SKILL.md points
 at the weekly-review guide for "make this a skill", pasted decision notes and the
 weekly review. Wording only: whether a session follows it shows in real use.
 """
@@ -44,10 +44,10 @@ class ConcertStopRuleTests(unittest.TestCase):
         concert = flat(CONCERT.read_text(encoding="utf-8"))
         for phrase in (
             "## What stops a concert",
-            "**Needs you** is only three things: what costs money (a paid job, a purchase, going past an allowance), what cannot be undone or goes outward (a push, a merge, a release, an install, a deletion, anything sent to someone), and what falls outside the agreed authority or outcome",
-            "That works because Ready already filled the gaps.",
-            "takes a default only when that default stays within the agreed authority, keeps the agreed outcome, costs nothing, can be undone and stays inside the work (nothing pushed, released, installed, deleted or sent to anyone)",
-            "and list it under **Unsure** in the next report, so the person can reverse it at the finish.",
+            "**Needs you** is what costs money (a paid job, a purchase, going past an allowance), what cannot be undone or goes outward (a push, a merge, a release, an install, a deletion, anything sent to someone), what falls outside the agreed authority or outcome, and any other choice that isn't ordinary.",
+            "Ready already filled most gaps, and routine choices of method are yours, as above.",
+            "takes a default only when it meets every condition of an [ordinary choice](questions.md#ordinary-choices)",
+            "and list it under **Decided for you** in the next report, so the person can reverse it.",
             "Any other gap stops that passage only, while the other passages carry on, and comes back to the person as **Needs you** for that one point, not to the start.",
         ):
             with self.subTest(phrase=phrase):
@@ -59,7 +59,7 @@ class ConcertStopRuleTests(unittest.TestCase):
         self.assertIn("**Only on their go, each one named:** a push, merge, release, deploy or live "
                       "change, an install or new dependency, a deletion, spending (a paid job, a purchase, going past an "
                       "allowance) and anything sent to someone.", skill)
-        self.assertIn("A default you took without asking goes here.", skill)
+        self.assertIn("**Decided for you** list follows, short finishes included, one line each", skill)
         self.assertIn("When it is “nothing”, the turn carries on or ends on a named wait or a quiet ending "
                       "(agreed completion, a pause they asked for, Switch Out's box).", skill)
 
@@ -117,7 +117,7 @@ class WeeklyReviewPointerTests(unittest.TestCase):
             "offered by Switch In's open work when the last review is 7 days old or more, or none has run, "
             "once the project has history: at least 3 session logs and 7+ days",
             "The review reads the window through five lenses: 1. **Corrections.**",
-            "2. **Repeated jobs.**", "3. **Questions.**", "4. **Unsure items.**", "5. **Missed decisions.**",
+            "2. **Repeated jobs.**", "3. **Questions.**", "4. **Decided for you.**", "5. **Missed decisions.**",
             "The review writes nothing until the person says go.",
         ):
             with self.subTest(phrase=phrase):

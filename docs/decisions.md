@@ -12,6 +12,7 @@ ruling so history is searchable by subject; find the entry by its opening words.
 
 ## Index of rulings, newest first
 
+1. ORDINARY CHOICES ARE TAKEN AND LISTED UNDER "DECIDED FOR YOU", NOT ASKED; NO PICKER WHILE A JOB, MESSAGE OR DEADLINE IS OUTSTANDING — Anthony, 2026-12-23 14:42 (picker). Narrows the 2026-11-29 picker-on-every-choice ruling.
 1. CONDUCTOR RUNS ON OPUS 5.6, STILL AT MEDIUM EFFORT BY DEFAULT, MARKED UNTESTED ON KERD WORK; KERD STILL ADVISES THE SESSION SETUP AND NEVER CHANGES THE SESSION — Anthony, 2026-12-22 (picker); released 0.209.0. Replaces the model in the 2026-09-24 Opus 5.5 ruling below.
 1. TWO DEFAULTS THAT SHIPPED ON CLAUDE'S CALL STAY: `measure` REFUSES A SOURCE OUTSIDE `--scope` (0.194.0) AND `retire` REFUSES A BINDING UNDER AN HOUR OLD WHOSE LAUNCH IS UNCONFIRMED (0.193.0) — Anthony, 2026-11-14 11:51 ("y"; weekly review #5).
 1. INTERSECT IS THIS MACHINE'S DIAGRAM DEFAULT, ON WHITE PAPER FOR EVERY KERD USER; THE KERD LOOK STAYS SAVED AND REMAINS THE SITE'S LOOK; AFTER A diagram-design UPDATE, RELOAD intersect.md — Anthony, 2026-10-15 09:41 ("keep intersect"), white paper 2026-10-16 08:31; released 0.186.0. Replaces the 2026-09-21 Kerd-look ruling below ("the only diagram theme on this machine").
@@ -248,6 +249,17 @@ ruling so history is searchable by subject; find the entry by its opening words.
 192. skriv voice profile: HELD
 193. TODO is forward-only
 ## Entries, newest first
+
+- **Ordinary choices are taken and listed, not asked — Anthony, 2026-12-23 14:42, picker answer "Yes, build it
+  (Recommended)" to option A of `docs/design/ordinary-decisions.md`.** In 24 days 146 questions waited over an hour. The
+  paper first counted 38 as ordinary; recounted against its own conditions after approval, about 13 were, and the
+  recommended answer was taken on all 13. A choice inside agreed work that can be undone, costs
+  nothing, leaves nothing outside the project, needs no fact only the person has, reverses nothing they decided, does not
+  settle the product's look or behaviour, and has one clearly best answer is taken and listed under "Decided for you".
+  A question that is theirs opens no picker while a job, a reply or a deadline is outstanding: on 2026-11-30 a go-ahead
+  sat unread behind an open picker for two and a half hours and its run missed its window. Rejected: Claude Code's own
+  question timeout (it treats a push like a wording choice), the chief of staff answering (it cannot reach a session with
+  a picker open), and doing nothing. Narrows the 2026-11-29 ruling that every choice gets a picker.
 
 - **Conductor runs on Opus 5.6, still at medium effort by default — Anthony, 2026-12-22, picker answer "Yes, Opus 5.6
   (Recommended)".** Anthropic released Opus 5.6 on 2026-12-21, calls it the model to start with for most workloads, and

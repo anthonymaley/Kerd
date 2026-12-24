@@ -6,11 +6,11 @@
 
 | Rank | Task id | Task | Outcome | Status | ETA | Depends on |
 |---|---|---|---|---|---|---|
-| 1 | stall-design | [Ordinary decisions should not stall projects (design paper)](TODO.md) | Paper for his decision; nothing built | queued | ~1 sitting | — |
+| 1 | stall-design | [Ordinary decisions should not stall projects (design paper)](docs/design/ordinary-decisions.md) | Paper for his decision; nothing built | in progress (his decision) | ~1 sitting to build | — |
 | 2 | records-spec | [SAM/Intersect records-format spec](TODO.md) | Published spec with a format version | queued | unknown | — |
 | 3 | site-newer-features | [Site: Capabilities section on the "Needs you" status line (0.205.0) and question bubbles with a picker (0.207.0)](TODO.md) | Draft shown to him before any push; his yes 2026-12-12 | queued | <1 sitting | — |
 
-Updated: 2026-12-23T10:07:21-05:00
+Updated: 2026-12-23T14:36:11-05:00
 
 - **You: updates after 0.210.0 (his hands, 2026-12-23).** Update Kerd in his Codex (last known 0.188.1). Claude Code here has 0.210.0; sessions already open keep the old version until restarted.
 

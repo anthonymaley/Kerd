@@ -49,9 +49,9 @@ class DraftIsDoneWhenAccepted(unittest.TestCase):
 class OneQuestionPerAsk(unittest.TestCase):
     """New 4: "Is February 10, 2027 the right date, and should I put this down…?"."""
 
-    def test_default_goes_under_unsure(self):
+    def test_default_goes_under_decided_for_you(self):
         self.assertIn("**One question per ask.** A fact Conductor can default (the year of a date, a "
-                      "file name) is stated under Unsure as the default it took, not bundled into the "
+                      "file name) is stated under Decided for you as the default it took, not bundled into the "
                       "put-down question.", read(REFS / "finish.md"))
 
 
