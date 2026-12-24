@@ -152,6 +152,13 @@ class NeedsTest(unittest.TestCase):
             self.assertEqual(show(linked, "s"), "Local label\n")
             # A label that can be shown from anywhere must also be answered from anywhere.
             self.assertEqual(show(sibling, "s"), "Local label\n")
+            stuck = Path(main, ".git/worktrees/linked/kerd/needs-you")
+            other = Path(main, ".git/worktrees/sibling/kerd/needs-you", needs.session_file("s"))
+            other.write_text("Left behind\n")
+            stuck.chmod(0o500)
+            self.assertEqual(run("clear", "--project", main, session="s").returncode, 1)
+            self.assertFalse(other.exists(), "one checkout that can't be cleared stopped the rest")
+            stuck.chmod(0o700)
             self.assertEqual(run("clear", "--project", main, session="s").returncode, 0)
             for checkout in (main, linked, sibling):
                 self.assertEqual(show(checkout, "s"), "")

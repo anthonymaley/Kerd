@@ -210,10 +210,16 @@ def forget_label(project, session, keep=None):
     """Remove this session's label wherever `session_label` would find it, so an answered one can't come back
     after the session moved to another checkout of the repository."""
     _, gitdir = find_git(project)
+    failed = None
     for directory in label_git_dirs(gitdir):
         path = os.path.join(directory, "kerd", "needs-you", session_file(session))
-        if os.path.isfile(path) and not (keep and os.path.samefile(path, keep)):
-            os.remove(path)
+        try:
+            if os.path.isfile(path) and not (keep and os.path.samefile(path, keep)):
+                os.remove(path)
+        except OSError as error:
+            failed = error  # The other checkouts still lose theirs.
+    if failed:
+        raise failed
 
 
 def read_labels(project, session="", *, full=False):

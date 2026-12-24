@@ -353,7 +353,15 @@ def run_alive(path):
 
 def run_records(folder, trouble=None):
     """Every readable run record. `trouble` collects the ones that exist but can't be read."""
-    for path in folder.glob("*.json"):
+    try:
+        paths = [folder / name for name in os.listdir(folder) if name.endswith(".json")]
+    except FileNotFoundError:
+        return
+    except OSError:
+        if trouble is not None:
+            trouble.append(folder)
+        return
+    for path in paths:
         try:
             modified = path.stat().st_mtime
             record = json.loads(path.read_text(encoding="utf-8"))
@@ -364,6 +372,8 @@ def run_records(folder, trouble=None):
                 trouble.append(path)
             continue
         if not isinstance(record, dict) or not isinstance(record.get("state"), str) or not record["state"]:
+            if trouble is not None:
+                trouble.append(path)
             continue
         yield path, record, modified
 

@@ -882,12 +882,15 @@ if [ "$?" -eq 0 ]; then echo "Git cannot read this project" >&2; exit 128; fi
             "  older · Keep the original date? · 2d", "  newer · Publish the list? · 5h"])
 
     def test_a_file_that_may_hold_a_question_but_cannot_be_read_names_the_project(self):
-        tasks, runs = self.repo("tasks"), self.repo("runs")
+        tasks, runs, closed, empty = [self.repo(name) for name in ("tasks", "runs", "closed", "empty")]
+        self.file(empty / ".git/kerd-runs/empty.json", "{}")
+        self.file(closed / ".git/kerd-runs/run.json", "{}").parent.chmod(0)
+        self.addCleanup((closed / ".git/kerd-runs").chmod, 0o700)
         self.file(tasks / "TODO.md", "# TODO\n").chmod(0)
         self.file(runs / ".git/kerd-runs/broken.json", "{")
-        self.file(self.index, json.dumps([str(tasks), str(runs), str(self.repo("fine"))]))
+        self.file(self.index, json.dumps([str(p) for p in (tasks, runs, closed, empty, self.repo("fine"))]))
         *_, unread = self.projects.read([], self.home, self.index, self.now)
-        self.assertEqual([path.name for path in unread], ["runs", "tasks"])
+        self.assertEqual([path.name for path in unread], ["closed", "empty", "runs", "tasks"])
 
     def test_a_late_failed_collection_counts_from_the_failure(self):
         job = {"state": "uncertain", "stopped": "collecting", "returned_at": "2026-12-20T10:00:00+00:00"}
