@@ -603,6 +603,72 @@ class JobsTests(unittest.TestCase):
 
     # Looking
 
+    def test_a_note_is_saved_on_a_running_older_job(self):
+        job = self.start("time.sleep(1.5)")
+        job_id = job["id"]
+        record = json.loads(self.record(job_id).read_text())
+        self.assertEqual(record.pop("person_notes"), [])
+        self.record(job_id).write_text(json.dumps(record))
+        self.assertEqual(self.only_job()["unread_notes"], 0)
+        code, note = self.cli("note", job_id, "--text", "Use the smaller change.\nKeep the old format.")
+        self.assertEqual((code, note["text"], note["read_at"]), (0, "Use the smaller change.\nKeep the old format.", None))
+        record = json.loads(self.record(job_id).read_text())
+        self.assertEqual((record["state"], record["person_notes"]), ("running", [note]))
+        self.assertEqual(self.only_job()["unread_notes"], 1)
+        self.assertEqual(self.settled(job_id)["person_notes"], [note])
+
+    def test_notes_are_oldest_first_across_jobs_and_mark_only_those_printed(self):
+        first = self.start(name="first")["id"]
+        second = self.start(name="second")["id"]
+        for job_id, note in ((second, "earlier"), (first, "next"), (second, "last")):
+            self.assertEqual(self.cli("note", job_id, "--text", note)[0], 0)
+        code, rows = self.cli("notes", "--unread")
+        self.assertEqual(code, 0)
+        self.assertEqual([(r["id"], r["name"], r["text"]) for r in rows],
+                         [(second, "second", "earlier"), (first, "first", "next"), (second, "second", "last")])
+        self.assertTrue(all(r["read_at"] is None for r in rows))
+        self.assertEqual(self.cli("notes", "--unread", "--mark-read"), (0, rows))
+        self.assertEqual(self.cli("notes", "--unread"), (0, []))
+        _, seen = self.cli("notes")
+        self.assertTrue(all(r["read_at"] for r in seen))
+        self.assertEqual(self.cli("note", first, "--text", "new")[0], 0)
+        code, marked = self.cli("notes", "--unread", "--mark-read")
+        self.assertEqual((code, [r["text"] for r in marked]), (0, ["new"]))
+        self.assertEqual(self.cli("notes")[1][:3], seen)
+        self.assertEqual([r["unread_notes"] for r in self.cli("list", "--json")[1]], [0, 0])
+        self.settled(first)
+        self.settled(second)
+
+    def test_invalid_notes_do_not_change_the_record(self):
+        job = self.start()["id"]
+        self.settled(job)
+        old = self.record(job).read_bytes()
+        for message in ("", " \n ", "字" * 2001):
+            with self.subTest(length=len(message)):
+                self.assertEqual(self.cli("note", job, "--text", message)[0], 2)
+                self.assertEqual(self.record(job).read_bytes(), old)
+        self.assertEqual(self.cli("note", "missing", "--text", "A note")[0], 2)
+        self.assertEqual(self.cli("note", job, "--text", "字" * 2000)[0], 0)
+
+    def test_notes_that_could_not_be_printed_stay_unread(self):
+        job = self.start()["id"]
+        self.settled(job)
+        self.cli("note", job, "--text", "Read this")
+        with self.assertRaises(BrokenPipeError), jobs.Jobs(self.project).notes(unread=True, mark_read=True) as rows:
+            self.assertEqual(len(rows), 1)
+            raise BrokenPipeError
+        self.assertEqual(self.cli("notes", "--unread")[1], rows)
+
+    def test_concurrent_notes_do_not_overwrite_each_other(self):
+        job = self.start()["id"]
+        command = [sys.executable, "-B", str(ROOT / "jobs.py"), "--project", str(self.project), "note", job, "--text"]
+        processes = [subprocess.Popen([*command, str(i)], stdout=subprocess.PIPE, text=True) for i in range(5)]
+        for process in processes:
+            process.communicate(timeout=30)
+            self.assertEqual(process.returncode, 0)
+        self.assertEqual({row["text"] for row in self.cli("notes", "--unread")[1]}, set("01234"))
+        self.assertEqual(self.settled(job)["id"], job)
+
     def test_list_is_newest_first_and_reads_plainly(self):
         first, second = self.start(name="first"), self.start(name="second")
         self.settled(first["id"])

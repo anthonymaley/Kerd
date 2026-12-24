@@ -1,0 +1,521 @@
+#!/usr/bin/env python3
+"""See a project's workers, open their conversations, and leave notes for Conductor."""
+
+import argparse
+from contextlib import contextmanager
+import curses
+from datetime import datetime, timezone
+import fcntl
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import threading
+import time
+import unicodedata
+
+import capacity
+from jobs import GIT_PLACE, Jobs, ask
+
+SCRIPT = Path(__file__).resolve()
+SEPARATOR = " · "
+REDRAW = 2
+CAPACITY_INTERVAL = 300
+WINDOW_NAME = "kerd jobs"
+WINDOW_OPTION = "@kerd-jobs-project"
+KEYS = "↑/↓ j/k Move  Enter Open  n Note  q Quit"
+PROMPT = "What did you decide? One or two lines for Conductor, or press Enter to skip."
+ERRORS = (ask.Busy, OSError, RuntimeError, ValueError, subprocess.SubprocessError)
+STATES = {
+    "check_failed": (0, "!", "checks failed"),
+    "out_of_bounds": (0, "!", "went outside its files"),
+    "failed": (0, "!", "failed"),
+    "uncertain": (0, "?", "unclear"),
+    "running": (1, ">", "running"),
+    "preparing": (1, "+", "starting"),
+    "returned": (2, "~", "back (not checked yet)"),
+    "passed": (3, "=", "done"),
+}
+
+
+class ViewJobs(Jobs):
+    """Use Jobs' state transitions and open checks without saving a refresh."""
+
+    def save(self, job, **changes):
+        job.update(changes)
+
+    @contextmanager
+    def lock(self, job_id, wait=0):
+        try:
+            fd = os.open(self.path(job_id, ".lock"), os.O_RDWR)
+        except FileNotFoundError:
+            # A job normally has a lock before its first record is written.
+            yield
+            return
+        try:
+            try:
+                fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except (BlockingIOError, PermissionError):
+                raise ask.Busy(f"Job {job_id} is being started or collected") from None
+            yield
+        finally:
+            os.close(fd)
+
+    def worker(self, job):
+        """Read the runner's published result and test its existing session lock."""
+        if not job["git_dir"] or not Path(job["folder"]).is_dir():
+            raise ValueError("The job's folder is gone or was never made ready")
+        state = Path(job["git_dir"]) / "cross-llm"
+        job_id = job["id"]
+        result = state / "requests" / job_id / "result.json"
+
+        def read():
+            worker = ask.read(result)
+            if not isinstance(worker, dict) or not isinstance(worker.get("status"), str) or any(
+                    not isinstance(worker.get(key), (str, type(None)))
+                    for key in ("session_id", "reply", "finished_at")):
+                raise ValueError("The runner has no readable result")
+            return worker
+
+        worker = read()
+        if worker["status"] not in ("starting", "running"):
+            return worker
+        try:
+            with (state / "sessions" / (job_id + ".lock")).open("rb") as session:
+                fcntl.flock(session, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return worker
+        except FileNotFoundError:
+            pass
+        # The runner releases its lock just before writing its final result.
+        worker = read()
+        if worker["status"] in ("starting", "running"):
+            return {**worker, "status": "interrupted", "error": "The worker's process is gone"}
+        return worker
+
+    @staticmethod
+    def seconds(job):
+        try:
+            return Jobs.seconds(job)
+        except TypeError:
+            raise ValueError("The job's times could not be read") from None
+
+
+def plain(value):
+    """Remove terminal controls and keep embedded whitespace on one line."""
+    return "".join(c if c.isprintable() else " " if c.isspace() else ""
+                   for c in str(value if value is not None else ""))
+
+
+def cells(char):
+    if unicodedata.category(char) in ("Mn", "Me"):
+        return 0
+    return 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+
+
+def width_of(line):
+    return sum(map(cells, line))
+
+
+def clip(value, width):
+    line = plain(value)
+    if width < 1:
+        return ""
+    if width_of(line) <= width:
+        return line
+    kept = []
+    for char in line:
+        width -= cells(char)
+        if width < 1:
+            break
+        kept.append(char)
+    return "".join(kept).rstrip() + "…"
+
+
+def state_of(row):
+    return STATES.get(row["state"], STATES["uncertain"])
+
+
+def ordered(rows):
+    def newest(row):
+        try:
+            at = datetime.fromisoformat((row["created_at"] or "").replace("Z", "+00:00"))
+            if at.tzinfo is None:
+                at = at.replace(tzinfo=timezone.utc)
+            return at
+        except ValueError:
+            return datetime.min.replace(tzinfo=timezone.utc)
+
+    return sorted(sorted(rows, key=lambda row: (newest(row), row["id"]), reverse=True),
+                  key=lambda row: state_of(row)[0])
+
+
+def heading(project, rows, width):
+    groups = [state_of(row)[0] for row in rows]
+    counts = [f"{groups.count(1)} running", f"{groups.count(0)} needs attention",
+              f"{groups.count(2) + groups.count(3)} done"]
+    totals = SEPARATOR.join(counts)
+    room = width - width_of(totals + SEPARATOR)
+    if room < 2:
+        totals = "·".join(counts)
+        room = width - width_of(totals + SEPARATOR)
+    return clip(clip(project, room) + SEPARATOR + totals if room > 0 else totals, width)
+
+
+def worker_name(row):
+    return SEPARATOR.join(plain(part) for part in ((row.get("provider") or "").capitalize(),
+                                                  row.get("model"), row.get("effort")) if part)
+
+
+def elapsed(seconds):
+    if seconds is None:
+        return "—"
+    minutes, rest = divmod(max(0, seconds), 60)
+    return f"{minutes // 60}h {minutes % 60}m" if minutes >= 60 else f"{minutes}m {rest}s"
+
+
+def job_line(row, chosen, width):
+    _, mark, label = state_of(row)
+    prefix = f"{'>' if chosen else ' '}{mark} {label}{SEPARATOR}"
+    name = plain(row["name"] or row["id"])
+    duration = elapsed(row["seconds"])
+    why = plain(row["why"] or row["detail"] or "")
+    who = worker_name(row)
+    tail = SEPARATOR.join(part for part in (who, duration, why) if part)
+    full = prefix + name + SEPARATOR + tail
+    if width >= 70 or width_of(full) <= width:
+        return clip(full, width)
+    provider = plain((row["provider"] or "").capitalize())
+    compact = SEPARATOR.join(part for part in (provider, duration) if part)
+    room = width - width_of(prefix + SEPARATOR + compact)
+    name = clip(name, max(8, room))
+    return clip(prefix + name + SEPARATOR + SEPARATOR.join(part for part in (compact, why) if part), width)
+
+
+def items(value):
+    return value if isinstance(value, list) else []
+
+
+def detail_lines(job, width, height):
+    if not job:
+        return []
+    if set(job) == {"detail"}:
+        return [clip(job["detail"], width)] if height else []
+
+    def labeled(label, value):
+        return f"{label}  {plain(value)}"
+
+    def check_line(check):
+        if check.get("timed_out"):
+            result = "timed out"
+        else:
+            code = check.get("exit_code")
+            result = "passed" if code == 0 else f"failed (exit {code})" if code is not None else "no result"
+        return f"{result} · {plain(check.get('command'))}"
+
+    changed = job.get("changed")
+    checks = [check_line(c) for c in items(job.get("check_results")) if isinstance(c, dict)]
+    if job.get("check_results") is None:
+        checks = [f"not run · {plain(c)}" for c in job.get("checks", [])]
+    reply = (job.get("reply") or "").splitlines()[:3]
+    notes = items(job.get("person_notes"))
+    note = notes[-1]["text"].splitlines() if notes else []
+    worker = labeled("Worker", worker_name(job))
+    duration = elapsed(job.get("seconds"))
+    worker_lines = [[worker + SEPARATOR + duration]] if width_of(worker + SEPARATOR + duration) <= width else [
+        [worker], [labeled("Time", duration)]]
+    groups = [
+        [labeled("Role", job.get("role"))],
+        *worker_lines,
+        [labeled("Why", job.get("why"))],
+        [labeled("Folder", job.get("folder"))],
+        [labeled("Changed", ", ".join(map(plain, items(changed))) or
+                 ("no files" if changed == [] else "not checked yet"))],
+        [labeled("Checks", checks[0] if checks else "none"), *["        " + c for c in checks[1:]]],
+        [labeled("Reply", reply[0] if reply else "no reply yet"), *["       " + line for line in reply[1:]]],
+    ]
+    if note:
+        groups.append([labeled("Note", note[0]), *["      " + line for line in note[1:]]])
+    if job.get("detail"):
+        groups.insert(2 + len(worker_lines), [labeled("Status", job["detail"])])
+    extra, lines = max(0, height - len(groups)), []
+    for group in groups:
+        visible = group[:1 + extra]
+        lines.extend(visible)
+        extra -= len(visible) - 1
+    return [clip(line, width) for line in lines[:height]]
+
+
+def screen_lines(project, rows, selected, job, capacity_line, message, width, height):
+    """Return the text for a screen, independently of curses."""
+    if width_of(capacity_line) > width:
+        capacity_line = capacity_line.replace(SEPARATOR, "·")
+    header = [heading(project, rows, width), clip(capacity_line, width)]
+    footer = ([clip(message, width)] if message else []) + [clip(KEYS, width)]
+    available = max(0, height - len(header) - len(footer))
+    if rows and available:
+        count = min(len(rows), max(1, available - 11), max(1, available // 2))
+        start = min(max(0, selected - count + 1), len(rows) - count)
+        body = [job_line(rows[i], i == selected, width) for i in range(start, start + count)]
+        if available > len(body) + 1:
+            body += [""] + detail_lines(job, width, available - len(body) - 1)
+    else:
+        body = [clip("No jobs yet.", width)] if not rows and available else []
+    return (header + body + [""] * (available - len(body)) + footer)[-height:] if height else []
+
+
+def handle_key(key, selected, count):
+    if key == "q":
+        return selected, "quit"
+    if count:
+        if key in ("k", curses.KEY_UP):
+            return max(0, selected - 1), None
+        if key in ("j", curses.KEY_DOWN):
+            return min(count - 1, selected + 1), None
+        if key in ("\n", "\r", curses.KEY_ENTER):
+            return selected, "open"
+        if key == "n":
+            return selected, "note"
+    return selected, None
+
+
+def capacity_text(rows):
+    per_provider = {row["provider"]: row for row in rows}
+    if not any(row.get("week_left") is not None or row["now"] == "wait" for row in rows):
+        return "couldn't read"
+    parts = []
+    for provider in capacity.PROVIDERS:
+        row = per_provider.get(provider, {})
+        left = row.get("week_left")
+        advice = {"save": ", save it", "small only": ", small jobs", "wait": ", wait"}.get(row.get("now"), "")
+        figure = f"{left:g}%" + advice if left is not None else advice.removeprefix(", ") or "couldn't read"
+        parts.append(f"{provider.capitalize()} {figure}")
+    return SEPARATOR.join(parts)
+
+
+class Capacity:
+    def __init__(self):
+        self.text = "reading…"
+        self.next_read = 0
+        self.thread = None
+
+    def poll(self, now):
+        if now >= self.next_read and (self.thread is None or not self.thread.is_alive()):
+            self.next_read = now + CAPACITY_INTERVAL
+            self.thread = threading.Thread(target=self.read, daemon=True)
+            self.thread.start()
+        return self.text
+
+    def read(self):
+        try:
+            readers = {provider: getattr(capacity, "read_" + provider) for provider in capacity.PROVIDERS}
+            rows = capacity.gather(readers, dict.fromkeys(readers), lambda: datetime.now(timezone.utc))
+            self.text = capacity_text(rows)
+        except Exception:
+            self.text = "couldn't read"
+
+    def close(self):
+        if self.thread is not None and self.thread.is_alive():
+            # gather joins its reader threads. End any outstanding CLI reads when leaving.
+            capacity.STOPPING.set()
+            for child in list(capacity.CHILDREN):
+                child.kill()
+
+
+def tmux(*arguments):
+    done = subprocess.run(["tmux", *arguments], capture_output=True, text=True, check=False)
+    if done.returncode:
+        raise RuntimeError(done.stderr.strip() or "tmux couldn't open a window")
+    return done.stdout.rstrip("\n")
+
+
+def tmux_session():
+    pane = os.environ.get("TMUX_PANE")
+    target = ["-t", pane] if pane else []
+    return tmux("display-message", "-p", *target, "#{session_id}")
+
+
+def new_window(session, name, command, detached=False):
+    # Tmux executes multiple command arguments directly. Keep argument text out of its
+    # command parser too, which treats an argument ending in a semicolon as syntax.
+    launch = "import json, os, sys; args = json.loads(sys.argv[1]); os.execv(args[0], args)"
+    focus = ["-d"] if detached else []
+    return tmux("new-window", *focus, "-P", "-F", "#{window_id}", "-t", session + ":", "-n", name,
+                "--", sys.executable, "-B", "-c", launch, json.dumps(command))
+
+
+def board_window(project):
+    command = [sys.executable, "-B", str(SCRIPT), "--project", str(Path(project).resolve())]
+    if not os.environ.get("TMUX"):
+        return shlex.join(command)
+    store = Jobs(project)
+    command[-1] = str(store.root)
+    tag = os.fsencode(store.common).hex()
+    session = tmux_session()
+    # Two launches for this project may check the same session at once.
+    fd = os.open(store.state, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        tags = tmux("list-windows", "-t", session, "-F", "#{" + WINDOW_OPTION + "}").splitlines()
+        if tag in tags:
+            return "The board is already open in this tmux session."
+        window = new_window(session, WINDOW_NAME, command, detached=True)
+        tmux("set-option", "-w", "-t", window, WINDOW_OPTION, tag)
+    finally:
+        os.close(fd)
+    return "Opened the board in kerd jobs."
+
+
+def opened_command(opened):
+    # Jobs.open returns shell-quoted words with a fixed cd prefix.
+    parts = shlex.split(opened["command"])
+    if len(parts) < 4 or parts[:3] != ["cd", opened["folder"], "&&"]:
+        raise ValueError("Kerd couldn't read the worker's command")
+    return parts[3:]
+
+
+def ask_note(project, job_id):
+    try:
+        first = input(PROMPT + "\n")
+        if not first.strip():
+            return ""
+        second = input("Second line, or press Enter to finish.\n")
+        message = "\n".join(plain(line) for line in (first, second) if line.strip())
+        print("\n" + message)
+        if input("Send this to Conductor? y/n ").strip().lower() != "y":
+            return ""
+        Jobs(project).note(job_id, message)
+        return "Sent to Conductor."
+    except (EOFError, KeyboardInterrupt):
+        return ""
+    except ERRORS as error:
+        return str(error)
+
+
+def converse(project, job_id, folder, command):
+    try:
+        subprocess.run(command, cwd=folder, check=False)
+    except KeyboardInterrupt:
+        pass
+    except OSError as error:
+        return f"The conversation couldn't start: {error}"
+    return ask_note(project, job_id)
+
+
+def window_conversation(project, job_id, name, folder, command):
+    launch = "import sys; sys.path.insert(0, sys.argv.pop(1)); from board import converse; print(converse(*sys.argv[1:4], sys.argv[4:]))"
+    # Job names normally meet Jobs.start's name rule. Keep tmux format syntax out of a damaged name.
+    title = re.sub(r"[^A-Za-z0-9_-]", "_", name) or job_id
+    new_window(tmux_session(), title,
+               [sys.executable, "-B", "-c", launch, str(SCRIPT.parent), str(project), job_id, folder, *command])
+    return f"Opened {name} in tmux."
+
+
+class Board:
+    def __init__(self, store):
+        self.store = store
+        self.capacity = Capacity()
+        self.rows, self.selected = [], 0
+        self.message = ""
+        self.job = None
+
+    def details(self):
+        if not self.rows:
+            self.job = None
+            return
+        row = self.rows[self.selected]
+        try:
+            self.job = self.store.status(row["id"]) | {"seconds": row["seconds"]}
+        except ERRORS as error:
+            self.job = {"detail": str(error)}
+
+    def refresh(self):
+        chosen = self.rows[self.selected]["id"] if self.rows else None
+        self.rows = ordered(self.store.list())
+        self.selected = next((i for i, row in enumerate(self.rows) if row["id"] == chosen),
+                             min(self.selected, max(0, len(self.rows) - 1)))
+        self.details()
+
+    def view(self, window):
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
+        again = 0
+        while True:
+            now = time.monotonic()
+            if now >= again:
+                self.refresh()
+                again = now + REDRAW
+            height, width = window.getmaxyx()
+            lines = screen_lines(self.store.root.name, self.rows, self.selected, self.job,
+                                 self.capacity.poll(now), self.message, width, height)
+            window.erase()
+            for i, line in enumerate(lines):
+                try:
+                    window.addstr(i, 0, line)
+                except (curses.error, UnicodeError):
+                    pass  # The terminal can resize between measuring and drawing.
+            window.refresh()
+            window.timeout(max(1, math.ceil((again - time.monotonic()) * 1000)))
+            try:
+                key = window.get_wch()
+            except curses.error:
+                continue
+            selected, action = handle_key(key, self.selected, len(self.rows))
+            if selected != self.selected:
+                self.selected, self.message = selected, ""
+                self.details()
+            if action == "quit":
+                return None
+            if action == "note":
+                return ask_note, (self.store.root, self.rows[self.selected]["id"])
+            if action == "open":
+                row = self.rows[self.selected]
+                job_id = row["id"]
+                try:
+                    opened = self.store.open(job_id)
+                    command = opened_command(opened)
+                    if not os.environ.get("TMUX"):
+                        return converse, (self.store.root, job_id, opened["folder"], command)
+                    self.message = window_conversation(self.store.root, job_id, row["name"] or job_id,
+                                                       opened["folder"], command)
+                except ERRORS as error:
+                    reason, prefix = str(error), f"Job {job_id} "
+                    self.message = "This job " + reason[len(prefix):] if reason.startswith(prefix) else reason
+
+    def run(self):
+        try:
+            while (action := curses.wrapper(self.view)) is not None:
+                run, arguments = action
+                self.message = run(*arguments)
+        finally:
+            self.capacity.close()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", required=True)
+    parser.add_argument("--window", action="store_true")
+    args = parser.parse_args(argv)
+    for variable in GIT_PLACE:
+        os.environ.pop(variable, None)
+    try:
+        if args.window:
+            print(board_window(args.project))
+        else:
+            Board(ViewJobs(args.project)).run()
+        return 0
+    except KeyboardInterrupt:
+        return 130
+    except (*ERRORS, curses.error) as error:
+        print(plain(error), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

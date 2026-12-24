@@ -2,7 +2,7 @@
 """Worker jobs: each in its own copy, inside its limits, on one record for the project."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from datetime import datetime
 import fcntl
 import json
@@ -192,6 +192,11 @@ class Jobs:
         if not isinstance(job, dict) or job.get("id") != job_id or not all(
                 field in job and isinstance(job[field], kind) for field, kind in FIELDS.items()):
             raise ValueError(f"The record of job {job_id} is damaged")
+        notes = job.get("person_notes", [])
+        if not isinstance(notes, list) or not all(
+                isinstance(note, dict) and isinstance(note.get("text"), str) and isinstance(note.get("at"), str)
+                and "read_at" in note and isinstance(note["read_at"], (str, type(None))) for note in notes):
+            raise ValueError(f"The notes of job {job_id} are damaged")
         return job
 
     def save(self, job, **changes):
@@ -309,7 +314,7 @@ class Jobs:
                "project": str(self.root), "folder": str(copy if write else self.root), "write": write,
                "allow": allow, "checks": checks, "context": context, "base": commit,
                "timeout_minutes": timeout, "branch": f"kerd-job/{job_id}" if write else None,
-               "git_dir": None, "check_copy": None, "notes": [],
+               "git_dir": None, "check_copy": None, "notes": [], "person_notes": [],
                "created_at": ask.now(), "returned_at": None, "session_id": None, "worker_status": None,
                "reply": None, "stopped": None, "collecting": False}
         with self.lock(job_id):
@@ -562,6 +567,45 @@ class Jobs:
 
     # Looking
 
+    def note(self, job_id, message):
+        if not message.strip():
+            raise ValueError("Write something for Conductor")
+        if len(message) > 2000:
+            raise ValueError("A note can have at most 2,000 characters")
+        self.load(job_id)
+        with self.lock(job_id):
+            job = self.load(job_id)
+            note = {"text": message, "at": ask.now(), "read_at": None}
+            self.save(job, person_notes=[*job.get("person_notes", []), note])
+        return note
+
+    @contextmanager
+    def notes(self, unread=False, mark_read=False):
+        """Keep the selected notes locked until their JSON has been printed."""
+        rows, changes = [], []
+        with ExitStack() as locks:
+            for path in sorted(self.state.glob("*.json")):
+                try:
+                    job = self.load(path.stem)
+                except (ValueError, OSError):
+                    continue
+                if not any(not unread or note["read_at"] is None for note in job.get("person_notes", [])):
+                    continue
+                if mark_read:
+                    locks.enter_context(self.lock(path.stem))
+                    job = self.load(path.stem)
+                selected = [note for note in job.get("person_notes", []) if not unread or note["read_at"] is None]
+                rows.extend({**note, "id": job["id"], "name": job["name"]} for note in selected)
+                if mark_read and selected:
+                    changes.append((job, selected))
+            yield sorted(rows, key=lambda row: row["at"])
+            if changes:
+                stamp = ask.now()
+                for job, selected in changes:
+                    for note in selected:
+                        note["read_at"] = stamp
+                    self.save(job)
+
     def list(self):
         rows = []
         for path in self.state.glob("*.json"):
@@ -570,8 +614,9 @@ class Jobs:
                 seconds = self.seconds(job)
             except (ValueError, OSError) as exc:
                 job, seconds = {"id": path.stem, "state": "uncertain", "detail": str(exc)}, None
+            unread = sum(note["read_at"] is None for note in job.get("person_notes", []))
             rows.append({key: job.get(key) for key in ("id", "name", "provider", "model", "effort", "state", "why",
-                                                       "detail", "created_at")} | {"seconds": seconds})
+                                                       "detail", "created_at")} | {"seconds": seconds, "unread_notes": unread})
         return sorted(rows, key=lambda row: (row["created_at"] or "", row["id"]), reverse=True)
 
     @staticmethod
@@ -642,9 +687,16 @@ def main():
     sub.add_parser("collect", help="Check a returned job against its limits").add_argument("id")
     sub.add_parser("list", help="All jobs, newest first").add_argument("--json", action="store_true")
     sub.add_parser("open", help="Print the command that reopens a worker's conversation").add_argument("id")
+    note = sub.add_parser("note", help="Add a note for Conductor")
+    note.add_argument("id")
+    note.add_argument("--text", required=True)
+    notes = sub.add_parser("notes", help="Print notes for Conductor, oldest first")
+    notes.add_argument("--unread", action="store_true")
+    notes.add_argument("--mark-read", action="store_true")
     args = parser.parse_args()
     for variable in GIT_PLACE:
         os.environ.pop(variable, None)
+    printed = False
     try:
         jobs = Jobs(args.project)
         if args.action == "start":
@@ -656,6 +708,13 @@ def main():
             if not args.json:
                 print(table(result))
                 return 0
+        elif args.action == "note":
+            result = jobs.note(args.id, args.text)
+        elif args.action == "notes":
+            with jobs.notes(args.unread, args.mark_read) as rows:
+                print(json.dumps(rows, indent=2), flush=True)
+                printed = True
+            return 0
         else:
             result = getattr(jobs, args.action)(args.id)
         if isinstance(result, dict):
@@ -664,10 +723,13 @@ def main():
         bad = isinstance(result, dict) and result.get("state") in ("check_failed", "out_of_bounds", "failed", "uncertain")
         return 1 if bad else 0
     except KeyboardInterrupt:
-        print(json.dumps({"status": "error", "error": "Stopped"}))
+        print(json.dumps({"status": "error", "error": "Stopped"}), file=sys.stderr if printed else sys.stdout)
         return 130
+    except BrokenPipeError:
+        return 2
     except (ValueError, ask.Busy, OSError, RuntimeError, subprocess.SubprocessError) as exc:
-        print(json.dumps({"status": "busy" if isinstance(exc, ask.Busy) else "error", "error": str(exc)}))
+        print(json.dumps({"status": "busy" if isinstance(exc, ask.Busy) else "error", "error": str(exc)}),
+              file=sys.stderr if printed else sys.stdout)
         return 2
 
 
