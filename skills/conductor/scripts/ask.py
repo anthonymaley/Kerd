@@ -408,10 +408,12 @@ class Bridge:
             if sid:
                 args += ["--conversation", sid]
         else:
-            allowed = "Read,Glob,Grep,Edit,Write" if writable else "Read,Glob,Grep"
+            tools = "Read,Glob,Grep,Edit,Write" if writable else "Read,Glob,Grep"
+            # A bare Edit or Write would allow any path on the machine.
+            allowed = "Read,Glob,Grep,Edit(./**),Write(./**)" if writable else tools
             args += ["-p", "--output-format", "stream-json", "--verbose",
                      "--permission-mode", "dontAsk", "--permission-prompts", "none",
-                     "--tools", allowed, "--allowedTools", allowed, "--strict-mcp-config"]
+                     "--tools", tools, "--allowedTools", allowed, "--strict-mcp-config"]
             if model:
                 args += ["--model", model]
             if effort:

@@ -2154,6 +2154,7 @@ class LaunchWindowTests(unittest.TestCase):
         subprocess.run(['git', 'init', '-q', str(root)], check=True)
         app = agent.Agent(root)
         prompt = root / 'p.md'; prompt.write_text('Do it.')
+        launched = []
         clock = {'t': 0.0}
         fake_time = type('T', (), {'monotonic': staticmethod(lambda: clock['t']),
                                    'sleep': staticmethod(lambda s: clock.__setitem__('t', clock['t'] + 1.0)),
@@ -2162,6 +2163,7 @@ class LaunchWindowTests(unittest.TestCase):
             if args[:2] == ['git', '-C']:
                 return str(root) + '\n'
             if args[:1] == ['claude'] and '--bg' in args:
+                launched.append(args)
                 return 'backgrounded · abcdef12\n'
             return '[]'
         try:
@@ -2170,6 +2172,11 @@ class LaunchWindowTests(unittest.TestCase):
                  patch.object(agent, 'time', fake_time):
                 with self.assertRaises(agent.Unavailable) as caught:
                     app.start('claude', 'partner', 'slow', str(prompt), 'Reviewer')
+                with self.assertRaises(agent.Unavailable):
+                    app.start('claude', 'partner', 'editor', str(prompt), 'Builder', writable=True)
+            rules = [args[args.index('--allowedTools') + 1] for args in launched]
+            self.assertEqual(rules, ['Read,Glob,Grep', 'Read,Glob,Grep,Edit(./**),Write(./**)'],
+                             'an editor may write inside its own folder only')
             self.assertIn('abcdef12', str(caught.exception))
             self.assertGreaterEqual(clock['t'], 15.0, 'the wait must run the full window')
             saved = json.loads((app.state / 'partners' / 'slow.json').read_text())

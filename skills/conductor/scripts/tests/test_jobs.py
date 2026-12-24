@@ -625,6 +625,7 @@ class JobsTests(unittest.TestCase):
     def test_open_gives_each_provider_the_access_it_had(self):
         settings = shlex.quote('{"permissions":{"allow":[]},"allowNonWorkspaceAccess":false}')
         tools = {True: "Read,Glob,Grep,Edit,Write", False: "Read,Glob,Grep"}
+        allowed = {True: "'Read,Glob,Grep,Edit(./**),Write(./**)'", False: "Read,Glob,Grep"}
         for provider in ("codex", "claude", "gemini"):
             for write in (True, False):
                 with self.subTest(provider=provider, write=write):
@@ -634,7 +635,7 @@ class JobsTests(unittest.TestCase):
                     session = done["session_id"]
                     command = {
                         "codex": f"codex resume {session} --sandbox {'workspace-write' if write else 'read-only'}",
-                        "claude": f"claude --permission-mode dontAsk --tools {tools[write]} --allowedTools {tools[write]} "
+                        "claude": f"claude --permission-mode dontAsk --tools {tools[write]} --allowedTools {allowed[write]} "
                                   f"--strict-mcp-config --resume {session}",
                         "gemini": f"agy --mode {'accept-edits' if write else 'plan'} --sandbox --settings {settings} "
                                   f"--no-server --conversation {session}"}[provider]

@@ -1576,9 +1576,11 @@ class Agent:
             framed = framed_prompt(self.root, request, role, prompt)
             self.new_request(provider, sid, prompt, role, request, None)
             tools = 'Read,Glob,Grep' + (',Edit,Write' if writable else '')
+            # A bare Edit or Write would allow any path on the machine.
+            allowed = 'Read,Glob,Grep' + (',Edit(./**),Write(./**)' if writable else '')
             before = {row['id'] for row in claude_sessions(self.root)}
             args = ['claude', '--bg', '--permission-mode', 'dontAsk',
-                    '--permission-prompts', 'none', '--tools', tools, '--allowedTools', tools,
+                    '--permission-prompts', 'none', '--tools', tools, '--allowedTools', allowed,
                     '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
                     '--settings', '{"crossSessionInbound":"accept"}',
                     self.prompt_pointer(request, framed)]
