@@ -8,15 +8,15 @@ Kerd — a Claude Code plugin of eight workflow skills: switch (session handoff 
 
 Older positions, selections and pickup sections: `docs/context-archive/index.md` (moved verbatim 2026-11-26; read the entry when this file lacks something an open item needs).
 
-**Newest (2026-12-23 10:3x to 20:3x): ordinary choices are taken and listed, not asked, released 0.211.0.** A choice inside agreed work that can be undone, costs nothing, sends nothing out, touches nothing he has decided and has one clearly best answer is taken and listed under **Decided for you**, with why and how to change it. His own choices still get a question; no picker opens while a job runs or a message is due. Switch Out keeps unseen ones for the next Switch In. By Claude's own recount, checked by nobody else, about 13 of 146 waits over an hour (44 hours) were ordinary; most long waits were his to decide, so expect a modest gain. Four Codex reviews, all Hold; every must-fix point fixed except one accepted (two arrivals without a Switch Out can show the list twice); the last fix has a test but no outside read. A live sitting with a job running was not tried. His global instructions carry the matching line since 20:3x. Paper `docs/design/ordinary-decisions.md`; sketchbook `notes:ordinary-decisions/work.md`.
+**Newest (2026-12-24 08:50 to 17:00): Claude, Codex and Gemini build, he can see every project, and an agreed plan runs without him; released 0.212.0.** Conductor reads what each company has left and when it resets, and gives each building job its own copy of the project. A plan he agrees is carried out by a program with no session open. Two live views: one project (`board.py`), all projects (`board.py --all`). The release also stops Claude workers changing files outside their copy, a flaw in 0.211.0 and earlier. One agreed two-hour run went for an hour with nobody stepping in: two of three fixes done, one set aside (finished by the session). The first release attempt failed one test on GitHub's Linux, a real fault (a lost window resize), fixed in `e6dc7a74`; nobody else reviewed that fix. Not seen: a run of several hours, a restart mid-run, real workers on Linux, the second-try fix in a real run. Same day: the records format page was published for Euan (`docs/records-format.md`, f9a4298a). `notes:all-models/work.md`, `notes:records-format/work.md`.
 
-Phase: 0.211.0 shipped (ordinary choices are taken and listed, not asked); next, the published description of Kerd's records format, with the weekly review (due) beside it.
+Phase: 0.212.0 shipped (all three companies build, live views, unattended plans); next, a longer evening run on real Kerd work, with the weekly review (due) beside it.
 
 Codex users install with `codex plugin marketplace add anthonymaley/Kerd --ref codex` and `codex plugin add kerd@kerd-core`; update with `codex plugin marketplace upgrade kerd-core && codex plugin add kerd@kerd-core` (a running thread picks it up next turn). The branch is built by `tools/codex_release.py` (`--publish` appends, never force).
 
 **Real use of the newest rules:** last scan 2026-10-12 (`notes:watch-scan-1012/work.md`); per-row verdicts live in TODO.md's Now.
 
-**Release boundary: 0.211.0 shipped (2026-12-23 20:27, on his 19:30 picker yes; main acfee5d2, `plugin` c4f6402b, `codex` 0df76ce8, CI 51482045728; installed here, loads on restart), before it 0.210.0 (2026-12-23; main 5aab7392). Earlier releases: `docs/context-archive/2026-12-23.md` and `CHANGELOG.md`. Releases stay paused apart from the ones he asks for** (ruling below; the releases he lifted it for are in that ruling's case in `docs/decisions.md`). Unreleased on main since 0.175.1: Switch's eval graders read tool output in the trace (`notes:switch-eval-graders/work.md`).
+**Release boundary: 0.212.0 shipped (2026-12-24 16:53, on his 14:50 picker yes; main e6dc7a74, `plugin` 7cf561f7, `codex` 0ed2d50f, CI 51673122740; installed here, loads on restart), before it 0.211.0 (2026-12-23; main acfee5d2). Earlier releases: `docs/context-archive/2026-12-24.md` and `CHANGELOG.md`. Releases stay paused apart from the ones he asks for** (ruling below; the releases he lifted it for are in that ruling's case in `docs/decisions.md`). Unreleased on main since 0.175.1: Switch's eval graders read tool output in the trace (`notes:switch-eval-graders/work.md`).
 
 **Parked, on trial or dropped, each with its own condition:** the guard false alarm is parked (2026-10-11 09:55, his "n" to fixing it; apple-music tag pushes go by hand with `!` when it fires; Backlog row); guard work stopped (2026-10-07 20:31; branch `fix/guard-unreadable-working-vault` 3dbcc28 local, unpushed): the next guard change waits for a real slip; rolling by hand at ~200k is on trial, the 200k plan parked (2026-09-27: "i want more data first"): don't build the plan until he asks (he rolls by hand at a break, status line `~/.claude/statusline-command.sh`; Kerd's chat roll stays at 50%; three hand rolls, no loss; `notes:rolling-session/threshold.md`); SAM and Aubel.app work is parked (2026-09-24: "delay any sam and auble work for now"): don't raise it until he does, except the SAM/Intersect records work he lifted it for on 2026-11-29 (records-format spec, then `pack`/`apply`, then his "one brain" talk with Euan; TODO Now) (the team note had his "y" 2026-09-23, not confirmed sent); launch step 2 is dropped (2026-09-25: "i dont. drop this"): don't raise or recommend it unless he does.
 
@@ -88,23 +88,27 @@ Still governing from 2026-09-18: rehearsal is organic and the concert executes t
 
 **His to delete:** the sealed `/private/tmp/e-*` eval folders from 2026-12-22 and 23, and 72 sealed `/private/tmp/e-*` eval folders from 2026-10-07 (`~/.cache/kerd-eval/gitbin` kept).
 
-**Selected continuation (2026-12-23; proposed by Claude, not approved): write the published description of Kerd's records format (`records-spec`, TODO Now).** Claude drafts it from the records as they are today, with a format version, and shows him the draft; it stops before anything is pushed or sent to Euan. Pending question: none. Why: Intersect builds on the layout of these files, and Euan's note says this helps them most and comes before the two tools they also asked for.
+**Selected continuation (2026-12-24; proposed by Claude, not approved): agree a longer evening run on real Kerd work.** Claude picks three to six small pieces, each with examples of what right looks like and a closed list of changes (first candidates: the "Lighter start" leftovers 1 to 3 in TODO Now), shows him the plan, and stops there; the run starts only on his yes to that plan, and its results stay on its own branch. Pending question: none. Why: long runs without him are the goal he set for this work, and only one hour has been seen.
 Beside it (proposed): Kerd's weekly review (due, last 2026-11-13), which shows what real use needs fixed; the website section on the "Needs you" status line and question bubbles (his yes 2026-12-12; draft shown to him before any push).
-**His hands:** update Kerd in his Codex (last known 0.188.1); restart open Claude sessions to load 0.211.0; rule on the guard-refusal row and the records-push row in TODO Now.
+**His hands:** restart open Claude sessions to load 0.212.0; update Kerd in his Codex (last known 0.188.1); pass the records-format link to Euan; rule on the guard-refusal row and the records-push row in TODO Now.
 
-**Branch:** `main` (0.211.0; `concert/ordinary-decisions` merged fast-forward and kept, local only). Earlier branches and worktrees: `docs/context-archive/2026-12-23.md`. The public `plugin` branch is generated by `ship`; never commit to it by hand.
-Session logs: `kivna/sessions/` (newest `2026-12-23.md`).
-Chief of staff: now `cosplay-64` (2026-11-30; earlier names in the archive).
+**Branch:** `main` (0.212.0; `concert/all-models` merged fast-forward and kept, local only). Earlier branches and worktrees: `docs/context-archive/2026-12-24.md`. The public `plugin` branch is generated by `ship`; never commit to it by hand.
+
+## Decided for you
+
+- `TODO.md` was saved with the release's nine files, because the release step refuses unsaved changes. To change: nothing left to undo; say so if records should stay out of releases.
+- The Codex package was published with 0.212.0, as the last four releases did. To leave it out next time, say "Claude Code only".
+- The number stayed 0.212.0 after the failed first attempt, because it had never been published.
 
 ## For Kerd's next pickup (you can ignore this)
 
-**Pickup reading set** (2026-12-23 evening): this file complete; `kivna/sessions/2026-12-23.md` (newest log); `notes:outside-the-repo.md`; `TODO.md` `## Now` (holds the records-format row whole). The next step also reads `docs/state-contract.md` (who owns and reads each record). Deeper: `docs/design/ordinary-decisions.md`, `notes:ordinary-decisions/work.md`, `docs/watch.md`, `docs/context-archive/index.md`, `docs/decisions.md`, `docs/backlog-archive.md`.
+**Pickup reading set** (2026-12-24 evening): this file complete; `kivna/sessions/2026-12-24.md` (newest log); `notes:outside-the-repo.md`; `TODO.md` `## Now`. The next step also reads `skills/conductor/references/unattended-plan.md`. Deeper: `notes:all-models/work.md`, `docs/watch.md`, `docs/context-archive/index.md`, `docs/decisions.md`, `docs/backlog-archive.md`.
 
-**Notes commit:** `ddd5ff55e4fcaeaa0a9abf40ca6eea125ca4fe64` (pass as `--notes-commit`; vault repo root `~/eolas`, notes under `vault/`). The notes repo also holds apple-music's unsaved notes (not Kerd's); Kerd's notes were saved by named file. Kerd's boundary check covers only `vault/kerd/work`.
+**Notes commit:** `2f2fc55c865dffe74a07a44bcbf7bc82fd5572fe` (pass as `--notes-commit`; vault repo root `~/eolas`, notes under `vault/`). The notes repo also holds apple-music's unsaved notes (not Kerd's); Kerd's notes were saved by name. Kerd's boundary check covers only `vault/kerd/work`.
 
-**Measured** 2026-12-23 evening: 38,232 bytes, about 9,558 tokens (estimate, before this line), over the 8,000 target: TODO Now holds the SAM and proposal rows, kept whole as open work. Carried findings are all in the set. `read_args`:
+**Measured** 2026-12-24 evening: 37,472 bytes, about 9,368 tokens (estimate, before this line), over the 8,000 target: TODO Now holds the SAM and proposal rows, kept whole as open work. Carried findings are all in the set. `read_args`:
 
 ```
-["--record", "CONTEXT.md", "--file", "kivna/sessions/2026-12-23.md",
+["--record", "CONTEXT.md", "--file", "kivna/sessions/2026-12-24.md",
  "--file", "notes:outside-the-repo.md", "--section", "TODO.md", "## Now"]
 ```
