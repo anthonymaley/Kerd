@@ -940,7 +940,8 @@ class Runner:
         base = attempt["base"]
         build_base = attempt.get("build_base", base)
         if build_base != base:
-            checks = f"These results are from the original build at {build_base}.\n{checks}"
+            checks = (f"These ran when the patch was built, on commit {build_base}. Other pieces were finished since; "
+                      f"the checks run again when the patch is applied.\n{checks}")
         return (f"{step}\n\n{decision}\n"
                 "Review the patch below independently. It is not applied yet: this folder shows the project just before "
                 "it, so a new file is missing here and a changed one still has its old text. That is expected and is "
@@ -951,7 +952,9 @@ class Runner:
                 'Use "pass" only when every example of what right looks like holds and nothing has to change; '
                 'anything that must be fixed is "changes". Findings beside a pass are remarks for the person. '
                 "Use no code fence. For a question verdict, put the exact question in findings.\n\n"
-                f"Build check results\n{checks}\n\nPatch\n{patch}\nRun tip for this review is {base}.")
+                f"Build check results\n{checks}\n\nPatch\n{patch}\n"
+                f"The folder is at commit {base}. That is the starting point, with other pieces' finished work in it; "
+                "the patch above is the whole change to judge.")
 
     def launch(self, piece, role, worker, why, short, began):
         if self.stop_mode() or not self.fits(piece, role) or self.clock() - began > timedelta(minutes=5):
@@ -977,7 +980,8 @@ class Runner:
         if role == "builder":
             state["attempts"].append({"builder": worker, "started": started, "base": tip, "reviews": []})
             state.setdefault("started", started)
-        name = f"plan-{self.record['id']}-{uuid.uuid4().hex[:20]}"
+        # Unique, so a crash can find it again, and plain, since the live view shows it.
+        name = f"{'build' if role == 'builder' else 'review'}-{piece['id'][:30]}-{uuid.uuid4().hex[:12]}"
         job = {"name": name, "id": None, "role": role, "worker": worker, "why": why, "short_why": short, "started": started}
         self.free_options = []
         self.save(job=job, sleep=None)
@@ -993,7 +997,7 @@ class Runner:
         if role == "builder":
             options.update(write=True, base=tip, allow=piece["allow"], checks=piece["checks"])
         try:
-            result = self.jobs.start(name, **worker, role=role, prompt=prompt, why=why, **options)
+            result = self.jobs.start(name, **worker, role=role, prompt=prompt, why=f"{piece['title']}: {short}", **options)
         except ERRORS as exc:
             job["launch_error"] = str(exc)
             self.event("job launch", f"Jobs could not confirm the launch: {exc}")
