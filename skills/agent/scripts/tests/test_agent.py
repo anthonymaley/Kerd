@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import stat
 import struct
 from pathlib import Path
@@ -47,6 +48,88 @@ class HelpTests(unittest.TestCase):
                     self.assertEqual(result.stderr, '')
                     self.assertIn('usage:', result.stdout)
                     self.assertEqual(list(Path(directory).iterdir()), [])
+
+
+class GeminiWorkerTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True, timeout=10)
+        self.prompt = self.root / 'prompt.md'
+        self.prompt.write_text('- Review this implementation.')
+        self.start = [sys.executable, '-B', agent.__file__, '--project', str(self.root),
+                      'start', '--provider', 'gemini', '--alias', 'review',
+                      '--prompt-file', str(self.prompt), '--role', 'Reviewer']
+
+    def test_start_wait_and_reopen_gemini_worker(self):
+        fixture = Path(agent.__file__).resolve().parents[2] / 'conductor/scripts/tests/fake_cli.py'
+        agy = self.root / 'agy'
+        agy.write_text('#!/bin/sh\nexec ' + shlex.join([sys.executable, str(fixture), 'gemini']) + ' "$@"\n')
+        agy.chmod(0o700)
+        env = {**os.environ, 'PATH': str(self.root) + os.pathsep + os.environ['PATH']}
+        start = subprocess.run(self.start + ['--kind', 'worker', '--model', 'gemini-helium', '--effort', 'high'],
+                               env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(start.returncode, 0, start.stderr)
+        worker = json.loads(start.stdout)
+        self.assertEqual(worker['kind'], 'worker')
+        runner = [sys.executable, '-B', worker['runner'], '--project', str(self.root)]
+        wait = subprocess.run(runner + ['wait', worker['request_id'], '--timeout', '10'],
+                              env=env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(wait.returncode, 0, wait.stdout + wait.stderr)
+        first = json.loads(wait.stdout)
+        self.assertEqual(first['status'], 'completed')
+        self.assertEqual(first['model'], 'gemini-helium-high')
+        self.assertIn(self.prompt.read_text(), first['reply'])
+        resume = subprocess.run(runner + ['run', '--target', 'gemini', '--session', first['session'],
+                                         '--role', 'Builder', '--write', '--timeout', '10'],
+                                input='Apply the follow-up.', env=env,
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(resume.returncode, 0, resume.stdout + resume.stderr)
+        reopened = json.loads(resume.stdout)
+        self.assertEqual(reopened['status'], 'completed')
+        self.assertEqual(reopened['session_id'], first['session_id'])
+        self.assertEqual(reopened['authority'], 'project edits')
+
+    def test_start_refuses_gemini_partner(self):
+        result = subprocess.run(self.start + ['--kind', 'partner'],
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('Gemini is supported only for workers', result.stderr)
+        self.assertEqual(result.stdout, '')
+        self.assertFalse((agent.Agent(self.root).state / 'partners').exists())
+
+    def test_invalid_gemini_launch_leaves_worker_alias_available(self):
+        app = agent.Agent(self.root)
+        for model, effort, message in (
+            ('gemini-helium-high', 'low', 'effort suffix disagrees'),
+            ('gemini-4-carbon', 'xhigh', 'does not support xhigh'),
+            (None, 'max', 'Gemini effort must be'),
+        ):
+            with self.subTest(model=model, effort=effort):
+                with patch.object(agent, 'command') as run:
+                    with self.assertRaisesRegex(ValueError, message):
+                        app.start('gemini', 'worker', 'review', self.prompt, 'Reviewer',
+                                  model=model, effort=effort)
+                run.assert_not_called()
+                self.assertFalse((app.state / 'workers/review.json').exists())
+        with patch.object(agent, 'command', return_value='{"status":"starting"}') as run:
+            app.start('gemini', 'worker', 'review', self.prompt, 'Reviewer', effort='medium')
+        args = run.call_args.args[0]
+        self.assertEqual(args[args.index('--effort') + 1], 'medium')
+        self.assertNotIn('--model', args)
+
+    def test_gemini_identity_pair_and_adopt_are_refused_before_lookup(self):
+        app = agent.Agent(self.root)
+        sid = str(uuid.uuid4())
+        with patch.object(agent, 'live_target') as lookup:
+            for call, args in ((app.identity, ()), (app.pair, (sid, 'review')),
+                               (app.adopt, ('review', sid))):
+                with self.subTest(method=call.__name__):
+                    with self.assertRaisesRegex(ValueError, 'Gemini is supported only for workers'):
+                        call('gemini', *args)
+        lookup.assert_not_called()
+        self.assertFalse((app.state / 'partners').exists())
 
 
 class SuccessionTests(unittest.TestCase):

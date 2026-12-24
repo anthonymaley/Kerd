@@ -15,6 +15,7 @@ import os
 import plistlib
 from pathlib import Path
 import re
+import runpy
 import socket
 import sqlite3
 import stat
@@ -814,6 +815,8 @@ class Agent:
 
     def identity(self, provider):
         """Corroborate the current tool process's host ID; never infer newest."""
+        if provider == 'gemini':
+            raise ValueError('Gemini is supported only for workers')
         variable = {'claude': 'CLAUDE_CODE_SESSION_ID', 'codex': 'CODEX_THREAD_ID'}[provider]
         sid = os.environ.get(variable)
         if not sid:
@@ -1407,6 +1410,8 @@ class Agent:
             return record
 
     def pair(self, provider, sid, alias, partner_role=None, review_cadence=None):
+        if provider == 'gemini':
+            raise ValueError('Gemini is supported only for workers')
         if partner_role is not None:
             if not isinstance(partner_role, str) or not partner_role.strip():
                 raise ValueError('Partner role must be nonempty text')
@@ -1488,6 +1493,8 @@ class Agent:
 
     def start(self, provider, kind, alias, prompt_file, role, model=None, effort=None, writable=False,
               partner_role=None, review_cadence=None):
+        if provider == 'gemini' and kind != 'worker':
+            raise ValueError('Gemini is supported only for workers')
         if partner_role is not None:
             if kind != 'partner':
                 raise ValueError('An ongoing partner role is not a worker assignment')
@@ -1505,6 +1512,8 @@ class Agent:
         if kind == 'worker':
             # Retain the accepted managed-worker runner, not a second implementation.
             runner = Path(__file__).resolve().parents[2] / 'conductor/scripts/ask.py'
+            if provider == 'gemini':
+                runpy.run_path(str(runner))['gemini_model'](model, effort)
             reservation = self.folder('workers') / (alias + '.json')
             request = str(uuid.uuid4())
             with locked(reservation.with_suffix('.lock')):
@@ -1894,7 +1903,7 @@ def main():
     start = sub.add_parser('start', help='Launch a fresh worker or persistent partner with its first job',
                           description='Launch a fresh worker or persistent partner; read-only unless --write. '
                           'Workers return their own runner for status/wait; partners use this helper.')
-    start.add_argument('--provider', choices=['claude', 'codex'], required=True)
+    start.add_argument('--provider', choices=['claude', 'codex', 'gemini'], required=True)
     start.add_argument('--kind', choices=['worker', 'partner'], required=True)
     start.add_argument('--alias', required=True)
     start.add_argument('--prompt-file', required=True)
