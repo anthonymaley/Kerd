@@ -479,20 +479,65 @@ class PlanTests(unittest.TestCase):
         c.answers[("a", "reviewer")] = [{"reply": '{"verdict":"changes","findings":["Adjust the edge."]}'}]
         record = c.finish()
         self.assertEqual([job["role"] for job in c.jobs], ["builder", "reviewer", "builder", "reviewer"])
-        # 2026-12-24: a second builder got only the findings, began again and lost what the first had right.
         self.assertIn("Adjust the edge.", c.jobs[2]["prompt"])
-        self.assertIn("The last try's patch\nIt is not applied here.", c.jobs[2]["prompt"])
-        self.assertIn("diff --git", c.jobs[2]["prompt"])
-        self.assertNotIn("The last try's patch", c.jobs[0]["prompt"])
-        self.assertNotIn("earlier tries were sent back", c.jobs[1]["prompt"])
-        self.assertIn("What earlier tries were sent back for", c.jobs[3]["prompt"])
+        self.assertNotIn("The patch from try", c.jobs[0]["prompt"])
+        self.assertNotIn("earlier tries were refused", c.jobs[1]["prompt"])
+        self.assertIn("why earlier tries were refused", c.jobs[3]["prompt"])
+        self.assertIn("Judge all of it against the task above", c.jobs[3]["prompt"])
         self.assertIn("Adjust the edge.", c.jobs[3]["prompt"])
-        self.assertNotIn("last_patch", record["pieces"]["a"])
         self.assertEqual(record["pieces"]["a"]["state"], "done")
         self.assertEqual(len(record["pieces"]["a"]["attempts"]), 2)
         report = c.records.path(record["id"], ".md").read_text()
         self.assertIn("Adjust the edge.", report)
         self.assertIn("Keep this finding.", report)
+
+    @staticmethod
+    def new_file(text):
+        return ("diff --git a/out/a b/out/a\nnew file mode 100644\n--- /dev/null\n+++ b/out/a\n"
+                f"@@ -0,0 +1 @@\n+{text}\n")
+
+    def test_the_next_try_starts_from_the_work_a_reviewer_sent_back(self):
+        # 2026-12-24: a second builder got only the findings, began again and lost what the first had right.
+        c = self.case()
+        c.plan(piece("a", tries=3))
+        c.answers[("a", "builder")] = [{"patch": self.new_file("first words")},
+                                       {"result_state": "failed", "detail": "The check failed."}]
+        c.answers[("a", "reviewer")] = [{"reply": '{"verdict":"changes","findings":["Adjust the edge."]}'}]
+        ident = c.create()
+        class Killed(BaseException):
+            pass
+        def stop(job):
+            if len(c.jobs) == 3:
+                raise Killed
+        c.start_hook = stop
+        with self.assertRaises(Killed):
+            c.runner(ident).run()
+        saved = c.records.load(ident)["pieces"]["a"]["last_patch"]
+        c.start_hook = None
+        c.runner(ident).run()
+        record = c.records.load(ident)
+        builds = [job for job in c.jobs if job["role"] == "builder"]
+        self.assertEqual(len(builds), 3)
+        for build in builds[1:]:  # The failed second try had no work to pass on, so the third still gets the first's.
+            self.assertIn(f"The patch from try 1, made on commit {saved['base']}", build["prompt"])
+            self.assertIn("+first words", build["prompt"])
+        self.assertEqual(record["pieces"]["a"]["state"], "done")
+        self.assertNotIn("last_patch", record["pieces"]["a"])
+
+    def test_earlier_work_is_only_passed_on_when_small_and_dropped_when_parked(self):
+        c = self.case()
+        c.plan(piece("a", tries=2))
+        c.answers[("a", "builder")] = [{"patch": self.new_file("x" * (run.EARLIER_PATCH_BYTES + 1))}]
+        reply = json.dumps({"verdict": "changes", "findings": ["old " * run.EARLIER_WORDS + "Newest finding."]})
+        c.answers[("a", "reviewer")] = [{"reply": reply}, {"reply": reply}]
+        record = c.finish()
+        second = c.jobs[2]["prompt"]
+        self.assertNotIn("The patch from try", second)
+        self.assertIn("(older remarks left out)", second)
+        self.assertIn("Newest finding.", second)
+        self.assertLess(len(second), run.EARLIER_WORDS + 5000)
+        self.assertEqual(record["pieces"]["a"]["state"], "parked")
+        self.assertNotIn("last_patch", record["pieces"]["a"])
 
     def test_build_and_review_questions_park_just_their_piece_and_dependencies(self):
         c = self.case()
@@ -519,6 +564,7 @@ class PlanTests(unittest.TestCase):
         self.assertFalse((worktree / "out/a").exists())
         self.assertEqual(git(worktree, "status", "--porcelain"), "")
         self.assertEqual(git(worktree, "rev-list", "--count", "HEAD"), "1")
+        self.assertNotIn("The patch from try", "".join(job["prompt"] for job in c.jobs))
 
     def test_branch_move_before_review_rebases_without_using_a_try(self):
         c = self.case()
@@ -654,6 +700,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(run.tries_used(state), 1)
         self.assertEqual([job["role"] for job in c.jobs], ["builder", "builder", "reviewer"])
         self.assertIn("patch no longer applies", c.jobs[1]["prompt"])
+        self.assertIn("fit it to how they are now", c.jobs[1]["prompt"])
         self.assertIn("git apply failed", state["attempts"][0]["failure"])
 
     def test_equal_builders_prefer_the_one_with_a_reviewer_available_now(self):

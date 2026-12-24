@@ -29,6 +29,8 @@ EFFORT = r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}"
 RANK = {"use first": 0, "yes": 0, "small only": 1, "save": 2}
 SMALL_MINUTES = 30
 PATCH_BYTES = 200_000
+EARLIER_PATCH_BYTES = 60_000  # A refused patch and old findings are help, so they never crowd out the job itself.
+EARLIER_WORDS = 20_000
 POLL_SECONDS = 2
 WAKE_SECONDS = 600
 READ_RETRIES = (30, 60, 120, 300, WAKE_SECONDS)
@@ -673,22 +675,39 @@ class Runner:
 
     def park(self, reason, asked=()):
         state = self.current()
+        state.pop("last_patch", None)
         state.update(state="parked", reason=reason, questions=list(asked), finished=self.clock().isoformat())
         self.event("parked", reason)
         self.save(active=None, job=None, sleep=None, collecting=None, accepting=None)
 
-    def keep_patch(self, attempt):
-        """The next try starts from this work instead of from nothing."""
-        patch = attempt.pop("patch", None)
-        if patch:
-            self.current()["last_patch"] = patch
+    def keep_patch(self):
+        """Work a reviewer sent back, or that no longer applies, is where the next try starts."""
+        attempt = self.attempt()
+        self.current()["last_patch"] = {"patch": attempt["patch"], "base": attempt["base"],
+                                        "try": len(self.current()["attempts"])}
+
+    def earlier(self):
+        text = "\n\n".join(self.current()["feedback"])
+        return text if len(text) <= EARLIER_WORDS else "(older remarks left out)\n" + text[-EARLIER_WORDS:]
+
+    def earlier_patch(self):
+        last = self.current().get("last_patch")
+        if not last:
+            return ""
+        patch = base64.b64decode(last["patch"])
+        if len(patch) > EARLIER_PATCH_BYTES:
+            return ""
+        return (f"\n\nThe patch from try {last['try']}, made on commit {last['base']}\n"
+                "It was refused and is not applied here. Start from it instead of from nothing: keep what nobody objected "
+                "to and fix what was. If the files have changed since that commit, fit it to how they are now.\n"
+                + patch.decode("utf-8", errors="backslashreplace"))
 
     def failed_try(self, reason):
         state = self.current()
         limit = self.pieces[self.record["active"]]["tries"]
         attempt = self.attempt()
         attempt.update(finished=self.clock().isoformat(), failure=reason)
-        self.keep_patch(attempt)
+        attempt.pop("patch", None)
         state["feedback"].append(reason)
         if tries_used(state) >= limit:
             self.park(f"Out of tries. {reason}")
@@ -937,13 +956,9 @@ class Runner:
                     "QUESTION: and stop this piece. The runner runs the agreed checks. "
                     "Never dispatch agents, install, push, merge or change branches.")
         if role == "builder":
-            feedback = self.current()["feedback"]
-            prior = "\n\nWhat happened on prior tries\n" + "\n\n".join(feedback) if feedback else ""
-            last = self.current().get("last_patch")
-            if last:
-                last = base64.b64decode(last).decode("utf-8", errors="backslashreplace")
-                prior += ("\n\nThe last try's patch\nIt is not applied here. Start from it: make its changes again, keep what "
-                          f"nobody objected to, and fix everything named above.\n{last}")
+            prior = ""
+            if self.current()["feedback"]:
+                prior = f"\n\nWhat happened on prior tries\n{self.earlier()}{self.earlier_patch()}"
             return f"{step}{prior}\n\n{decision}"
         attempt = self.attempt()
         patch = base64.b64decode(attempt["patch"]).decode("utf-8", errors="backslashreplace")
@@ -953,9 +968,9 @@ class Runner:
         if build_base != base:
             checks = (f"These ran when the patch was built, on commit {build_base}. Other pieces were finished since; "
                       f"the checks run again when the patch is applied.\n{checks}")
-        feedback = self.current()["feedback"]
-        earlier = ("What earlier tries were sent back for\nCheck that this patch settles it.\n"
-                   + "\n\n".join(feedback) + "\n\n") if feedback else ""
+        earlier = ("For information: why earlier tries were refused\nThis patch is a new piece of work. Judge all of it "
+                   "against the task above, including what an earlier reviewer found right.\n"
+                   f"{self.earlier()}\n\n") if self.current()["feedback"] else ""
         return (f"{step}\n\n{decision}\n"
                 "Review the patch below independently. It is not applied yet: this folder shows the project just before "
                 "it, so a new file is missing here and a changed one still has its old text. That is expected and is "
@@ -1158,6 +1173,7 @@ class Runner:
         elif answer["verdict"] == "question":
             self.park("The reviewer asked a question.", answer["findings"])
         elif answer["verdict"] == "changes":
+            self.keep_patch()
             self.failed_try("\n".join(["The reviewer requested changes.", *answer["findings"]]))
         else:
             self.current()["state"] = "accept"
@@ -1186,7 +1202,8 @@ class Runner:
         except ERRORS as exc:
             reason = f"The patch no longer applies to the new run tip {tip}. {exc}"
             attempt.update(finished=self.clock().isoformat(), failure=reason, uncharged=True)
-            self.keep_patch(attempt)
+            self.keep_patch()
+            attempt.pop("patch")
             self.current()["feedback"].append(reason)
             self.current()["state"] = "pending"
             self.event("rebuild", reason)
