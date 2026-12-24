@@ -107,7 +107,7 @@ def split_row(line):
     return cells
 
 
-def asks_questions(todo_text):
+def asks_questions(todo_text, *, full=False):
     """Question cells of the `### Asks` table under `## Now`: only the contiguous pipe-table
     rows directly under the heading. Tolerant, never raises."""
     questions, in_now, fence, table = [], False, False, None
@@ -139,13 +139,13 @@ def asks_questions(todo_text):
         if n < 2 or not cells or len(cells) < 2:
             continue                  # header row, separator row, junk
         q = re.sub(r"^\[([^\]]*)\]\([^)]*\)$", r"\1", cells[1])
-        q = shorten(q)
+        q = clean(q, None) if full else shorten(q)
         if q:
             questions.append(q)
     return questions
 
 
-def read_labels(project, session=""):
+def read_labels(project, session="", *, full=False):
     """This session's label only: <git dir>/kerd/needs-you/<file for the id>. No id, no label.
     (An old single `needs-you` file cannot be attributed to a session, so it is ignored.)"""
     base = needs_base(project)
@@ -153,7 +153,7 @@ def read_labels(project, session=""):
         return []
     try:
         with open(os.path.join(base, session_file(session)), encoding="utf-8", errors="replace") as f:
-            label = clean(f.readline())
+            label = clean(f.readline(), None if full else LABEL_MAX)
     except Exception:
         return []
     return [label] if label else []

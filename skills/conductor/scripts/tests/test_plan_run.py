@@ -208,6 +208,13 @@ class PlanTests(unittest.TestCase):
         git(cls.template, "add", "base.txt")
         git(cls.template, "commit", "-qm", "base")
 
+    def setUp(self):
+        home = tempfile.TemporaryDirectory(prefix="kerd-plan-home-")
+        self.addCleanup(home.cleanup)
+        environment = mock.patch.dict(os.environ, {"HOME": home.name})
+        environment.start()
+        self.addCleanup(environment.stop)
+
     def case(self):
         temp = tempfile.TemporaryDirectory(prefix="kerd-plan-test-")
         self.addCleanup(temp.cleanup)
@@ -1266,6 +1273,7 @@ else:
         cli = [sys.executable, "-B", str(SCRIPTS / "plan_run.py"), "--project", str(c.project)]
         result = subprocess.run([*cli, "start", str(c.source)], env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads((home / ".cache/kerd/projects.json").read_text()), [str(c.project)])
         ident, proc = re.search(r"Run (\w+) started as process (\d+)", result.stdout).groups()
         self.assertEqual(os.getsid(int(proc)), int(proc))
         deadline = time.monotonic() + 20
@@ -1276,6 +1284,7 @@ else:
             time.sleep(0.05)
         self.assertEqual(record["state"], "finished", c.records.path(ident, ".log").read_text())
         self.assertEqual(record["pieces"]["a"]["state"], "done", record["finish_reason"])
+        self.assertNotIn("capacity", record)
         for action, expected in (("status", "Done 1 of 1 · parked 0"), ("report", "## Final checks")):
             args = [action] if action == "status" else [action, ident]
             result = subprocess.run([*cli, *args], env=env, capture_output=True, text=True, timeout=5)

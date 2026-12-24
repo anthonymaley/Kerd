@@ -307,6 +307,8 @@ python3 /path/to/conductor/scripts/jobs.py --project /path/to/project start --na
   finished worker. `../scripts/board.py --project P --window` shows them live in a tmux window, and opens one with
   Enter; what the person then sends you is in `jobs.py notes --unread --mark-read`: look when a job they opened
   matters to your next step, and at the end of a batch. A job stops after 60 minutes unless `--timeout` says otherwise.
+  `board.py --all --window` shows every project on this computer: what waits for the person, longest first, what
+  is working and what sits idle. Enter opens a project. It leaves out Codex sessions the person opened.
 - A worker that must run commands itself needs Codex or a native subagent.
 
 `list` covers the jobs started this way, across all worktrees of this repository. Native agents and workers

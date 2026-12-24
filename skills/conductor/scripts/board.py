@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""See a project's workers, open their conversations, and leave notes for Conductor."""
+"""See Kerd workers in a project or see what needs you across all projects."""
 
 import argparse
 from contextlib import contextmanager
+from copy import copy
 import curses
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import errno
 import fcntl
@@ -28,7 +30,8 @@ except ImportError:
     pass
 
 import capacity
-from jobs import GIT_PLACE, NOTE_LIMIT, Jobs, ask
+import needs
+from jobs import GIT_PLACE, NOTE_LIMIT, Jobs, ask, known_projects, main_checkout, project_index
 
 SCRIPT = Path(__file__).resolve()
 SEPARATOR = " · "
@@ -38,6 +41,13 @@ CAPACITY_INTERVAL = 300
 WINDOW_NAME = "kerd jobs"
 WINDOW_OPTION = "@kerd-jobs-project"
 KEYS = "↑/↓ j/k Move  Enter Open  n Note  q Quit"
+ALL_KEYS = "↑/↓ j/k Move  Enter Project  q Quit"
+ALL_WINDOW = "kerd all"
+ALL_REDRAW = 5  # One read of ten projects costs half a second of Git.
+SESSION_INTERVAL = 10
+SESSION_TIMEOUT = 5
+DAY = 86400
+WEEK = 7 * DAY
 PROMPT = "What did you decide? One or two lines for Conductor, or press Enter to skip."
 ERRORS = (ask.Busy, OSError, RuntimeError, ValueError, subprocess.SubprocessError)
 STATES = {
@@ -55,9 +65,15 @@ STATES = {
 class ViewJobs(Jobs):
     """Use Jobs' state transitions and open checks without saving a refresh."""
 
-    def __init__(self, project):
-        super().__init__(project)
+    def __init__(self, project, *, plain_folder=False):
+        if plain_folder:
+            self.root, self.common, self.state = Path(project), None, None
+        else:
+            super().__init__(project, create=False)
         self.finishing = {}
+
+    def list(self):
+        return super().list() if self.state is not None else []
 
     def save(self, job, **changes):
         job.update(changes)
@@ -325,9 +341,7 @@ def run_alive(path):
     return False
 
 
-def read_run(folder, now):
-    """Prefer the newest run still going, with a one-day look back for those that ended."""
-    newest = None
+def run_records(folder):
     for path in folder.glob("*.json"):
         try:
             modified = path.stat().st_mtime
@@ -336,18 +350,26 @@ def read_run(folder, now):
             continue
         if not isinstance(record, dict) or not isinstance(record.get("state"), str) or not record["state"]:
             continue
+        yield path, record, modified
 
-        def date(*fields, fallback=modified):
-            return next((at for key in fields if (at := timestamp(record.get(key))) is not None), fallback)
 
+def record_time(record, *fields, fallback=None):
+    return next((at for key in fields if (at := timestamp(record.get(key))) is not None), fallback)
+
+
+def read_run(folder, now):
+    """Prefer the newest run still going, with a one-day look back for those that ended."""
+    newest = None
+    for path, record, modified in run_records(folder):
         active = record["state"] not in ("finished", "stopped")
         if not active:
             end = timestamp(record.get("end"))
-            ended = date("finished_at", "ended_at", "finished", "ended",
-                         fallback=end if end is not None and end <= now else modified)
+            ended = record_time(record, "finished_at", "ended_at", "finished", "ended",
+                                fallback=end if end is not None and end <= now else modified)
             if not 0 <= now - ended <= 86400:
                 continue
-        order = (active, date("created_at", "started_at", "start", "created", "started"), modified, path.name)
+        started = record_time(record, "created_at", "started_at", "start", "created", "started", fallback=modified)
+        order = (active, started, modified, path.name)
         if newest is None or order > newest[0]:
             newest = order, path, record
     if newest is None:
@@ -413,13 +435,13 @@ def run_heading(summary, width):
     return clip(clip(title, room) + tail, width)
 
 
-def screen_lines(project, rows, selected, job, capacity_line, message, width, height, run=None):
+def screen_lines(project, rows, selected, job, capacity_line, message, width, height, run=None, keys=KEYS):
     """Return the text for a screen, independently of curses."""
     if width_of(capacity_line) > width:
         capacity_line = capacity_line.replace(SEPARATOR, "·")
     summary, activity, attention = run if run is not None else (None, [], 0)
     header = [heading(project, rows, width, attention), clip(capacity_line, width)]
-    footer = ([clip(message, width)] if message else []) + [clip(KEYS, width)]
+    footer = ([clip(message, width)] if message else []) + [clip(keys, width)]
     limit = min(height // 3, max(0, height - len(header) - len(footer) - 1))
     if summary and limit:
         title = run_heading(summary, width)
@@ -471,6 +493,360 @@ def capacity_text(rows):
         figure = f"{left:g}%" + advice if left is not None else advice.removeprefix(", ") or "couldn't read"
         parts.append(f"{provider.capitalize()} {figure}")
     return SEPARATOR.join(parts)
+
+
+def age(since, now):
+    if since is None:
+        return "time unknown"
+    minutes = int(max(0, now - since) / 60)
+    if minutes < 60:
+        return f"{minutes}m"
+    hours = minutes // 60
+    return f"{hours}h" if hours < 24 else f"{hours // 24}d"
+
+
+def modified(path):
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def count_of(count, noun):
+    return f"{count} {noun}{'s' if count != 1 else ''}"
+
+
+class Sessions:
+    """One bounded Claude listing at a time. Publish the last good list as a unit."""
+
+    def __init__(self):
+        self.result = None, None, ""
+        self.next_read = 0
+        self.thread = self.child = None
+        self.closed = threading.Event()
+
+    def poll(self, now):
+        rows, checked, message = self.result
+        if now >= self.next_read and (self.thread is None or not self.thread.is_alive()):
+            self.next_read = now + SESSION_INTERVAL
+            self.thread = threading.Thread(target=self.read)
+            self.thread.start()
+        if checked is not None and message:
+            message += f" Last read {age(checked, now)} ago."
+        return rows, message
+
+    def read(self):
+        try:
+            with capacity.Child(("claude", "agents", "--json"), SESSION_TIMEOUT) as child:
+                self.child = child
+                if self.closed.is_set():
+                    child.kill()
+                child.proc.stdin.close()
+                lines = []
+                while (line := child.line()) is not None:
+                    lines.append(line)
+                if child.proc.wait(max(0, child.deadline - time.monotonic())):
+                    raise ValueError("Claude could not list its sessions")
+            rows = json.loads("\n".join(lines))
+            if not isinstance(rows, list) or not all(valid_session(row) for row in rows):
+                raise ValueError("Claude did not return a session list")
+        except (*ERRORS, capacity.Unread, RecursionError):
+            rows, checked, _ = self.result
+            self.result = rows if rows is not None else (), checked, "Claude sessions couldn't be read."
+        else:
+            self.result = rows, time.monotonic(), ""
+        finally:
+            self.child = None
+
+    def close(self):
+        self.closed.set()
+        if (child := self.child) is not None:
+            child.kill()
+        if self.thread is not None:
+            self.thread.join()
+
+
+def session_id(row):
+    return row.get("sessionId") or row.get("id")
+
+
+def valid_session(row):
+    if not isinstance(row, dict):
+        return False
+    cwd, ident = row.get("cwd"), session_id(row)
+    return (isinstance(cwd, str) and cwd.startswith("/") and "\0" not in cwd
+            and isinstance(ident, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", ident) is not None)
+
+
+def open_folder(path):
+    return path.is_dir() and os.access(path, os.R_OK | os.X_OK)
+
+
+def ask_table(folder):
+    """The nearest Asks table used by needs.py, with its file time."""
+    top, _ = needs.find_git(folder)
+    current = folder
+    while True:
+        path = current / "TODO.md"
+        try:
+            with path.open(encoding="utf-8", errors="replace") as stream:
+                text = stream.read()
+                if re.search(r"^###\s+Asks\s*$", text, re.M):
+                    return needs.asks_questions(text, full=True), os.fstat(stream.fileno()).st_mtime
+        except OSError:
+            pass
+        if top is None or str(current) == top or current == current.parent:
+            return [], None
+        current = current.parent
+
+
+def session_activity(row, folder, home, now):
+    ident = session_id(row)
+    began = row.get("startedAt")
+    began = timestamp(began / 1000) if type(began) in (int, float) else None
+    slug = re.sub(r"[^a-zA-Z0-9]", "-", row["cwd"])
+    at = modified(home / ".claude/projects" / slug / (ident + ".jsonl"))
+    at = began if at is None else at
+    label = next(iter(needs.read_labels(folder, ident, full=True)), "")
+    base = needs.needs_base(folder) if label else None
+    label_at = modified(Path(base) / needs.session_file(ident)) if base else None
+    status = row.get("status")
+    blocked = row.get("state") == "blocked" and row.get("kind") == "background"
+    if blocked or status not in ("busy", "waiting"):
+        status = "idle"
+    latest = max((stamp for stamp in (at, label_at) if stamp is not None), default=None)
+    if latest is not None and now - latest > WEEK and status == "idle":
+        status = "old"
+    try:
+        started = datetime.fromtimestamp(began).strftime("%b %d %H:%M") if began is not None else "unknown"
+    except (ValueError, OSError, OverflowError):
+        started = "unknown"
+    return status, at, label, label_at, f"Started {started}{SEPARATOR}{row['cwd']}"
+
+
+@dataclass
+class ProjectRow:
+    root: Path
+    group: str
+    key: tuple
+    text: str = ""
+    since: float | None = None
+    working: str = ""
+    details: tuple = ()
+
+
+def all_run_details(store, waits, activity, now):
+    active = []
+    for path, run, changed in run_records(store.common / "kerd-runs"):
+        activity.append(changed)
+        plan = run.get("plan") if isinstance(run.get("plan"), dict) else {}
+        title = plan.get("title") or "Untitled run"
+        if run["state"] not in ("finished", "stopped"):
+            if run_alive(path.with_suffix(".live")) is False:
+                if now - changed <= DAY:
+                    waits.append((("run", path.stem), f"Run {title} stopped unexpectedly", changed, ()))
+            else:
+                active.append((changed, run_lines(run, now)[0]))
+        pieces = run.get("pieces")
+        if isinstance(pieces, dict) and now - changed <= WEEK:
+            titles = {p.get("id"): p.get("title") for p in items(plan.get("pieces"))
+                      if isinstance(p, dict) and isinstance(p.get("id"), str)}
+            for ident, piece in pieces.items():
+                if not isinstance(piece, dict) or piece.get("state") != "parked":
+                    continue
+                since = record_time(piece, "finished", "finished_at", fallback=changed)
+                questions = piece.get("questions")
+                questions = questions if isinstance(questions, list) else [questions]
+                asked = False
+                for i, question in enumerate(questions):
+                    if isinstance(question, dict):
+                        question = question.get("question") or question.get("text")
+                    if isinstance(question, str) and question.strip():
+                        asked = True
+                        waits.append((("parked", path.stem, ident, i), question, since, ()))
+                if not asked and now - changed <= DAY:
+                    piece_title = piece.get("title") or titles.get(ident) or ident
+                    waits.append((("parked", path.stem, ident), f"{piece_title} · set aside", since, ()))
+    summary = ""
+    if active:
+        _, (title, _, done, end) = max(active)
+        summary = f"{title[0].lower() + title[1:]}: {done}, {end}"
+    return summary
+
+
+def project_rows(store, folders, sessions, home, now):
+    waits, activity, details, labeled = [], [], [], set()
+    seen_asks = set()
+    old = busy = running = 0
+    for row, folder in sessions:
+        status, at, label, label_at, detail = session_activity(row, folder, home, now)
+        if status == "old":
+            old += 1
+            continue
+        details.append(detail)
+        if at is not None:
+            activity.append(at)
+        busy += status == "busy"
+        if label or status == "waiting":
+            if label:
+                labeled.add(label.casefold())
+            waiting_for = row.get("waitingFor")
+            reason = ("asks for input" if not isinstance(waiting_for, str)
+                      or waiting_for.strip().casefold() in ("", "input needed")
+                      else f"waiting for {waiting_for}")
+            waits.append((("session", session_id(row)), label or reason,
+                          label_at if label_at is not None else at, (detail,)))
+
+    for folder in folders:
+        questions, at = ask_table(folder)
+        for question in questions:
+            key = question.casefold()
+            if key not in seen_asks and not {key, needs.clean(question).casefold()}.intersection(labeled):
+                seen_asks.add(key)
+                waits.append((("ask", key), question, at, ()))
+
+    run = ""
+    if store.common is not None:
+        for job in store.list():
+            at = modified(store.state / (job["id"] + ".json"))
+            at = timestamp(job["created_at"]) if at is None else at
+            if at is not None:
+                activity.append(at)
+            rank, _, state = state_of(job)
+            running += rank == 1
+            if rank == 0 and (at is None or now - at <= DAY):
+                label = f"{job['name'] or job['id']} {state}"
+                waits.append((("job", job["id"]), label, at, ()))
+        run = all_run_details(store, waits, activity, now)
+
+    work = ["session busy" if busy == 1 else f"{busy} sessions busy"] if busy else []
+    if running:
+        work.append(f"{count_of(running, 'job')} running")
+    if run:
+        work.append(run)
+    if waits:
+        also = ", ".join([part.removesuffix(" running") for part in work])
+        rows = [ProjectRow(store.root, "Needs you", key, label, since, also, detail or tuple(details))
+                for key, label, since, detail in waits]
+    elif work:
+        rows = [ProjectRow(store.root, "Working", (), ", ".join(work), details=tuple(details))]
+    elif activity or details:
+        rows = [ProjectRow(store.root, "Idle", (), since=max(activity, default=None), details=tuple(details))]
+    else:
+        rows = []
+    return rows, old
+
+
+class Projects:
+    def __init__(self):
+        self.stores = {}
+
+    def read(self, sessions, home, index, now):
+        stores, checkouts, folders, grouped = {}, {}, {}, {}
+
+        def locate(folder):
+            try:
+                folder = Path(folder).resolve()
+                if not open_folder(folder):
+                    return None
+                checkout, _ = needs.find_git(folder)
+                key = Path(checkout) if checkout is not None else folder
+                if key not in checkouts:
+                    store = ViewJobs(key, plain_folder=checkout is None)
+                    if store.common is not None:
+                        store.root = main_checkout(store.root)
+                        if not open_folder(store.root):
+                            return None
+                    previous = self.stores.get(store.root)
+                    if previous is not None and previous.common == store.common:
+                        store = previous
+                    store = stores.setdefault(store.root, store)
+                    checkouts[key] = store
+                store = checkouts[key]
+                folders.setdefault(store.root, {store.root}).add(folder)
+                return store.root, folder
+            except ERRORS:
+                return None
+
+        for folder in known_projects(index):
+            locate(folder)
+        for row in sessions:
+            if location := locate(row["cwd"]):
+                root, folder = location
+                grouped.setdefault(root, {}).setdefault(session_id(row), (row, folder))
+
+        rows, old_sessions, old_projects = [], 0, 0
+        for root, store in stores.items():
+            try:
+                found, old = project_rows(store, sorted(folders[root]), grouped.get(root, {}).values(),
+                                                         home, now)
+            except ERRORS:
+                continue
+            rows.extend(found)
+            old_sessions += old
+            old_projects += bool(old)
+        self.stores = stores
+        groups = ("Needs you", "Working", "Idle")
+        rows.sort(key=lambda row: (groups.index(row.group),
+                                   row.since if row.since is not None else math.inf,
+                                   str(row.root).casefold(), row.key))
+        return rows, old_sessions, old_projects
+
+
+def project_line(row, selected, width, now):
+    prefix = "> " if selected else "  "
+    project = clip(row.root.name or str(row.root), max(8, width // 3))
+    prefix += project + SEPARATOR
+    if row.group == "Working":
+        return clip(prefix + row.text, width)
+    duration = age(row.since, now)
+    if row.group == "Idle":
+        return clip(prefix + duration, width)
+    tail = SEPARATOR + duration
+    if row.working:
+        note = SEPARATOR + "also working: " + row.working
+        room = width - width_of(prefix + tail) - 8
+        if room >= 15:
+            tail += clip(note, room)
+    return clip(prefix + clip(row.text, width - width_of(prefix + tail)) + tail, width)
+
+
+def all_screen(rows, selected, usage, message, old_sessions, old_projects, now, width, height, *, reading=False):
+    counts = {group: len({row.root for row in rows if row.group == group})
+              for group in ("Needs you", "Working", "Idle")}
+    header = [SEPARATOR.join(("All projects", f"{counts['Needs you']} need you",
+                              f"{counts['Working']} working", f"{counts['Idle']} idle")), usage]
+    if reading:
+        header[0] = "All projects"
+    footer = []
+    if old_sessions:
+        footer.append(f"Older than a week: {count_of(old_sessions, 'session')} in {count_of(old_projects, 'project')}")
+    if message:
+        footer.append(message)
+    footer += ["Codex sessions omitted: open status unavailable.", ALL_KEYS]
+    details = list(rows[selected].details) if rows else []
+    # Keep a row and its section heading visible in smaller terminals.
+    detail_room = min(max(0, height - len(header) - len(footer) - 3), height // 3)
+    details = details[:detail_room]
+    if details:
+        details.insert(0, "")
+    room = max(0, height - len(header) - len(details) - len(footer))
+    body, group, position = [], None, 0
+    for i, row in enumerate(rows):
+        if row.group != group:
+            group = row.group
+            body.append((group, group, True))
+        if i == selected:
+            position = len(body)
+        body.append((group, project_line(row, i == selected, width, now), False))
+    if not body:
+        body.append(("", "Reading…" if reading else "Nothing open.", True))
+    start = max(0, position - room + 1)
+    if room >= 2 and not body[start][2]:
+        group = body[start][0]
+        body[start] = group, group, True
+    return [clip(line, width) for line in
+            (header + [line for _, line, _ in body[start:start + room]] + details + footer)[:height]]
 
 
 class Capacity:
@@ -549,6 +925,25 @@ def board_window(project):
     finally:
         os.close(fd)
     return "Opened the board in kerd jobs."
+
+
+def all_window():
+    if not os.environ.get("TMUX"):
+        return shlex.join([sys.executable, "-B", str(SCRIPT), "--all"])
+    session = tmux_session()
+    channel = "kerd-all-" + session
+    tmux("wait-for", "-L", channel)
+    try:
+        windows = tmux("list-windows", "-t", session, "-F", "#{window_id}\t#{window_name}")
+        for line in windows.splitlines():
+            target, _, name = line.partition("\t")
+            if name == ALL_WINDOW:
+                tmux("select-window", "-t", target)
+                return "Opened the board in kerd all."
+        new_window(session, ALL_WINDOW, window_command("board", "--all"))
+    finally:
+        tmux("wait-for", "-U", channel)
+    return "Opened the board in kerd all."
 
 
 def opened_command(opened):
@@ -695,10 +1090,51 @@ class LeaveBoard(Exception):
     pass
 
 
+class BackToProjects(Exception):
+    pass
+
+
+@contextmanager
+def exit_signals():
+    def leave(*_):
+        raise LeaveBoard
+
+    signals = (signal.SIGHUP, signal.SIGTERM)
+    previous = {sig: signal.signal(sig, leave) for sig in signals}
+    try:
+        yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def hide_cursor():
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
+
+
+def draw(window, lines, again):
+    window.erase()
+    for i, line in enumerate(lines):
+        try:
+            window.addstr(i, 0, line)
+        except (curses.error, UnicodeError):
+            pass  # The terminal can resize between measuring and drawing.
+    window.refresh()
+    window.timeout(max(1, math.ceil((again - time.monotonic()) * 1000)))
+    try:
+        return window.get_wch()
+    except curses.error:
+        return None
+
+
 class Board:
-    def __init__(self, store):
+    def __init__(self, store, *, shared_capacity=None):
         self.store = store
-        self.capacity = Capacity()
+        self.capacity = Capacity() if shared_capacity is None else shared_capacity
+        self.can_go_back = shared_capacity is not None
         self.rows, self.selected = [], 0
         self.message = ""
         self.job = None
@@ -722,16 +1158,14 @@ class Board:
     def refresh(self):
         chosen = self.rows[self.selected]["id"] if self.rows else None
         self.rows = ordered(self.store.list())
-        self.run_panel = read_run(self.store.common / "kerd-runs", time.time())
+        self.run_panel = (read_run(self.store.common / "kerd-runs", time.time())
+                          if self.store.common is not None else None)
         self.selected = next((i for i, row in enumerate(self.rows) if row["id"] == chosen),
                              min(self.selected, max(0, len(self.rows) - 1)))
         self.details()
 
     def view(self, window):
-        try:
-            curses.curs_set(0)
-        except curses.error:
-            pass
+        hide_cursor()
         again = 0
         while True:
             now = time.monotonic()
@@ -739,20 +1173,13 @@ class Board:
                 self.refresh()
                 again = self.store.next_refresh(now)
             height, width = window.getmaxyx()
+            usage = self.capacity.poll(now)
+            keys = KEYS + "  b/← Back" if self.can_go_back else KEYS
             lines = screen_lines(self.store.root.name, self.rows, self.selected, self.job,
-                                 self.capacity.poll(now), self.message, width, height, self.run_panel)
-            window.erase()
-            for i, line in enumerate(lines):
-                try:
-                    window.addstr(i, 0, line)
-                except (curses.error, UnicodeError):
-                    pass  # The terminal can resize between measuring and drawing.
-            window.refresh()
-            window.timeout(max(1, math.ceil((again - time.monotonic()) * 1000)))
-            try:
-                key = window.get_wch()
-            except curses.error:
-                continue
+                                 usage, self.message, width, height, self.run_panel, keys)
+            key = draw(window, lines, again)
+            if self.can_go_back and key in ("b", curses.KEY_LEFT):
+                raise BackToProjects
             selected, action = handle_key(key, self.selected, len(self.rows))
             if selected != self.selected:
                 self.selected, self.message = selected, ""
@@ -777,37 +1204,112 @@ class Board:
                     self.message = "This job " + reason[len(prefix):] if reason.startswith(prefix) else reason
 
     def run(self):
-        def leave(*_):
-            raise LeaveBoard
-
-        signals = (signal.SIGHUP, signal.SIGTERM)
-        previous = {sig: signal.signal(sig, leave) for sig in signals}
         try:
-            while (action := curses.wrapper(self.view)) is not None:
-                run, arguments = action
-                try:
-                    self.message = run(*arguments)
-                except ERRORS as error:
-                    self.message = str(error)
-                finally:
-                    flush_input()
+            with exit_signals():
+                while (action := curses.wrapper(self.view)) is not None:
+                    run, arguments = action
+                    try:
+                        self.message = run(*arguments)
+                    except ERRORS as error:
+                        self.message = str(error)
+                    finally:
+                        flush_input()
         except LeaveBoard:
             pass
         finally:
-            for sig, handler in previous.items():
-                signal.signal(sig, handler)
+            if not self.can_go_back:
+                self.capacity.close()
+
+
+class AllBoard:
+    def __init__(self):
+        self.projects, self.sessions = Projects(), Sessions()
+        self.home, self.index = Path.home(), project_index()
+        self.rows, self.selected = [], 0
+        self.old_sessions = self.old_projects = 0
+        self.capacity = Capacity()
+        self.stores = {}
+        self.snapshot = self.shown = None
+        self.reader = None
+        self.requested = None
+        self.again = 0
+
+    def read_projects(self, sessions):
+        rows = self.projects.read(sessions or (), self.home, self.index, time.time())
+        self.snapshot = sessions, rows, self.projects.stores
+
+    def refresh(self, now):
+        sessions, self.message = self.sessions.poll(now)
+        if (now >= self.again or sessions is not self.requested) and (
+                self.reader is None or not self.reader.is_alive()):
+            self.again = now + ALL_REDRAW
+            self.requested = sessions
+            self.reader = threading.Thread(target=self.read_projects, args=(sessions,), daemon=True)
+            self.reader.start()
+        snapshot = self.snapshot
+        if snapshot is None or snapshot is self.shown:
+            return
+        self.shown = snapshot
+        chosen = self.rows[self.selected] if self.rows else None
+        _, (self.rows, self.old_sessions, self.old_projects), self.stores = snapshot
+        self.selected = min(self.selected, max(0, len(self.rows) - 1))
+        if chosen is not None:
+            for i, row in enumerate(self.rows):
+                if (row.root, row.key) == (chosen.root, chosen.key):
+                    self.selected = i
+                    break
+            else:
+                self.selected = next((i for i, row in enumerate(self.rows) if row.root == chosen.root), self.selected)
+
+    def view(self, window):
+        hide_cursor()
+        while True:
+            now = time.monotonic()
+            self.refresh(now)
+            height, width = window.getmaxyx()
+            reading = self.shown is None or self.shown[0] is None
+            lines = all_screen(self.rows, self.selected, self.capacity.poll(now), self.message,
+                               self.old_sessions, self.old_projects, time.time(), width, height, reading=reading)
+            self.selected, action = handle_key(draw(window, lines, now + 0.1), self.selected, len(self.rows))
+            if action == "quit":
+                return None
+            if action == "open":
+                store = copy(self.stores[self.rows[self.selected].root])
+                store.finishing = {}
+                return store
+
+    def run(self):
+        try:
+            with exit_signals():
+                while (store := curses.wrapper(self.view)) is not None:
+                    try:
+                        Board(store, shared_capacity=self.capacity).run()
+                    except BackToProjects:
+                        continue
+                    break
+        except LeaveBoard:
+            pass
+        finally:
+            self.sessions.close()
             self.capacity.close()
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--project")
+    mode.add_argument("--all", action="store_true")
     parser.add_argument("--window", action="store_true")
     args = parser.parse_args(argv)
     for variable in GIT_PLACE:
         os.environ.pop(variable, None)
     try:
-        if args.window:
+        if args.all:
+            if args.window:
+                print(all_window())
+            else:
+                AllBoard().run()
+        elif args.window:
             print(board_window(args.project))
         else:
             Board(ViewJobs(args.project)).run()

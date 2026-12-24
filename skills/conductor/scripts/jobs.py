@@ -60,6 +60,45 @@ def git_line(folder, *args):
     return os.fsdecode(git(folder, *args)).removesuffix("\n")
 
 
+def main_checkout(folder):
+    first = git(folder, "worktree", "list", "--porcelain", "-z").split(b"\0", 1)[0]
+    if not first.startswith(b"worktree "):
+        raise ValueError("Git did not identify the main checkout")
+    return Path(os.fsdecode(first[len(b"worktree "):])).resolve()
+
+
+def project_index():
+    return Path.home() / ".cache/kerd/projects.json"
+
+
+def known_projects(path):
+    try:
+        paths = ask.read(path)
+    except (OSError, ValueError, RecursionError):
+        return []
+    if not isinstance(paths, list):
+        return []
+    return [p for p in paths if isinstance(p, str) and p.startswith("/") and "\0" not in p]
+
+
+def remember_project(folder):
+    """Index the main checkout even when work starts in a disposable worktree."""
+    try:
+        root = str(main_checkout(folder))
+        path = project_index()
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            paths = known_projects(path)
+            if root not in paths:
+                ask.save(path, sorted({*paths, root}))
+        finally:
+            os.close(fd)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        pass  # Discovery is best effort and must never stop a job or run.
+
+
 def split(output):
     return [os.fsdecode(part) for part in output.split(b"\0") if part]
 
@@ -167,12 +206,13 @@ def standard_page(job):
 class Jobs:
     RAW = ("--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none")
 
-    def __init__(self, project=".", commands=None):
+    def __init__(self, project=".", commands=None, *, create=True):
         self.root = Path(git_line(project, "rev-parse", "--show-toplevel")).resolve()
         # Every copy of a project shares this folder, so they all see the same list.
         self.common = Path(self.root, git_line(self.root, "rev-parse", "--git-common-dir")).resolve()
         self.state = self.common / "kerd-jobs"
-        self.state.mkdir(mode=0o700, exist_ok=True)
+        if create:
+            self.state.mkdir(mode=0o700, exist_ok=True)
         self.commands = commands
         self.check_seconds = CHECK_SECONDS
 
@@ -315,6 +355,7 @@ class Jobs:
                "reply": None, "stopped": None, "collecting": False}
         with self.lock(job_id):
             self.save(job)
+            remember_project(self.root)
             starter = os.getpid()
             bridge = None
             try:

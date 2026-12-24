@@ -21,7 +21,7 @@ import uuid
 
 import ask
 import capacity
-from jobs import Jobs
+from jobs import Jobs, remember_project
 
 NAME = r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}"
 MODEL = r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,99}"
@@ -444,6 +444,7 @@ class Records:
                   "providers": {}, "last_choice": {}, "events": [], "final_checks": [],
                   "finish_reason": None, "waiting": [], "free": []}
         self.save(record)
+        remember_project(self.root)
         return record
 
     @contextmanager
@@ -1867,6 +1868,7 @@ def main(argv=None):
                 else:
                     record.update(state="starting", owner=None, stop_seen=records.stop_requests(args.run))
                     records.save(record)
+                    remember_project(records.root)
                     launch_runner(records, record, (repo_lock, run_lock))
         elif args.action == "status":
             ident = args.run

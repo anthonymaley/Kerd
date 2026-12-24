@@ -253,9 +253,30 @@ class JobsTests(unittest.TestCase):
         started = [json.loads(p.communicate(timeout=30)[0]) for p in running]
         self.assertEqual([p.returncode for p in running], [0] * 4, started)
         self.assertEqual(len({job["id"] for job in started}), 4)
+        self.assertEqual(json.loads((self.home / ".cache/kerd/projects.json").read_text()), [str(self.project)])
         for job in started[:3]:
             self.settled(job["id"])
             self.assertEqual(self.cli("collect", job["id"])[1]["state"], "passed")
+
+    def test_index_remembers_main_checkouts_from_concurrent_starts(self):
+        other, linked = self.temp / "other", self.temp / "linked"
+        git(self.project, "worktree", "add", "--quiet", "--detach", str(linked))
+        git(self.project, "clone", "--quiet", "--local", str(self.project), str(other))
+        using = [subprocess.Popen([sys.executable, "-B", str(ROOT / "jobs.py"), "--project", str(root),
+                                   *self.arguments("", write=False)], stdout=subprocess.PIPE, text=True)
+                 for root in (linked, other)]
+        for child in using:
+            output, _ = child.communicate(timeout=30)
+            self.assertEqual(child.returncode, 0, output)
+        paths = json.loads((self.home / ".cache/kerd/projects.json").read_text())
+        self.assertCountEqual(paths, [str(self.project), str(other)])
+
+    def test_unavailable_project_index_does_not_stop_a_job(self):
+        cache = self.home / ".cache"
+        cache.write_text("This path is a file.")
+        code, job = self.cli(*self.arguments("", write=False))
+        self.assertEqual(code, 0, job)
+        self.assertIn(job["state"], ("running", "returned"))
 
     def test_the_workers_page_is_short_and_says_what_it_must(self):
         (self.project / "notes.md").write_text("edited since\n")
