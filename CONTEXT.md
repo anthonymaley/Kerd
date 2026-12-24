@@ -54,7 +54,7 @@ Codex users install with `codex plugin marketplace add anthonymaley/Kerd --ref c
 - Claude sees its own context token count every session; when to Switch Out is otherwise his call (2026-09-24; 0.153.0, narrowed above).
 - Conductor runs on Opus 5.6 at medium by default, untested on Kerd work; Kerd advises session setup, never changes it (2026-12-22; 0.209.0).
 - The explanatory and learning output styles are off on this machine (2026-09-24).
-- Conductor builds with its own host's workers and the other provider reviews; a cross-provider builder is an approved exception, called a trial (2026-09-24; 0.151.0).
+- Claude, Codex and Gemini may each build and review: fit first, then room; the reviewer comes from another company than the builder (2026-12-24, replacing the 2026-09-24 rule; on `concert/all-models`, not released).
 - The "prove Kerd first" hold is lifted; lifting it invites nobody and announces nothing (2026-09-23).
 - A review the partner leaves unanswered gets a fresh one-off reviewer on his yes, never a recommended waiver (2026-09-23).
 - Dispatch agents are named for the model and the effort (2026-09-23).

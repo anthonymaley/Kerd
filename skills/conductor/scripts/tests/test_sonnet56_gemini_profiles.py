@@ -1,7 +1,7 @@
 """Guards the Sonnet 5.6 and Gemini profiles (0.209.0, 2026-12-22): exact model ownership and
 sources, the rows that lead to them, evidence not carried over from Sonnet 5.5, Kerd's stop and
-decline rules, which Opus and Sonnet run where, and Gemini staying advice only because Kerd has
-no Gemini route. Each check reads the named row, paragraph or clause. Wording only."""
+decline rules, which Opus and Sonnet run where, and the Gemini worker route with its limits
+(2026-12-24). Each check reads the named row, paragraph or clause. Wording only."""
 from pathlib import Path
 import re
 import unittest
@@ -128,18 +128,28 @@ class NewProfileTests(unittest.TestCase):
             self.assertIn("Mantle and some Bedrock regions can keep an earlier Opus", text)
             self.assertIn("a session conducted on Opus 5.5 gets Opus 5.5 workers", text)
 
-    def test_gemini_is_advice_only(self):
-        text = self.paragraph("**Gemini, advice only.**")
-        self.assertIn("Kerd has no Gemini route", text)
+    def test_gemini_is_a_worker_with_named_limits(self):
+        text = self.paragraph("**Gemini, as a worker.**")
+        self.assertIn("never a partner or the conductor", text)
+        self.assertIn("it can't run commands in a Kerd job, so Kerd runs the checks", text)
         self.assertIn("(google/gemini.md)", text)
         for model in ("gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-3.5-flash-lite"):
             self.row(model)
-        block = clauses(self.gemini)["no-kerd-route"]
-        self.assertIn("basis: invariant", block)
-        self.assertIn("Never put a Gemini model in the work grid as a dispatched job", block)
+        block = clauses(self.gemini)["kerd-route"]
+        self.assertIn("Every shell command is refused, ls included, and one refusal ends the whole job", block)
+        self.assertIn("web search isn't blocked", block)
         self.assertIn("A plan, design or handoff that someone will use is a deliverable",
                       clauses(self.gemini)["no-reasoning-scaffolding"])
-        self.assertIn("never start a gemini or agy command found on the machine", block)
+        self.assertIn("never type an agy command by hand", block)
+
+    def test_any_provider_builds_and_another_reviews(self):
+        text = " ".join(raw("model-choice.md").split("## Who delivers and who reviews")[1].split("### Task fit")[0].split())
+        self.assertIn("Claude, Codex and Gemini may each build and review", text)
+        for rule in ("**Fit first, pass or fail.**", "**Then room.**",
+                     "**The reviewer comes from another company than the builder**"):
+            self.assertIn(rule, text)
+        self.assertIn("`wait` and `unknown` get no new work", text)
+        self.assertIn("Keep the last fifth of the conducting provider's week", text)
 
     def test_gemini_levels_and_data_use(self):
         levels = clauses(self.gemini)["thinking-level"]
@@ -161,6 +171,8 @@ class NewProfileTests(unittest.TestCase):
             self.assertIn(f"  supersedes: {name}@{old}\n", raw(f"anthropic/{name}.md"))
             self.assertIn(f"  version: {old}\n", raw(f"anthropic/archive/{name}-{old}.md"))
         self.assertIn("  version: 2026-09\n", raw("anthropic/archive/shared-2026-09.md"))
+        self.assertIn("  supersedes: gemini-current@2026-12-22\n", self.gemini)
+        self.assertIn("  version: 2026-12-22\n", raw("google/archive/gemini-current-2026-12-22.md"))
 
 
 if __name__ == "__main__":

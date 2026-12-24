@@ -80,8 +80,8 @@ who writes, staffs, sends, integrates and judges, and writes the steps itself wh
 3. **Conductor does it inline** when it is tiny, tightly linked or judgment throughout. State that
    reason.
 
-Routes can mix. Whoever writes a step repairs it; note each step's author. For another provider as
-builder, see [the agreed exception](guidance/model-choice.md#who-delivers-and-who-reviews).
+Routes can mix. Whoever writes a step repairs it; note each step's author. Which provider
+builds and which reviews: [fit, then room](guidance/model-choice.md#who-delivers-and-who-reviews).
 
 Call the composer at any time: to draft part of the score in rehearsal, or to rework a difficult passage
 until it is sound. A composer, at the top available reasoning level and its own effort, works in two passes.

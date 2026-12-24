@@ -37,7 +37,7 @@ ruling so history is searchable by subject; find the entry by its opening words.
 1. CLAUDE SEES ITS OWN CONTEXT READING, AUTOMATICALLY, IN EVERY SESSION: A KERD HOOK REPORTS TOKENS IN USE AT EVERY PROMPT AND PERIODICALLY DURING LONG TURNS; WHEN TO SWITCH OUT STAYS THE PERSON'S CALL — Anthony, 2026-09-24 15:27 and 15:28; released in 0.153.0. (Narrowed 2026-10-03 17:08 and 17:49: when the agreed work is finished, Claude runs Switch Out itself.) Supersedes the "no status-line bridge, no interactive notice" part of the 2026-09-15 context-pressure ruling.
 1. **Superseded:** 2026-12-22 by the Opus 5.6 ruling above (model only). CONDUCTOR RUNS ON OPUS 5.5, AT MEDIUM EFFORT BY DEFAULT, AND IS SET UP FROM ANTHROPIC'S OWN GUIDANCE FOR IT; KERD ADVISES THE SESSION SETUP BUT NEVER CHANGES THE SESSION ITSELF — Anthony, 2026-09-24 13:01; released in 0.152.0
 1. THE EXPLANATORY AND LEARNING OUTPUT STYLES ARE OFF ON THIS MACHINE — Anthony, 2026-09-24 10:37, "y". Machine setup, not Kerd.
-1. CONDUCTOR BUILDS WITH ITS OWN HOST'S WORKERS AND THE OTHER PROVIDER REVIEWS; A CROSS-PROVIDER IMPLEMENTATION WORKER IS AN EXCEPTION THE PERSON ASKS FOR OR APPROVES, WITH A CONCRETE REASON, CALLED A TRIAL WITHOUT COMPARATIVE EVIDENCE; NO ROUTING FRAMEWORK OR PROVIDER QUOTAS — Anthony, 2026-09-24 09:10, "lets do"; released in 0.151.0
+1. CLAUDE, CODEX AND GEMINI MAY EACH BUILD AND REVIEW: FIT FIRST (PASS OR FAIL), THEN ROOM; THE REVIEWER COMES FROM ANOTHER COMPANY THAN THE BUILDER; EACH EDITING WORKER HAS ITS OWN COPY AND FILE LIMITS — Anthony, 2026-12-24, "Yes, build all three"; not yet released; replaces the 2026-09-24 rule that Conductor builds with its own host's workers
 1. THE 2026-09-13 "PROVE KERD FIRST" HOLD IS LIFTED: ROWS 1 TO 5 OF ITS VERIFICATION LIST EACH CARRY AN OBSERVATION; LAUNCH STEP 2 AND THE DEFERRED CODEX PICKUP ARE NO LONGER BLOCKED — Anthony, 2026-09-23 18:19, "y"; supersedes ruling 28
 1. A REVIEW THE PARTNER LEAVES UNANSWERED GETS A FRESH ONE-OFF REVIEWER ON THE PERSON'S YES, NEVER A RECOMMENDED WAIVER — Anthony, 2026-09-23 16:28; released in 0.149.0
 1. KERD'S DISPATCH AGENTS ARE NAMED FOR THE MODEL AND THE EFFORT (`kerd:<model>-<effort>`, plain `kerd:haiku`), BECAUSE THE AGENT NAME IS THE ONLY TEXT KERD CONTROLS IN THE RUNNING-JOB LIST — Anthony, 2026-09-23 09:02; released in 0.147.0; bounds the 2026-09-16 countermeasure ruling
@@ -394,7 +394,16 @@ ruling so history is searchable by subject; find the entry by its opening words.
   report shape; Claude had been following the report shape and silently dropping the Insight
   blocks, and said so. Both plugins were disabled at user scope (`explanatory-output-style` and
   `learning-output-style`, claude-plugins-official), from the next session.
-- **Conductor builds with its own host's workers and the other provider reviews; a
+- **Claude, Codex and Gemini may each build and review — Anthony, 2026-12-24, about 10:43, by
+  picker, "Yes, build all three (Recommended)".** The question named it: "let Codex and Gemini
+  build as well as Claude (replacing your 24 September rule)". Their goal: plans that run for long
+  periods without them at the keyboard, using what each provider has left and when it resets, with
+  better choice of model and effort, better communication and a live view. Fit is pass or fail, then
+  room decides; the reviewer comes from another company; each editing worker has its own copy and
+  file limits. Codex and Gemini were asked and both said build it, with changes. The approval covers
+  building it on its own branch and one two-hour trial on fixes Anthony agrees first; push, merge,
+  release, install, deletion, spending and using a free usage reset each need their own yes.
+- **Replaced 2026-12-24 (above). Conductor builds with its own host's workers and the other provider reviews; a
   cross-provider implementation worker is an exception — Anthony, 2026-09-24 09:10, "lets
   do".** Anthony observed (08:48) "i've never seen conductor assign a codex agane to a job"
   and first asked for a per-provider availability setting kept through Agent, because token

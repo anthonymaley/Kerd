@@ -23,10 +23,10 @@ contacts nobody. An invalid row is a gap to show, not a partner. Do this once fo
 before its first gate: work Conductor does itself has the same gates.
 
 **Reviews go to a fresh reviewer by default.** A checkpoint, before-push or pull
-request review goes to a fresh, record-briefed reviewer from the other provider,
-started through Agent (`start --kind worker`, read only): a fresh Codex reviewer
-when Claude builds (the usual case in Claude Code), a fresh Claude reviewer when
-Codex builds. When the other provider can't start, it goes to a fresh reviewer
+request review goes to a fresh, record-briefed reviewer from another provider than
+the builder's, started through Agent (`start --kind worker`, read only): a fresh
+Codex reviewer when Claude builds, a fresh Claude reviewer when Codex or Gemini
+builds. When no other provider can start, it goes to a fresh reviewer
 on a different model of the same provider, said as such. Its brief names the records to read
 rather than retelling them: the sketchbook, the governing decisions, the diff and
 the rules that apply, and the problems
