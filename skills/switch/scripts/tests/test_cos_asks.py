@@ -236,7 +236,6 @@ class AskOnceTests(AskBase):
             "why missing": ({}, "why"),
             "question missing": ({}, "question"),
             "default empty": ({"default": "  "}, None),
-            "default a dash": ({"default": "—"}, None),
             "default too long": ({"default": "x" * 121}, None),
             "question bracket": ({"question": "see [this]"}, None),
             "question newline": ({"question": "two\nlines"}, None),
@@ -276,6 +275,24 @@ class AskOnceTests(AskBase):
         code, out = cos.ask_decision(str(self.project), None, "{", config_path=str(self.config))
         self.assertEqual(code, 2)
         self.assertIn("not valid JSON", out["errors"][0])
+
+    def test_dash_only_required_text_is_refused(self):
+        for field in ("question", "default", "why"):
+            with self.subTest(field=field):
+                before = self.path.read_bytes()
+                code, out = self.ask(dict(ASK, **{field: "—"}))
+                self.assertEqual(code, 2, out)
+                self.assertEqual(out["errors"], [f"ask: {field} is only a dash"])
+                self.assertEqual(self.path.read_bytes(), before)
+
+    def test_questions_with_text_are_saved(self):
+        questions = ["Ship the export fix?", "Use the em dash — or not?"]
+        for number, question in enumerate(questions, start=1):
+            code, out = self.ask(dict(ASK, id=f"ask-{number}", question=question))
+            self.assertEqual(code, 0, out)
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.assertEqual([ask["question"] for ask in out["asks"]], questions)
 
     def test_a_damaged_table_is_refused_not_rewritten(self):
         self.ask(ASK)
