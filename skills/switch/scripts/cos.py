@@ -744,7 +744,7 @@ def validate_ask(data) -> tuple:
         errors[-1] = f"{where}: default is missing; every ask carries the default that runs unless he objects"
     ask["default"] = default
     ask["why"] = _text(data, "why", where, errors, MAX_TEXT)
-    for key in ("default", "why"):
+    for key in ("question", "default", "why"):
         if ask[key] == NO_BLOCKS:
             errors.append(f"{where}: {key} is only a dash")
     ask["blocks"] = _id_list(data.get("blocks", []), where, "blocks", errors)
