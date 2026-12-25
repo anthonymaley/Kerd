@@ -82,7 +82,7 @@ for (const [command, over] of [
   ['FILE=README.md; git commit --include -m config "$FILE" && npm test', { git: { status: ['R  .env.example\0.env\0 M README.md\0', 0] } }],
   ['FILE=README.md; git commit --include -m x "$FILE" && npm test', { files: { [`${REPO}/kivna/vault.json`]: '{"private_paths":["AM report.txt"]}' }, git: { status: ['R  A-public.txt\0AM report.txt\0 M README.md\0', 0] } }],
   ['FILE=A-public.txt; git add . "$FILE" && npm test', { git: { status: [' R A-public.txt\0README.md\0?? .env\0', 0] } }],
-  ['git add -A', { git: { status: [' R A-public.txt\0README.md\0?? .env\0', 0] } }],
+  ['git add -A', { files: { [`${REPO}/kivna/vault.json`]: '{"private_paths":["dev.env"]}' }, git: { status: [' R sample.env\0dev.env\0', 0] } }],
   ['FILE=README.md; git commit --include -m config "$FILE" && npm test', { git: { status: [' R A-public.txt\0.env\0 M README.md\0', 0] } }],
   ['FILE=docs/work/new/note.md; git add "$FILE" && git commit -m initial && npm test', { files: { [`${REPO}/kivna/vault.json`]: '{"work_notes":"vault","vault":"~/notes"}' }, git: { status: ['?? docs/work/new/note.md\0', 0], 'rev-parse -q --verify HEAD': ['', 1] } }],
   ['FILE=docs/work/new/note.md; git update-index --add "$FILE" && npm test', { files: { [`${REPO}/kivna/vault.json`]: '{"work_notes":"vault","vault":"~/notes"}' }, git: { status: ['?? docs/work/new/note.md\0', 0], 'ls-tree -d': 'throw' } }],
@@ -264,6 +264,14 @@ test('beside a program, nothing new while it waits: a yes runs it', async ($, on
   await go($ as never, s, 'git add "$FILE" && npm test')
   expect(s.w.ran).toEqual(['git add "$FILE" && npm test'])
 })
+
+for (const command of ['git add "*.txt"', 'git add -A -- . ":(exclude).env"', 'git add --renormalize .']) {
+  test(`\`${command}\` beside a rename in the working tree runs, as before`, async ($, on) => {
+    const s = world(on, { git: { status: [' R A-public.txt\0README.md\0?? .env\0', 0] } })
+    await go($ as never, s, command)
+    expect(s.w.asked).toEqual([])
+  })
+}
 
 describe('R1: an add after the line moves to another tree', () => {
   const over = (ignored: Reply): Partial<W> => ({ git: { 'rev-parse -q --verify topic^{commit}': [`${T}\n`, 0], 'rev-parse -q --verify new^{commit}': ['', 1], [IGNORED]: ignored } })

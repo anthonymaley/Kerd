@@ -3156,8 +3156,7 @@ export type RepoFacts = {
   pushPlan?: PushPlan | null
 }
 
-// `from`: the old name of a rename or copy.
-export type StatusEntry = { x: string; y: string; path: string; from?: string }
+export type StatusEntry = { x: string; y: string; path: string }
 
 export function parsePorcelainZ(out: string): StatusEntry[] {
   const parts = out.split('\0')
@@ -3167,11 +3166,25 @@ export function parsePorcelainZ(out: string): StatusEntry[] {
     if (e.length < 4) continue
     const x = e.charAt(0)
     const y = e.charAt(1)
-    // Staged (x) or in the working tree (y).
-    const from = /[RC]/.test(x + y) ? parts[++i] : undefined // the original path follows
-    entries.push({ x, y, path: e.slice(3), ...(from ? { from } : {}) })
+    entries.push({ x, y, path: e.slice(3) })
+    if (x === 'R' || x === 'C') i++ // the original path follows
   }
   return entries
+}
+
+// Every name in a status, the old one of a rename or copy too, staged (x) or in
+// the working tree (y). Only for what is in sight (sawPrivate): what an op
+// takes in is read from parsePorcelainZ.
+function statusNames(out: string): string[] {
+  const parts = out.split('\0')
+  const names: string[] = []
+  for (let i = 0; i < parts.length; i++) {
+    const e = parts[i]!
+    if (e.length < 4) continue
+    names.push(e.slice(3))
+    if (/[RC]/.test(e.slice(0, 2))) names.push(parts[++i] ?? '')
+  }
+  return names
 }
 
 // The public remote URLs, or [] when the repo has none. With nothing seen,
@@ -3316,7 +3329,7 @@ function sawPrivate(op: GitOp, facts: RepoFacts | null, home: string | undefined
   const vault = usableVault(facts.vault ?? NO_VAULT, facts.root, home)
   const slugs = facts.vaultWorkNotes && facts.knownWorkSlugs ? new Set(facts.knownWorkSlugs) : null
   const seen = [
-    ...parsePorcelainZ(facts.status ?? '').flatMap(e => [e.path, e.from ?? '']),
+    ...statusNames(facts.status ?? ''),
     ...(facts.ignored ?? '').split('\0'),
     ...(op.written ?? []).map(s => rel(s.abs, facts.root) ?? normalize(s.raw)),
   ]
