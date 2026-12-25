@@ -273,6 +273,15 @@ function reach(): Case[] {
       r.write(`drafts/${file}`, 'KEY=1')
       return { r, command: 'git switch -c review && git mv drafts config && git commit -am config && git push -u origin review' }
     }, want]),
+    // The target folder is made by the line itself.
+    ...([['production.json', 'config/drafts/production.json'], ['notes.json', 'runs']] as const).map(([file, want]): Case => [`git mv of a folder that holds ${file} into one the line makes`, () => {
+      const r = base()
+      r.write(`drafts/${file}`)
+      policy(r, 'config/drafts/production.json')
+      publish(r)
+      r.write(`drafts/${file}`, 'KEY=1')
+      return { r, command: 'git switch -c review && mkdir -p config && git mv drafts config && git commit -am config && git push -u origin review' }
+    }, want]),
     // R3: a rule only an old tag still holds.
     ...([['hush.txt', 'hush.txt'], ['open.txt', 'runs']] as const).flatMap(([file, want]) => ['git push origin --tags', 'git push --mirror origin'].map((command): Case => [`${command}, an old tag's rule, ${file}`, () => {
       const r = base()

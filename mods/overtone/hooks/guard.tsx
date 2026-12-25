@@ -803,12 +803,12 @@ async function isElsewhere($: EngineInterface, until: number, op: GitOp): Promis
   return false
 }
 
-// The files a `git mv` of a folder puts at their new names. One it cannot
+// The files a `git mv` of a folder puts at their new names: in place of the
+// target, and inside it, as an earlier step may make or remove it. One it cannot
 // list, or that an earlier step may change, it cannot tell.
 async function movedFiles($: EngineInterface, until: number, op: GitOp, dirThere: (path: string) => Promise<boolean>): Promise<Spec[]> {
   if (!op.moved || op.dryRun) return []
   const { from, to } = op.moved
-  const into = await dirThere(to)
   const out: Spec[] = []
   for (const dir of from) {
     const isDir = await dirThere(dir)
@@ -816,8 +816,7 @@ async function movedFiles($: EngineInterface, until: number, op: GitOp, dirThere
     const listed = isDir && !op.isElsewhere ? said(await git($, until, dir, ['ls-files', '-z'])) : null
     if (listed === null) out.push({ raw: op.text, abs: op.cwd, unreadable: `the guard could not list the files \`${dir}\` holds, so it cannot tell what this moves` })
     else for (const f of listed.split('\0').filter(Boolean)) {
-      const abs = `${into ? `${to}/${dir.slice(dir.lastIndexOf('/') + 1)}` : to}/${f}`
-      out.push({ raw: abs, abs })
+      for (const abs of [`${to}/${f}`, `${to}/${dir.slice(dir.lastIndexOf('/') + 1)}/${f}`]) out.push({ raw: abs, abs })
     }
   }
   return out
@@ -842,9 +841,9 @@ async function readFacts($: EngineInterface, until: number, op: GitOp, own: stri
   if (op.push) {
     const push = await readPush($, until, root, op, listed, visibility)
     facts.pushPlan = push.plan
+    facts.to = push.to
     if (push.plan.kind === 'none') return facts
     facts.pushPaths = push.paths
-    facts.to = push.to
     if (push.baseUnknown) facts.workBaseUnknown = true
     ;({ bases, policies } = push)
   } else {
@@ -954,19 +953,17 @@ async function observe($: EngineInterface, command: string, own: string, key: st
         findings.push(first)
         continue
       }
-      for (const specs of [op.specs, op.wrote ?? []]) {
-        for (const [k, s] of [...specs.entries()].reverse()) if (s.ifDir !== undefined && !(await dirThere(s.ifDir))) specs.splice(k, 1)
-      }
       if (!op.push) {
         op.isElsewhere = await isElsewhere($, until, op)
         op.specs.push(...(await movedFiles($, until, op, dirThere)))
-        // What the line writes is taken in when not ignored, or for
-        // `commit -a` when tracked.
-        if (!op.force && !op.isElsewhere && !op.wrote?.some(s => s.abs.endsWith('/.gitignore'))) {
+        // What the line writes is taken in when not ignored, or for `add -u`
+        // and `commit -a` when tracked.
+        const tracked = op.kind === 'commit' || op.update
+        if ((tracked || !op.force) && !op.isElsewhere && !op.wrote?.some(s => s.abs.endsWith('/.gitignore'))) {
           const out: Spec[] = []
           for (const s of op.wrote ?? []) {
-            const at = await git($, until, op.cwd, op.kind === 'add' ? ['check-ignore', '-q', '--', s.abs] : ['ls-files', '--error-unmatch', '--', s.abs])
-            if ((at?.exitCode === 0) === (op.kind === 'commit')) out.push(s)
+            const at = await git($, until, op.cwd, tracked ? ['ls-files', '--error-unmatch', '--', s.abs] : ['check-ignore', '-q', '--', s.abs])
+            if ((at?.exitCode === 0) === tracked) out.push(s)
           }
           op.wrote = out
         }
@@ -1016,11 +1013,17 @@ const toAsk = (o: Observed): Finding[] => o.findings.filter(f => opensQuestion(f
 
 // Just before a command runs on a yes: the look is made again, and true only
 // when it finds nothing the person was not already asked about: the same
-// path, for the same kind of step, in the same repository, to the same place.
+// path, for the same kind of step, in the same repository, and every step of
+// the line still goes where it went, one that raised nothing included.
 async function stillStands($: EngineInterface, command: string, own: string, key: string, asked: readonly Finding[]): Promise<boolean> {
-  const named = (all: readonly Finding[]) => all.flatMap(f => f.hits.map(h => [f.op.kind, f.where, h.path, h.reason].join('\0')))
+  // `asked`: all the first look found, not only what the question named.
+  const named = (all: readonly Finding[]) => all.flatMap(f => ['', ...f.hits.map(h => `${h.path}\0${h.reason}`)].map(h => [f.op.kind, f.where, h].join('\0')))
   const answered = new Set(named(asked))
-  return named(toAsk(await observe($, command, own, key))).every(h => answered.has(h))
+  const now = await observe($, command, own, key)
+  // A step the guard only could not tell about, and did not ask about, is
+  // compared by where it goes alone.
+  const open = toAsk(now)
+  return named(now.findings.map(f => (open.includes(f) ? f : { ...f, hits: [] }))).every(h => answered.has(h))
 }
 
 export const register: Register = (on, options) => {
@@ -1039,8 +1042,11 @@ export const register: Register = (on, options) => {
       // A command with no push it can see fails open; one with a push asks.
       const key = id ?? command
       let findings: Finding[] = []
+      let seen: Finding[] = []
       try {
-        findings = toAsk(await observe($, command, own, key))
+        const look = await observe($, command, own, key)
+        seen = look.findings
+        findings = toAsk(look)
       } catch (err) {
         // Not even the command was read. One that spells a push asks.
         const lost = lostPush(command, asking.has(key))
@@ -1128,7 +1134,7 @@ export const register: Register = (on, options) => {
               // the deny carries the note too
             }
           }
-        } else if (!(await stillStands($, command, own, key, findings))) deny = CHANGED
+        } else if (!(await stillStands($, command, own, key, seen))) deny = CHANGED
         asking.delete(key)
       }
     }

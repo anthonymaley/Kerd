@@ -31,6 +31,7 @@ describe('a real private path asks, pushed or not', () => {
     // Saved here, not pushed.
     ['cp ../app.env .env && git add -A && git commit -m x', {}, '.env'],
     ['mv ../x hush.txt && git add hush.txt', HUSH, 'hush.txt'],
+    ['cp ../app.env .env && git add -u && git commit -m x', { git: { 'ls-files --error-unmatch': ['.env\n', 0] } }, '.env'],
     ['cp ../app.env .env && git commit -am x', { git: { 'ls-files --error-unmatch': ['.env\n', 0] } }, '.env'],
     ...['echo KEY=1 > .env', 'echo KEY=1 >>.env', 'cat > .env <<EOF\nKEY=1\nEOF\n', 'cp ../env.backup .env', 'mv ../x .env', 'touch .env', 'cp ../.env .', 'cp -t . ../.env'].map(
       w => [`${w}${w.endsWith('\n') ? '' : ' && '}git add -A && git commit -m cfg && git push origin main`, {}, '.env'] as const,
@@ -71,6 +72,7 @@ describe('one it only could not read', () => {
     'git mv -n a.md .env',
     'cp ../app.env .env && git add README.md && git commit -m x',
     'cp ../app.env .env && git commit -am x',
+    'cp ../app.env .env && git add -u && git commit -m x',
     'cp a.md b.md && git add -A && git commit -m x',
     'git rebase --empty=drop main',
   ]) run(command, unread, false)
@@ -122,7 +124,14 @@ describe('R2: `git mv` of a folder', () => {
   })
   run(line, moved(['a.md\0production.json\0', 0]), 'config/production.json')
   run('git mv drafts/ config', moved(['production.json\0', 0]), 'config/production.json')
-  run('git mv drafts config', { ...moved(['production.json\0', 0]), dirs: [REPO, `${REPO}/drafts`, `${REPO}/config`] }, null)
+  run('git mv drafts other', moved(['production.json\0', 0]), null)
+  // Whether the target is a folder is known only once the line runs: both names.
+  const inside = (files: Reply): Partial<W> => ({ ...moved(files), files: { [`${REPO}/kivna/vault.json`]: '{"private_paths":["config/drafts/production.json"]}' } })
+  const made = 'git switch -c review && mkdir -p config && git mv drafts config && git commit -am config && git push -u origin review'
+  run(made, inside(['production.json\0', 0]), 'config/drafts/production.json')
+  run(made, inside(['a.md\0', 0]), null)
+  run('mkdir -p config && git mv production.json config && git commit -m x', { ...moved(['', 0]), dirs: [REPO, `${REPO}/production.json`] }, 'config/production.json')
+  run('mkdir -p config && cp ../production.json config && git add -A && git commit -m x', moved(['', 0]), 'config/production.json')
   run(line, moved(['a.md\0b/production.json\0', 0]), null)
   run(line, moved('throw'), 'could not list the files')
   run('git mv drafts config && git commit -m x', moved('throw'), null)

@@ -731,8 +731,6 @@ export type Spec = {
   real?: string
   // Why the guard cannot place this spec, when it cannot: the op asks.
   unreadable?: string
-  // It counts only when this is a folder (`cp a b`: `b/a`): guard.tsx looks.
-  ifDir?: string
 }
 
 // Where a push goes, as written. `remote` null: git's default for the branch.
@@ -1415,7 +1413,7 @@ export function parseGitOps(
 
 // Whether an add or commit can take in a file at `abs` that is not there yet.
 function takesIn(op: GitOp, abs: string): boolean {
-  if (op.kind === 'commit' ? !op.all && !op.specs.length : op.update || (!op.all && !op.specs.length && !op.isOpaque)) return false
+  if (!op.all && !op.update && !op.specs.length && !op.isOpaque) return false
   if (op.specs.some(s => s.unreadable)) return false
   return op.isOpaque || !op.specs.length || op.specs.some(s => isInside(abs, s.abs))
 }
@@ -1637,8 +1635,9 @@ function redirected(words: readonly string[], firstQuoted: readonly number[]): s
   return out
 }
 
-// A path the line writes (`from`: what is copied or moved there, whose name it
-// has when the path is a folder).
+// A path the line writes. `from`: what is copied or moved there, whose name it
+// has when the path is a folder; whether it is one by then is not known, so
+// both names count.
 function noteWritten(r: Reader, dir: string, to: string, from: readonly string[] = []): void {
   const specs = placed(to, from, dir, homeNow(r)).filter(s => !hasExpansion(s.abs))
   if (specs.length) r.wrote.push({ at: r.ops.length, specs })
@@ -1647,7 +1646,7 @@ const placed = (to: string, from: readonly string[], dir: string, home: string |
   const abs = resolvePath(dir, to, home)
   const into = to.replace(/\/+$/, '')
   const names = from.map(f => base(f.replace(/\/+$/, '')))
-  return [{ raw: to, abs }, ...names.map(f => ({ raw: `${into}/${f}`, abs: normalize(`${abs}/${f}`), ifDir: abs }))]
+  return [{ raw: to, abs }, ...names.map(f => ({ raw: `${into}/${f}`, abs: normalize(`${abs}/${f}`) }))]
 }
 
 // Reads something inside a shell a wrapper started: its variables and user

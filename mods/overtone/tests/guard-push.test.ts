@@ -421,6 +421,11 @@ describe('C10: a yes is for what was checked', () => {
     const s = world(on, { answer: RUN, git: { [LOG]: ['.env\0', 0] }, onAsk: w => void (w.git['remote -v'] = [REMOTES.replaceAll('lasting', 'other'), 0]) })
     expect((await go($ as never, s, 'git push origin main')).deny).toBe(CHANGED)
   })
+  test('only the add asked, and the push after it now goes elsewhere: refused', async ($, on) => {
+    const two = remotes(['origin', URL], ['fork', URL.replace('lasting', 'fork')])
+    const s = world(on, { answer: RUN, git: { 'remote -v': two, status: ['?? .env\0', 0] }, onAsk: w => void (w.git['for-each-ref --format=%(push:remotename)'] = ['fork\n', 0]) })
+    expect((await go($ as never, s, 'git add -A && git commit -m x && git push')).deny).toBe(CHANGED)
+  })
   test('the same place, the same file: it runs', async ($, on) => {
     const s = world(on, { answer: RUN, git: { [LOG]: ['.env\0', 0] } })
     await go($ as never, s, 'git push origin main')
