@@ -22,7 +22,9 @@ push, release, install or live change. Each `### Asks` row says where its answer
 "relay ok" or "this window".
 
 Config ({"repo": abs path, "projects": "all" | [abs paths], "skip": [abs paths]}; unknown keys
-ignored; `~` expanded; every path compared after realpath). Precedence, fail closed: missing
+ignored; `~` expanded). After realpath, folder comparisons use device and inode, with exact
+spelling as the fallback when a folder cannot be stat'ed. Containment checks compare each
+parent folder in turn. Precedence, fail closed: missing
 file -> off (None); unreadable, invalid JSON or invalid schema -> off with `config_error`;
 under `skip` -> off; `"chief_of_staff": false` (or an unreadable or invalid vault.json) in
 kivna/vault.json of the project path or the repo root -> off; `projects` is "all" or holds
@@ -105,12 +107,24 @@ class ConfigError(Exception):
 
 # ------------------------------------------------------------------ the signal
 
-def _under(path: str, base: str) -> bool:
-    """True when `path` is `base` or a folder beneath it (prefix on whole path components)."""
-    if path == base:
+def _same_folder(path: str, other: str) -> bool:
+    """Compare resolved paths by filesystem identity, with exact spelling for missing paths."""
+    if path == other:
         return True
-    prefix = base if base.endswith(os.sep) else base + os.sep
-    return path.startswith(prefix)
+    try:
+        return os.path.samefile(path, other)
+    except (OSError, ValueError):
+        return False
+
+
+def _under(path: str, base: str) -> bool:
+    """True when `path` is `base` or has `base` as an ancestor."""
+    while not _same_folder(path, base):
+        parent = os.path.dirname(path)
+        if parent == path:
+            return False
+        path = parent
+    return True
 
 
 def _real(value: str) -> str:
@@ -181,7 +195,7 @@ def project_identity(project: str, scopes) -> tuple:
     if not isinstance(scope, str) or not scope or os.path.isabs(scope) or "\0" in scope:
         return root, None, f"refused: scope {scope!r} is not a folder named relative to the project"
     target = os.path.realpath(os.path.join(root, scope))
-    if target == root:
+    if _same_folder(target, root):
         return root, None, "refused: the project root is not a scope"
     if not _under(target, root):
         return root, None, f"refused: scope {scope!r} is outside the project"
@@ -268,7 +282,7 @@ def signal(project: str, scopes: list[str] | None = None, config_path: str | Non
     root, identity, refused = project_identity(project, scopes)
     if identity is None:
         return _result(False, False, refused)
-    is_cos_repo = identity == config["repo"]
+    is_cos_repo = _same_folder(identity, config["repo"])
 
     for entry in config["skip"]:
         if _under(identity, entry):

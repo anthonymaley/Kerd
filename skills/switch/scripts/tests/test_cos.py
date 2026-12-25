@@ -223,6 +223,15 @@ class ConfigTests(Base):
 # ---------------------------------------------------------------- matching
 
 class MatchingTests(Base):
+    def alternate_project_spelling(self):
+        return self.project.with_name(self.project.name.upper())
+
+    def case_insensitive_project(self):
+        alternate = self.alternate_project_spelling()
+        if not alternate.is_dir():
+            self.skipTest("filesystem is case-sensitive")
+        return alternate
+
     def test_listed_and_all(self):
         self.configure(projects=[str(self.project)])
         self.assertTrue(self.sig()["on"])
@@ -230,6 +239,62 @@ class MatchingTests(Base):
         self.assertTrue(self.sig()["on"])
         self.configure(projects=[str(self.cos_repo)])
         self.assertFalse(self.sig()["on"])
+
+    def test_projects_and_repo_match_another_case(self):
+        alternate = self.case_insensitive_project()
+        child = self.project / "child"
+        child.mkdir()
+        self.configure(projects=[str(alternate)], repo=alternate)
+        sig = self.sig()
+        self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, True))
+        sig = self.sig(child)
+        self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, False))
+
+    def test_skip_parent_matches_another_case(self):
+        alternate = self.case_insensitive_project()
+        child = self.project / "child"
+        child.mkdir()
+        self.configure(projects=[str(child)], skip=[str(alternate)])
+        sig = self.sig(child)
+        self.assertFalse(sig["on"])
+        self.assertTrue(sig["why"].startswith("skipped"), sig)
+
+    def test_scope_can_reenter_project_under_another_case(self):
+        alternate = self.case_insensitive_project()
+        child = self.project / "child"
+        child.mkdir()
+        self.configure(projects=[str(child)])
+        self.assertTrue(self.sig(scopes=[f"../{alternate.name}/child"])["on"])
+        sig = self.sig(scopes=[f"../{alternate.name}"])
+        self.assertEqual(sig["why"], "refused: the project root is not a scope")
+
+    def test_distinct_projects_whose_names_differ_only_by_case(self):
+        alternate = self.alternate_project_spelling()
+        if alternate.is_dir():
+            self.skipTest("filesystem is case-insensitive")
+        (alternate / "child").mkdir(parents=True)
+        self.configure(projects=[str(self.project)], repo=self.project)
+        self.assertFalse(self.sig(alternate)["on"])
+        self.configure(projects=[str(alternate)], skip=[str(self.project)], repo=self.project)
+        sig = self.sig(alternate)
+        self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, False))
+        sig = self.sig(scopes=[f"../{alternate.name}/child"])
+        self.assertIn("outside the project", sig["why"])
+
+    def test_missing_configured_folder_matches_by_spelling(self):
+        missing = self.project / "Missing"
+        different_case = missing.with_name("missing")
+        self.configure(projects=[str(missing)], repo=missing)
+        sig = self.sig(missing)
+        self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, True))
+        self.assertTrue(self.sig(missing / "child")["on"])
+        self.assertFalse(self.sig(different_case)["on"])
+
+        self.configure(skip=[str(missing)], repo=missing)
+        sig = self.sig(missing / "child")
+        self.assertTrue(sig["why"].startswith("skipped"), sig)
+        sig = self.sig(different_case)
+        self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, False))
 
     def test_skip_beats_list_and_all(self):
         for projects in ("all", [str(self.project)]):
