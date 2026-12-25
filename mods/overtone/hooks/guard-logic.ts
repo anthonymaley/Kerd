@@ -3167,7 +3167,8 @@ export function parsePorcelainZ(out: string): StatusEntry[] {
     if (e.length < 4) continue
     const x = e.charAt(0)
     const y = e.charAt(1)
-    const from = x === 'R' || x === 'C' ? parts[++i] : undefined // the original path follows
+    // Staged (x) or in the working tree (y).
+    const from = /[RC]/.test(x + y) ? parts[++i] : undefined // the original path follows
     entries.push({ x, y, path: e.slice(3), ...(from ? { from } : {}) })
   }
   return entries
