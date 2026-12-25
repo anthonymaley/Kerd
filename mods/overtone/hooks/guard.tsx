@@ -1017,7 +1017,8 @@ const toAsk = (o: Observed): Finding[] => o.findings.filter(f => opensQuestion(f
 // the line still goes where it went, one that raised nothing included.
 async function stillStands($: EngineInterface, command: string, own: string, key: string, asked: readonly Finding[]): Promise<boolean> {
   // `asked`: all the first look found, not only what the question named.
-  const named = (all: readonly Finding[]) => all.flatMap(f => ['', ...f.hits.map(h => `${h.path}\0${h.reason}`)].map(h => [f.op.kind, f.where, h].join('\0')))
+  // `n`: which step, so two pushes cannot trade places.
+  const named = (all: readonly Finding[]) => all.flatMap((f, n) => ['', ...f.hits.map(h => `${h.path}\0${h.reason}`)].map(h => [n, f.op.kind, f.where, h].join('\0')))
   const answered = new Set(named(asked))
   const now = await observe($, command, own, key)
   // A step the guard only could not tell about, and did not ask about, is

@@ -426,6 +426,24 @@ describe('C10: a yes is for what was checked', () => {
     const s = world(on, { answer: RUN, git: { 'remote -v': two, status: ['?? .env\0', 0] }, onAsk: w => void (w.git['for-each-ref --format=%(push:remotename)'] = ['fork\n', 0]) })
     expect((await go($ as never, s, 'git add -A && git commit -m x && git push')).deny).toBe(CHANGED)
   })
+  test('two pushes, and the last one now goes where the first did: refused', async ($, on) => {
+    const two = remotes(['origin', URL], ['fork', URL.replace('lasting', 'fork')])
+    const line = 'git push fork main && git add -A && git commit -m x && git push'
+    const git = { 'remote -v': two, status: ['?? .env\0', 0] as [string, number], 'config --get push.default': ['current\n', 0] as [string, number] }
+    const s = world(on, { answer: RUN, git, onAsk: w => {
+      w.git['for-each-ref --format=%(push:remotename)'] = ['fork\n', 0]
+      w.git['for-each-ref --format=%(push)'] = ['refs/remotes/fork/main\n', 0]
+    } })
+    expect((await go($ as never, s, line)).deny).toBe(CHANGED)
+    expect(s.w.ran).toEqual([])
+  })
+  test('two pushes and nothing changed: it runs', async ($, on) => {
+    const two = remotes(['origin', URL], ['fork', URL.replace('lasting', 'fork')])
+    const line = 'git push fork main && git add -A && git commit -m x && git push'
+    const s = world(on, { answer: RUN, git: { 'remote -v': two, status: ['?? .env\0', 0], 'config --get push.default': ['current\n', 0] } })
+    await go($ as never, s, line)
+    expect(s.w.ran).toEqual([line])
+  })
   test('the same place, the same file: it runs', async ($, on) => {
     const s = world(on, { answer: RUN, git: { [LOG]: ['.env\0', 0] } })
     await go($ as never, s, 'git push origin main')
