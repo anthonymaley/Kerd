@@ -2121,14 +2121,16 @@ function readCommand(
   // A quoted command line it hands on (`ssh host "git push"`).
   for (const [k, w] of rest.entries()) {
     if (k === 0) continue
-    // Text the program surely runs is read as a command line, not as prose:
-    // `flock x -c "$CMD"`, `uv run bash -c "$CMD"`, `ssh host "$CMD"`.
+    // Text the program surely runs, not prose: `flock x -c "$CMD"`,
+    // `uv run bash -c "make release"`, `ssh host "$CMD"`.
     const runs =
       (/^-\w*c$/.test(rest[k - 1]!) && (name === 'flock' || SHELLS.has(base(rest[k - 2] ?? '')))) ||
       (w.startsWith('$') && (name === 'watch' || (name === 'ssh' && k === rest.length - 1 && k > 1 && !rest[k - 1]!.startsWith('-'))))
-    if (!runs && !/\s/.test(w)) continue
+    const publishes = (c: string[]) => !INERT.has(c[0] ?? '') && !PLAIN.has(c[0] ?? '') && mayPublish(c, false)
+    if (runs && (w.startsWith('$') || splitCommands(w).some(publishes))) r.mayPush = true
+    if (!/\s/.test(w)) continue
     const mark = r.ops.length
-    within(r, own, () => readLine(r, w, u.dir, depth + 1, !runs))
+    within(r, own, () => readLine(r, w, u.dir, depth + 1, true))
     if (r.ops.length > mark) r.mayPush = true
     blindFrom(mark, why)
   }
@@ -3265,9 +3267,10 @@ export const stagesIgnored = (op: GitOp): boolean =>
 // What the op would stage, commit or push, repo-relative.
 export function touchedPaths(op: GitOp, facts: RepoFacts): string[] | null {
   if (op.kind === 'push') return facts.pushPaths
-  if (facts.status === null) return null
-  const entries = parsePorcelainZ(facts.status)
-  const specs = op.isOpaque ? [''] : op.specs.map(s => rel(s.abs, facts.root)).filter((s): s is string => s !== null)
+  // Status unread: the ignored files, when they were, still count.
+  if (facts.status === null && !(stagesIgnored(op) && facts.ignored)) return null
+  const entries = parsePorcelainZ(facts.status ?? '')
+  const specs = op.isOpaque || op.specs.some(s => s.unreadable) ? [''] : op.specs.map(s => rel(s.abs, facts.root)).filter((s): s is string => s !== null)
   const matches = (p: string) => specs.some(s => under(p, s))
   if (op.kind === 'add') {
     const sweep = op.all || op.update
@@ -3363,10 +3366,13 @@ export function assess(
   const touched = listed ?? []
   // A path it could not read stands for the whole tree: what the sweep shows
   // may not be in it.
-  const swept = op.kind !== 'push' && op.specs.some(s => s.unreadable)
+  const swept = op.kind !== 'push' && (facts.status === null || op.specs.some(s => s.unreadable))
   for (const p of touched) {
     const why = inRepo(p, slugs)
-    if (why && !hits.some(h => h.path === p)) hits.push({ path: p, reason: why, ...(swept ? { unsure: true as const, named: true as const } : {}) })
+    // A warning about the private list itself (kivna/vault.json) may share the
+    // path: the file is private all the same.
+    const same = hits.filter(h => h.path === p)
+    if (why && !same.some(h => h.named || !couldNotTell(h))) hits.push({ path: p, reason: why, ...(swept || same.length ? { unsure: true as const, named: true as const } : {}) })
   }
   // A push destination whose committed tree was not read, or a forced push
   // (the remote may not hold what its tracking refs last saw): a work folder
@@ -3519,7 +3525,7 @@ export function question(command: string, findings: readonly Finding[]): string 
   return (
     `Claude wants to run \`${clip(scrub(command.trim()), 70)}\`. ` +
     would(findings) +
-    (near.length ? `It may take in ${near.slice(0, 3).map(n => clip(scrub(n), 60)).join(', ')}${near.length > 3 ? ` and ${near.length - 3} more` : ''}, which is private. ` : '') +
+    (near.length ? `It may take in ${near.slice(0, 3).map(n => clip(scrub(n), 60)).join(', ')}${near.length > 3 ? ` and ${near.length - 3} more` : ''} (private). ` : '') +
     (note && foundPrivate(findings) ? `Careful: ${note}. ` : '') +
     `No answer within ${waitText(GUARD.timeoutMs)} counts as no. After that this question is over and answering it does nothing. Run it?`
   )

@@ -75,6 +75,9 @@ for (const [command, over] of [
   ['git add -f ".playwright-mcp/*.png" && npm test', { git: { 'ls-files -z --others --ignored': ['.playwright-mcp/a.png\0', 0] } }],
   ['git add -- "docs/*.md" "$FILE" && npm test', { files: LISTED, git: { status: ['?? docs/private.md\0', 0] } }],
   ['git -C "$W" add .env && npm test', ENV],
+  ...['git add -f . && npm test', 'git add -f -A && npm test', 'git add -f ".env*" && npm test'].map(c => [c, { git: { status: 'throw', 'ls-files -z --others --ignored': ['.env\0', 0] } }] as [string, Partial<W>]),
+  ['FILE=.env; git update-index --add "$FILE" && npm test', ENV],
+  ['FILE=.env; git update-index "$FILE" && npm test', { git: { status: [' M .env\0', 0] } }],
   ['git add -f "./.env*" && npm test', { git: { 'ls-files -z --others --ignored': ['.env\0', 0] } }],
   ['git add -f ":(literal).env" && npm test', { git: { 'ls-files -z --others --ignored': ['.env\0', 0] } }],
   ['git add -f ":/.env" && npm test', { git: { 'ls-files -z --others --ignored': ['.env\0', 0] } }],
@@ -180,6 +183,8 @@ describe('one it only could not read', () => {
   // An expansion inside text handed to a program is not itself a command.
   for (const next of ['swiftc -I "$(dirname "$M")" a.swift', 'mytool "ok lines: $(grep -c ok a.log)"', 'mytool "$S/tree/$(dirname "$f")"']) run(`git add "$FILE" && ${next}`, unread, false)
   run('git add "$FILE" && bash -c "$CMD x"', unread, true)
+  // Quoted text is not read more freely than it was.
+  for (const command of ['uv run bash -c "xcrun git add README.md"', 'uv run bash -c "xcrun git commit -m ok"', 'flock /tmp/repo.lock -c "uv run git add README.md"', 'uv run bash -c "uv run git push --dry-run"', 'uv run bash -c "mkdir -p git commit"', 'uv run bash -c "mkdir -p git push"']) run(command, unread, false)
   // The shape of those lines: folders in variables, a script, a save.
   run('W=/Users/me/other; S=/tmp/s; python3 $S/fix.py; git -C $W add a.md && git -C $W commit -qm "x"; git -C $W status --short', unread, false)
   run('W=/Users/me/other; python3 fix.py; cd $W && git add a.md && git commit -qm x && git push -q', unread, true)
@@ -189,6 +194,20 @@ describe('one it only could not read', () => {
 
 const T = 'c'.repeat(40)
 const IGNORED = 'ls-files -z --others --ignored'
+test('a branch switch, then a sweep, with the status unread: the ignored .env still asks', async ($, on) => {
+  const s = world(on, { git: { 'rev-parse -q --verify topic^{commit}': [`${T}\n`, 0], status: 'throw', [IGNORED]: ['.env\0', 0] } })
+  await go($ as never, s, 'git switch topic && git add -A && npm test')
+  expect(s.w.asked).toHaveLength(1)
+})
+test('a private file that is also the unreadable private list asks', async ($, on) => {
+  const s = world(on, {
+    files: { [`${REPO}/kivna/vault.json`]: '{"priv' },
+    git: { status: [' M kivna/vault.json\0', 0], 'ls-tree': [`100644 blob ${'d'.repeat(40)}\tkivna/vault.json\n`, 0], show: ['{"private_paths":["kivna/"]}', 0] },
+  })
+  await go($ as never, s, 'git add . && npm test')
+  expect(s.w.asked).toHaveLength(1)
+  expect(s.w.asked[0]!.question).toContain('kivna/vault.json')
+})
 describe('R1: an add after the line moves to another tree', () => {
   const over = (ignored: Reply): Partial<W> => ({ git: { 'rev-parse -q --verify topic^{commit}': [`${T}\n`, 0], 'rev-parse -q --verify new^{commit}': ['', 1], [IGNORED]: ignored } })
   for (const [command, ignored, asks] of [
