@@ -496,8 +496,8 @@ class TroubleTests(Case):
         self.write("CONTEXT.md", "Phase: here\n", root=plain)
         result = arrive.assemble(handoff, str(plain), today=TODAY, now=NOW)
         self.assertEqual(result["status"], "partial")
-        self.assertUnknown(result["facts"]["Branch"])
-        self.assertUnknown(result["facts"]["Roll"])
+        self.assertEqual(result["reasons"], [arrive.NO_GIT])
+        self.assertEqual(result["facts"]["Roll"], "none")
         self.assertIn("Phase: here", result["text"])
 
     def test_it_writes_nothing(self):
@@ -1860,6 +1860,140 @@ class FirstArrivalTests(Case):
         folder.mkdir(parents=True)
         self.block(folder)
         self.assertUnknown(self.fact("First arrival"))
+
+
+class NotReadyTests(Case):
+    """A first arrival where Git isn't set up, has no commits or has no remote, beside the faults that look like it."""
+
+    def assertPlain(self, result):
+        for word in ("fatal", "not a git repository", "single revision"):
+            self.assertNotIn(word, result["text"])
+
+    def assertFault(self, result):
+        self.assertEqual(result["status"], "partial")
+        self.assertUnknown(result["facts"]["First arrival"])
+        self.assertNotIn(arrive.NO_GIT, result["text"])
+        self.assertNotIn(arrive.NO_COMMITS, result["text"])
+
+    def at(self, folder, **kw):
+        return arrive.assemble(handoff, str(folder), today=TODAY, now=NOW, **kw)
+
+    def test_a_folder_without_git_gets_one_plain_sentence(self):
+        plain = self.folder / "plain"
+        self.write("notes.txt", "x\n", root=plain)
+        for logs in (0, 3):
+            for day in range(1, logs + 1):
+                self.write(f"kivna/sessions/{days_ago(day)}.md", "x\n", root=plain)
+            for sync in (False, True):
+                with self.subTest(logs=logs, sync=sync):
+                    result = self.at(plain, sync=sync)
+                    self.assertPlain(result)
+                    self.assertEqual(result["reasons"][0], arrive.NO_GIT)
+                    self.assertEqual(len(result["reasons"]), 2 if logs else 1)  # a log Git doesn't hold is named
+                    self.assertEqual(result["text"].count("isn't tracked by Git yet"), 1)
+                    self.assertEqual(list(result["opens"]), ["references/in-blocked.md"])
+        self.assertFalse((plain / ".git").exists())
+
+    def test_without_commits_it_is_a_new_project(self):
+        for files in (False, True):
+            if files:
+                self.write("main.py", "x\n")
+            for sync in (False, True):
+                with self.subTest(files=files, sync=sync):
+                    result = self.assemble(sync=sync)
+                    self.assertPlain(result)
+                    self.assertEqual((result["status"], result["reasons"]), ("ok", []))
+                    self.assertTrue(result["facts"]["First arrival"].startswith("yes"))
+                    self.assertIn("\nNote: " + arrive.NO_COMMITS, result["text"])
+                    self.assertEqual("main.py" in result["note"], files)
+                    self.assertEqual(result["opens"], {})
+                    if sync:
+                        self.assertEqual(result["facts"]["Sync"], "not synced: nothing is committed here yet, so "
+                                         f"origin ({self.remote}) was not checked; this computer\u2019s copy")
+
+    def test_session_logs_without_a_commit_show_no_git_error(self):
+        for day in range(3):
+            self.write(f"kivna/sessions/{days_ago(day)}.md", "x\n")
+        self.assertPlain(self.assemble(sync=True))
+
+    def test_without_a_remote_the_ordinary_first_arrival_is_shown(self):
+        self.git(self.root, "remote", "remove", "origin")
+        for step in ("no commit", "committed", "unsaved"):
+            if step == "committed":
+                self.save("code", push=False)
+            if step == "unsaved":
+                self.write("draft.py", "x\n")
+            with self.subTest(step=step):
+                result = self.assemble(sync=True)
+                self.assertPlain(result)
+                self.assertEqual((result["status"], result["reasons"]), ("ok", []))
+                self.assertTrue(result["facts"]["First arrival"].startswith("yes"))
+                self.assertEqual(result["facts"]["Sync"], arrive.ONLY_HERE)
+                self.assertEqual(result["opens"], {})
+
+    def test_a_saved_project_without_a_remote_is_read_as_usual(self):
+        self.project()
+        self.git(self.root, "remote", "remove", "origin")
+        result = self.assemble(sync=True)
+        self.assertEqual(result["status"], "ok", result["reasons"])
+        self.assertEqual(result["facts"]["Sync"], arrive.ONLY_HERE)
+        self.assertIn("TODO-NOW-ITEM", result["text"])
+
+    def test_a_remote_that_cannot_be_used_is_still_reported(self):
+        self.project()
+        self.git(self.root, "remote", "rename", "origin", "elsewhere")
+        result = self.assemble(sync=True)
+        self.assertEqual(result["reasons"], ["The project cannot be synced: no remote named origin is set up"])
+        self.git(self.root, "remote", "rename", "elsewhere", "origin")
+        self.git(self.root, "remote", "set-url", "origin", str(self.folder / "missing.git"))
+        result = self.assemble(sync=True)
+        self.assertEqual(result["status"], "partial")
+        self.assertIn("Sync failed: ", result["text"])
+
+    def test_a_broken_repository_is_a_fault_not_a_new_project(self):
+        self.save("code")
+        ref, head = self.root / ".git/refs/heads/main", self.root / ".git/HEAD"
+        good, was = ref.read_bytes(), head.read_bytes()
+        remote_ref = self.root / ".git/refs/remotes/origin/main"
+        remote_ref.unlink()  # so nothing but the damage itself tells
+        for name, path, content in (("empty branch", ref, b""), ("lost branch", ref, None),
+                                    ("missing commit", ref, b"1" * 40 + b"\n"), ("broken HEAD", head, b"junk\n")):
+            with self.subTest(name):
+                path.unlink() if content is None else path.write_bytes(content)
+                for sync in (False, True):
+                    self.assertFault(self.assemble(sync=sync))
+                ref.write_bytes(good)
+                head.write_bytes(was)
+
+    def test_other_folders_git_cannot_read_are_faults(self):
+        broken = self.folder / "broken"
+        (broken / ".git").mkdir(parents=True)
+        inside = broken / "inside"
+        inside.mkdir()
+        for folder in (broken, inside, self.remote):
+            with self.subTest(folder=folder.name):
+                self.assertFault(self.at(folder, sync=True))
+        plain = self.folder / "plain"
+        plain.mkdir()
+        with patch.dict(os.environ, {"PATH": str(self.home)}):
+            self.assertFault(self.at(plain))
+
+    def test_a_first_commit_that_was_undone_is_a_new_project_again(self):
+        self.save("code", push=False)
+        self.git(self.root, "update-ref", "-d", "HEAD")
+        self.assertEqual(self.assemble()["status"], "ok")
+
+    def test_earlier_work_on_another_branch_is_not_a_new_project(self):
+        self.save("code")
+        self.git(self.root, "checkout", "-q", "--orphan", "fresh")
+        result = self.assemble()
+        self.assertFault(result)
+        self.assertPlain(result)
+
+    def test_the_guide_offers_git_only_on_a_yes(self):
+        guide = " ".join((SCRIPTS.parent / "references/in-blocked.md").read_text(encoding="utf-8").split())
+        self.assertIn("**This folder isn't tracked by Git yet.** Show no arrival screen", guide)
+        self.assertIn("Run `git init` only on that yes", guide)
 
 
 class PartTests(Case):

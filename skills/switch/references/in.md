@@ -10,11 +10,11 @@ Open another guide only where a line here or the script's `OPEN:` line says so.
 python3 "$SKILL_DIR/scripts/handoff.py" --project /abs/project arrive --sync
 ```
 
-`--sync` only fetches and fast-forwards; use it when the person or the project's Git agreement covers it, not offline or with no remote. It moves nothing while anything is wrong. The script uses the `--preserve` and `--scope` the record saved. If it can't run, or the caller gave you complete records, open `in-blocked.md`.
+`--sync` only fetches and fast-forwards; use it when the person or the project's Git agreement covers it, not offline. It moves nothing while anything is wrong. The script uses the `--preserve` and `--scope` the record saved. If it can't run, or the caller gave you complete records, open `in-blocked.md`.
 
 1. **Read every part.** When one ends with a command, run exactly that; it never syncs again. `REFUSED` means start again with the arrival command you first used. Records are printed once: don't reopen them.
 2. **Open what `OPEN:` names** before weighing anything.
-3. **Use the facts as printed**: the script settles the name, review dates, staleness and first arrival. `unknown: <reason>` goes in ATTENTION as not known, never as none. Unless `Sync` starts with synced (and `Notes sync`, when shown), never call this current with GitHub: ATTENTION says it is this computer's copy, and why. So does a remote the records don't expect.
+3. **Use the facts as printed**: the script settles the name, review dates, staleness and first arrival. `unknown: <reason>` goes in ATTENTION as not known, never as none. Unless `Sync` starts with synced (and `Notes sync`, when shown), never call this current with GitHub: ATTENTION says it is this computer's copy, and why. So does a remote the records don't expect. “Only on this computer” is normal: no warning.
 4. **Get what governs the work** when the printed sources don't hold it: the active list the start point names, current decisions, limits and risks, failures and running jobs, and each work record called current: its position, then its agreement (a `notes:` one with `handoff.py --project … prepare --record notes:<path>`, plus the facts' `--notes-commit`, `--preserve` and `--scope`). For a missing fact, read that one entry through the archive index. Never sweep the archive or every work record; name a gap you can't close.
 5. **Don't re-audit.** Records are dated claims. Say when a saved next step is done or contradicted (an old revision ID alone isn't), and settle any contradiction in the start point against current evidence before work continues. On a concert, a branch other than its sketchbook's is a contradiction for ATTENTION, not a place to continue.
 
