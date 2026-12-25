@@ -49,6 +49,13 @@ describe('a real private path asks, pushed or not', () => {
   }
 })
 
+test('a private file a readable path takes in asks, beside a path it cannot read', async ($, on) => {
+  const s = world(on, { git: { status: ['?? .env\0', 0] } })
+  await go($ as never, s, 'git add . "$FILE" && python3 x.py')
+  expect(s.w.asked.map(a => a.header)).toEqual(['Private path'])
+  expect(s.w.ran).toEqual([])
+})
+
 describe('one it only could not read', () => {
   const unread: Partial<W> = { git: { status: [' M README.md\0', 0] } }
   const run = (command: string, over: Partial<W>, asks: boolean) =>
@@ -84,6 +91,19 @@ describe('one it only could not read', () => {
     'git rebase --exec "./x" main', 'git bisect run ./x', 'git mystery', './deploy.sh', 'make -s release', 'bash deploy.sh',
     'npm publish', 'npm run release:beta', 'python3 tools/release.py ship', '"$BIN/publish"', 'watch git push',
   ]) run(`git add "$FILE" && ${next}`, unread, true)
+  // A push the line shows, through a program the guard does not read.
+  for (const next of [
+    'echo "git push origin main" | sh', 'printf "git push\\0" | xargs -0 bash -c', 'uv run gh pr create --fill', 'uv run git $X', 'uv run git up',
+    'uv run git send-pack origin main', 'ssh localhost gh pr create --fill', "python3 -c 'import os; os.system(\"git push\")'",
+    'flock /tmp/repo.lock -c "$CMD origin main"', 'uv run bash -c "$CMD origin main"', 'watch "$CMD origin main"', 'ssh localhost "cd $PWD && $CMD"',
+    'flock /tmp/repo.lock -c "./deploy.sh now"', 'yarn workspace app run deploy', 'make -C app -f Makefile -j 4 release', 'docker buildx build --push -t org/app .',
+    'bash "$HOME/My Project/deploy.sh"', 'npm run deployProd', 'python3 handoff.py save --push',
+  ]) run(`git add "$FILE" && git commit -m x && ${next}`, unread, true)
+  // Words like those that publish nothing.
+  for (const next of [
+    'cmake --build build --config Release', 'meson setup build --buildtype release', 'cargo build --release', 'python3 -m pytest tests/test_push.py', 'node --test test/push.test.js',
+    'npx prettier --check docs/release-notes.md', 'mytool "draft release notes"', 'make -n release', 'npm publish --dry-run', 'mytool --no-push', 'swift test --package-path /srv/release/app',
+  ]) run(`git add "$FILE" && ${next}`, unread, false)
   // A program the guard does not know, whose words name no publishing (seen
   // 22 to 25 December 2026: nearly every question was one of these).
   for (const next of [

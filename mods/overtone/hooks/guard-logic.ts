@@ -843,9 +843,9 @@ export type GitOp = {
   // guard.tsx asks.
   via?: string[]
   // The same line holds a git step the guard cannot call local (an unread
-  // alias, `git $X`, `git submodule foreach`) or a program whose words name
-  // publishing (saysItPublishes): it may push, so this op's findings open the question as beside a push
-  // (opensQuestion).
+  // alias, `git $X`, `git submodule foreach`) or a program that looks as if it
+  // publishes (mayPublish): this op's findings open the question as beside a
+  // push (opensQuestion).
   mayPush?: true
 }
 
@@ -1001,23 +1001,45 @@ const INERT = new Set([
   'type', 'whatis', 'apropos', 'test', '[', '[[', 'true', 'false', ':', 'diff', 'tee', 'ls', 'pbcopy',
 ])
 // More that never push: files, folders and the shell's own words. Any program
-// in neither list may, when its words say it publishes (saysItPublishes).
+// in neither list may (mayPublish).
 const PLAIN = new Set([
   'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'touch', 'ln', 'chmod', 'mktemp', 'stat', 'file', 'du', 'df', 'pwd', 'date', 'sleep',
   'basename', 'dirname', 'realpath', 'readlink', 'seq', 'cmp', 'comm', 'paste', 'tar', 'gzip', 'gunzip', 'zip', 'unzip',
   'set', 'unset', 'shift', 'read', 'wait', 'exit', 'return', 'break', 'continue', 'let', 'trap', 'ulimit', 'umask',
   'for', 'case', 'select', 'in', 'done', 'fi', 'esac', '}', 'function', 'gh',
 ])
-// Whether a program the guard does not know may push: only when its name, or one
-// of the first words it is given, names publishing (`./deploy.sh`, `make release`,
-// `python3 tools/release.py ship`). A build in release mode (`swift build -c
-// release`) does not. Counting every unknown program asked about nearly each
-// save that ran beside `python3` or `swift` (28 of 33 replayed, 25 December
-// 2026), so a script that pushes under another name is not seen.
+// Whether a program the guard does not know may push. Counting every one asked
+// about nearly each save that ran beside `python3` or `swift` (28 of 33
+// replayed, 25 December 2026). It counts when:
+// - its name, or the script it is given, names publishing (`./deploy.sh`,
+//   `bash deploy.sh`), or a word or option does (`make release`, `--push`):
+//   not a path, a build mode (`-c release`, `--release`) or a dry run;
+// - it runs git or gh, or is given text that pushes (`uv run git $X`,
+//   `python3 -c '… "git push" …'`);
+// - it is a shell that reads its commands from its input (`… | sh`).
+// A script that pushes under another name is not seen. In text that may only
+// be prose (`strict`), only the first word counts.
 const PUBLISHES = /(?:^|[^a-z])(?:deploy|release|publish|push|ship)(?:$|[^a-z])/i
-const BUILD_MODE = /^--?(?:c|configuration)$/
-const saysItPublishes = (words: readonly string[]): boolean =>
-  words.filter((w, k) => !w.startsWith('-') && !BUILD_MODE.test(words[k - 1] ?? '')).slice(0, 4).some(w => !/\s/.test(w) && PUBLISHES.test(base(w)))
+const namesPublishing = (w: string): boolean => PUBLISHES.test(w.replace(/([a-z])([A-Z])/g, '$1 $2'))
+const PUSH_TEXT = /\bgit\b[^;&|\n]*\b(?:push|send-pack)\b|\bgh\s+(?:pr|release|repo)\b/
+const BUILD_MODE = /^--?(?:c|config|configuration|buildtype)$/
+const INTERPRETERS = /^(?:python[\d.]*|node|ruby|perl|php|deno|bun)$/
+function mayPublish(words: readonly string[], strict: boolean): boolean {
+  const name = base(words[0] ?? '')
+  const args = words.slice(1)
+  if (args.includes('--dry-run') || (/^g?make$/.test(name) && args.includes('-n'))) return false
+  if (namesPublishing(name)) return true
+  if (strict) return false
+  if (args.some(w => isGit(w) || base(w) === 'gh' || (/\s/.test(w) && PUSH_TEXT.test(w)))) return true
+  const at = args.findIndex(w => !w.startsWith('-'))
+  const script = args[at] !== undefined && !/^-(?:c|e|m)$/.test(args[at - 1] ?? '') ? base(args[at]!) : undefined
+  if (SHELLS.has(name) && script === undefined) return true
+  if ((SHELLS.has(name) || INTERPRETERS.test(name)) && script !== undefined && namesPublishing(script) && !/test|spec/i.test(script)) return true
+  return args.some((w, k) => {
+    const word = w.startsWith('-') ? w.split('=')[0]! : w
+    return !/[\s/]|\.\w+$|^--?(?:release$|no-)/.test(word) && !BUILD_MODE.test(args[k - 1] ?? '') && namesPublishing(word)
+  })
+}
 // Those that write the paths they are given: the last word, or every one.
 const COPIES = new Set(['cp', 'mv'])
 const TOUCHES = new Set(['touch', 'tee'])
@@ -2007,7 +2029,7 @@ function readCommand(
       const mark = r.ops.length
       within(r, own, () => readLine(r, s, u.dir, depth + 1, false))
       if (wrapped) blindFrom(mark, wrapped)
-    } else if (saysItPublishes(rest)) r.mayPush = true // a script file
+    } else if (mayPublish(rest, strict)) r.mayPush = true // a script file, or commands from its input
     return dir
   }
   if (name === 'eval') {
@@ -2020,8 +2042,9 @@ function readCommand(
   // a git verb anywhere among its arguments (after -C or -c too), it asks.
   if (hasExpansion(head)) {
     // Only when the program's own name is unread: `$DIR/build.sh` is not git.
-    // Nor is quoted text handed to another program (`strict`).
-    if (hasExpansion(name) && !strict) r.mayPush = true
+    // Nor is a lone `$(…)` in text handed to another program (`strict`), which
+    // reads here as `$`: `-I "$(dirname "$M")"`.
+    if (hasExpansion(name) && !(strict && name === '$')) r.mayPush = true
     const kind = rest
       .slice(1)
       .map(w => (w === 'subtree' ? 'push' : VERBS.get(w)))
@@ -2043,7 +2066,7 @@ function readCommand(
     }
   }
   if (INERT.has(name)) return dir
-  if (!PLAIN.has(name) && saysItPublishes(rest)) r.mayPush = true
+  if (!PLAIN.has(name) && mayPublish(rest, strict)) r.mayPush = true
   // A command the reader does not know that runs git with a verb (`watch git
   // push`, `parallel git add ::: x`): it cannot tell what git gets.
   const why = `\`${name}\` runs git in a way the guard does not read`
@@ -3285,11 +3308,12 @@ export function assess(
   const listed = touchedPaths(op, facts)
   const touched = listed ?? []
   // A path it could not read stands for the whole tree: what the sweep shows
-  // may not be in it.
+  // may not be in it, unless a path it did read takes it in (`git add . "$F"`).
   const swept = op.kind !== 'push' && op.specs.some(s => s.unreadable)
+  const read = op.specs.filter(s => !s.unreadable).map(s => rel(s.abs, facts.root)).filter((s): s is string => s !== null)
   for (const p of touched) {
     const why = inRepo(p, slugs)
-    if (why && !hits.some(h => h.path === p)) hits.push({ path: p, reason: why, ...(swept ? { unsure: true as const } : {}) })
+    if (why && !hits.some(h => h.path === p)) hits.push({ path: p, reason: why, ...(swept && !read.some(s => under(p, s)) ? { unsure: true as const } : {}) })
   }
   // A push destination whose committed tree was not read, or a forced push
   // (the remote may not hold what its tracking refs last saw): a work folder

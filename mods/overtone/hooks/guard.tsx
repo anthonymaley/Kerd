@@ -9,8 +9,8 @@
 //   `next(e)`, the same object.
 // - An add or commit asks when a private file is found. When the guard only
 //   cannot tell, it runs with no question: it stays on this computer. If its
-//   line also pushes, or runs a program whose words name publishing
-//   (`./deploy.sh`), not being able to tell asks too (opensQuestion).
+//   line also pushes, or runs a program that looks as if it publishes
+//   (mayPublish: `./deploy.sh`), not being able to tell asks too (opensQuestion).
 // - A push asks when it holds a private path or when any read of it fails,
 //   whatever failed (observe, unreadPush). Only a command with no push it can
 //   see fails OPEN: that is logged to the debug log and counted in $.store
