@@ -1242,7 +1242,9 @@ board.all_window()
 
     def test_terminal_drills_into_a_project_and_returns_while_claude_hangs(self):
         root = self.repo("project-from-index")
-        self.run_record(root, "dead", plan={"title": "Night run"}, pieces={})
+        # The board runs as its own process, on the real clock, and lists a
+        # stopped run for one day: the record must be from now, not self.now.
+        os.utime(self.run_record(root, "dead", plan={"title": "Night run"}, pieces={}))
         self.file(self.index, json.dumps([str(root)]))
         self.fake_claude("exec /bin/sleep 30\n")
         for provider in ("agy", "codex"):
