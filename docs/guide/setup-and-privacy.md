@@ -174,7 +174,7 @@ Kerd's own branches are different: [a push can send those](#github-and-your-git-
 | `~/.cache/kerd/runs/` | A full copy for each unattended plan |
 | `~/.cache/kerd/catalogue/`, `~/.cache/kerd/projects.json` | Downloaded model advice, and a list of the projects where you ran jobs |
 | `~/.config/kerd/` | Settings you made: `capacity.json` and `chief-of-staff.json` |
-| `.git/kerd-jobs/`, `.git/kerd-runs/` | Records of jobs and plans. A job that kept to its limits also has its changes here as a patch. One that didn't has them only in its copy |
+| `.git/kerd-jobs/`, `.git/kerd-runs/` | Records of jobs and plans. A job that finished, kept to its limits and was collected also has its changes here as a patch. Any other job may have them only in its copy |
 | `.git/kerd-agent/`, `.git/cross-llm/` | Pairings, and the full text of requests and replies |
 | `.git/roll/` | The saved place of a chat moving into a fresh session, and the records of long runs |
 | `.git/kerd/`, `.git/kerd-conductor/` | Your open question for the status line, and notes on what had changed when a piece of work began |
@@ -305,6 +305,14 @@ may hold the only copy of some work.** To clear them, go one copy at a time.
 
    ```
    git -C /path/to/the/copy branch keep-this-work
+   ```
+
+   Some changes may exist only in Git's staging area. If the first line below prints anything,
+   the second saves it. Use a new file name for each copy:
+
+   ```
+   git -C /path/to/the/copy diff --cached --stat
+   git -C /path/to/the/copy diff --cached --binary > ~/keep-staged-1.patch
    ```
 
 6. **Move that one copy to the Trash.** Don't delete it. Git clears that copy's own Git folder
