@@ -15,7 +15,8 @@ import {
   denyMessage,
   destinationBase,
   liveCheck,
-  liveRange,
+  heldNow,
+  heldRange,
   refSetStaleWhy,
   evidence,
   ghFailure,
@@ -139,7 +140,7 @@ describe('private paths', () => {
     expect(GUARD.repoPaths).toEqual(['.env', '.playwright-mcp/'])
     // A repo's own entries count only where its kivna/vault.json lists them.
     expect(privateReason('kerd-laptop-result.patch', null)).toBeUndefined()
-    expect(GUARD.timeoutMs).toBe(30_000)
+    expect(GUARD.timeoutMs).toBe(300_000)
   })
 })
 
@@ -393,6 +394,7 @@ describe('push target', () => {
       kind: 'opaque',
       why: 'push.default=matching can send other branches the guard did not check',
       urls: ['git@github.com:alex/Kerd.git'],
+      look: { remote: 'origin', urls: ['git@github.com:alex/Kerd.git'], srcs: [], wide: true },
     })
     expect(plan('git push origin', 'origin', { remotePush: [], pushDefault: 'matching', mirror: false }).kind).toBe('opaque')
     // Any value the guard does not know is opaque too.
@@ -424,6 +426,7 @@ describe('push target', () => {
       kind: 'opaque',
       why: 'this remote is a mirror, so a bare push sends every branch',
       urls: ['git@github.com:alex/Kerd.git'],
+      look: { remote: 'origin', urls: ['git@github.com:alex/Kerd.git'], srcs: [], wide: true },
     })
     // Even with remote.<name>.push set: the mirror is checked first.
     const both = { remotePush: ['refs/heads/release'], pushDefault: null, mirror: true }
@@ -519,11 +522,9 @@ describe('push target', () => {
     const p = plan('git push mirror topic:release') as Extract<ReturnType<typeof plan>, { kind: 'revs' }>
     // Live equals tracking: nothing stale, the range as before.
     expect(liveCheck([{ base, tracking: A, live: [A] }], new Set())).toEqual({ stale: [] })
-    expect(liveRange(p, [])).toEqual(p.revs)
     // Rewound to a commit here: measured against it, the stale ref left out.
     const rewound = liveCheck([{ base, tracking: A, live: [B] }], new Set([B]))
     expect(rewound).toEqual({ stale: [{ base, oid: B }] })
-    expect(liveRange(p, [{ base, oid: B }])).toEqual(['topic', '--not', B, '--exclude=mirror/release', '--remotes=mirror'])
     // A commit this clone does not have, an unread URL, or URLs that disagree: ask.
     expect(liveCheck([{ base, tracking: A, live: [B] }], new Set())).toMatchObject({ why: expect.stringContaining('does not have') })
     expect(liveCheck([{ base, tracking: A, live: [undefined] }], new Set())).toMatchObject({ why: expect.stringContaining('git ls-remote failed') })
@@ -531,7 +532,14 @@ describe('push target', () => {
     // Not on the remote: a new branch as before; a tracking ref left behind is excluded.
     expect(liveCheck([{ base, tracking: null, live: [null] }], new Set())).toEqual({ stale: [] })
     expect(liveCheck([{ base, tracking: A, live: [null] }], new Set())).toEqual({ stale: [{ base, oid: null }] })
-    expect(liveRange(p, [{ base, oid: null }])).toEqual(['topic', '--not', '--exclude=mirror/release', '--remotes=mirror'])
+    // The range leaves out only what the remote is known to hold: every
+    // tracking ref right, `--remotes` as before; else the verified ids alone.
+    const reads = (tracking: string | null, live: (string | null | undefined)[]) => [{ base, tracking, live }]
+    expect(heldRange(p.revs, heldNow(reads(A, [A]), new Set()))).toEqual(p.revs)
+    expect(heldRange(p.revs, heldNow(reads(A, [B]), new Set([B])))).toEqual(['topic', '--not', B])
+    for (const [live, here] of [[[B], []], [[undefined], []], [[null], []], [[A, B], [B]]] as [(string | null | undefined)[], string[]][]) {
+      expect(heldRange(p.revs, heldNow(reads(A, live), new Set(here)))).toEqual(['topic'])
+    }
   })
 
   test('a ref set asks on any stale tracking ref, naming up to three', () => {
@@ -555,7 +563,7 @@ describe('push target', () => {
     expect((p as { why: string }).why).toContain('not the repository it fetches from')
     const findings = judge('git push origin main', facts({ remotes, visibility: seen, pushPlan: p }))
     expect(findings[0]!.verdict).toBe('ask')
-    expect(question('git push origin main', findings)).toContain('toward public github.com/someone/open.')
+    expect(question('git push origin main', findings)).toContain('toward public github.com/someone/open:')
     // The same repository spelled differently (ssh fetch, https push, case): unchanged.
     const same = `origin\t${FETCH} (fetch)\norigin\thttps://github.com/Alex/Ledger (push)\n`
     const open: Visibility = new Map([['https://github.com/Alex/Ledger', 'public']])
@@ -586,12 +594,12 @@ describe('push target', () => {
     expect(p).toMatchObject({ kind: 'opaque', urls: [MIRROR_URL] })
     const findings = judge('git push mirror', facts({ remotes: REMOTES, pushPlan: p }))
     expect(findings[0]!.remote).toBe(MIRROR_URL)
-    expect(question('git push mirror', findings)).toContain('toward public github.com/someone/kerd-mirror.')
+    expect(question('git push mirror', findings)).toContain('toward public github.com/someone/kerd-mirror:')
     // Unresolvable: says so, names no remote.
     const u = judge('git push "$R" main', facts({ remotes: REMOTES, pushPlan: plan('git push "$R" main') }))
     expect(u[0]!.remote).toBeUndefined()
     expect(u[0]!.unresolved).toBe(true)
-    expect(question('git push "$R" main', u)).toContain('toward a destination the guard could not resolve.')
+    expect(question('git push "$R" main', u)).toContain('toward a destination the guard could not resolve:')
     expect(denyMessage('git push "$R" main', u, 'x')).toContain('toward a destination the guard could not resolve:')
     expect(evidence('git push "$R" main', u).unresolved).toBe(true)
   })
@@ -733,7 +741,7 @@ describe('which repos are public: GitHub says', () => {
       const findings = judge(command, facts({ pushPlan: plan, visibility: new Map([...SEEN, ...visibility]) }))
       expect(findings[0]!.remote).toBe(OTHER)
       expect(findings[0]!.unconfirmed).toBe(unconfirmed)
-      expect(question(command, findings)).toContain(unconfirmed ? 'toward github.com/someone/other (' : 'toward public github.com/someone/other.')
+      expect(question(command, findings)).toContain(unconfirmed ? 'toward github.com/someone/other (' : 'toward public github.com/someone/other:')
     }
     expect(pushPlan(t, KERD_REMOTES, 'origin', null, new Map([[OTHER, 'private']])).kind).toBe('none')
   })
@@ -816,10 +824,9 @@ describe('the vault: where kivna/vault.json and vault_path say, never a path wri
     expect(readVault('{"private_paths": ["secret.txt", "drafts/"]}')).toEqual({ workNotes: false, privatePaths: ['secret.txt', 'drafts/'] })
     expect(readVault('{"name": "x"}')).toBeNull()
     expect(readVault('{"work_notes": "repo"}')).toBeNull()
-    expect(readVault('null')).toBeNull()
     // Unreadable without a word about work_notes or private_paths: no rule.
-    expect(readVault('{oops')).toBeNull()
-    expect(readVault('')).toBeNull()
+    // Not a JSON object: cut short, it may have named a private path.
+    for (const text of ['null', '[]', '{oops', '']) expect(readVault(text)).toBe('unreadable')
   })
 
   test('a file the guard cannot use reads unreadable (it asks)', () => {
@@ -977,7 +984,7 @@ describe('decision', () => {
   })
 
   test('timeout, dismissal and error refuse', () => {
-    expect(decide({ kind: 'timeout' })).toEqual({ run: false, why: 'no answer in 30 s' })
+    expect(decide({ kind: 'timeout' })).toEqual({ run: false, why: 'no answer in 5 min' })
     expect(decide({ kind: 'dismissed' }).run).toBe(false)
     expect(decide({ kind: 'error' }).run).toBe(false)
   })
@@ -1529,10 +1536,10 @@ describe('a shell alias of read-only git commands passes; anything else still as
 })
 
 describe('kivna/vault.json that names only a vault', () => {
-  test('unparseable while it names a vault: unreadable (asks); saying nothing of one: no rule', () => {
+  test('unparseable, whatever it names: unreadable (asks)', () => {
     expect(readVault('{"vault": "~/notes/vault"')).toBe('unreadable')
     expect(readVault('{"vault": "~/notes/vault", "folder": "kerd"')).toBe('unreadable')
-    expect(readVault('{oops')).toBe(null)
+    expect(readVault('{oops')).toBe('unreadable')
   })
 })
 

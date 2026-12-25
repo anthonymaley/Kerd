@@ -47,6 +47,8 @@
 // and each registration has a `.catch` that calls `next` only when the hook
 // never reached it.
 
+import { PANE_ID as GUARD_PANE, dropExpired } from './guard'
+import { alwaysChoice, alwaysKey, alwaysList, alwaysMatches, alwaysTops, guardCommand } from './guard-logic'
 import { atom, read, update } from 'claude-code'
 import type { Elements, EngineInterface, Register } from 'claude-code'
 
@@ -335,7 +337,9 @@ export const register: Register = on => {
     try {
       await $.command.register({
         name: 'overtone',
-        description: 'The overtone usage band as text: jobs, context, 5-hour, weekly, cache alerts.',
+        description:
+          'The overtone usage band as text: jobs, context, 5-hour, weekly, cache alerts. "guard": the projects the guard always allows.',
+        argumentHint: '[guard [forget <project>]]',
       })
     } catch {
       // fail open
@@ -471,6 +475,15 @@ export const register: Register = on => {
 
   // Claude sees the same figures: one short line beside the prompt.
   on('prompt.submit', async ($, e, next) => {
+    try {
+      // The guard's "question has expired" notice ends at the next prompt.
+      if (dropExpired()) {
+        $.ui.invalidate('ui.render')
+        await $.ui.close({ id: GUARD_PANE })
+      }
+    } catch {
+      // drawing only
+    }
     let line: string | undefined
     try {
       // the person is prompting: no "send the next prompt" expiry note
@@ -805,7 +818,30 @@ export const register: Register = on => {
   }).catch(($, e, next) => (next.called ? undefined : next(e)))
 
   // /overtone: the dashboard as text, then 0.2's context, model and workers rows.
-  on('command.run', { command: 'overtone' }, async $ => {
+  // `/overtone guard` lists the guard's lasting choices; `/overtone guard
+  // forget <project>` withdraws one.
+  on('command.run', { command: 'overtone' }, async ($, e) => {
+    const asked = guardCommand(e.args ?? '')
+    if (asked) {
+      try {
+        const choices: { top: string; date: string }[] = []
+        for (const top of alwaysTops(await $.store.keys())) {
+          const kept = alwaysChoice(await $.store.get(alwaysKey(top)))
+          if (kept) choices.push({ top, date: kept.date })
+        }
+        if (asked.forget === undefined) return { text: alwaysList(choices) }
+        if (!asked.forget) return { text: 'overtone guard: name the project: /overtone guard forget <project>' }
+        const found = alwaysMatches(choices.map(c => c.top), asked.forget, await $.env.get('HOME'))
+        if (!found.length) return { text: `overtone guard: nothing withdrawn: no always-allowed project matches "${asked.forget}".` }
+        if (found.length > 1) {
+          return { text: `overtone guard: nothing withdrawn: more than one matches; give the folder path:\n${found.map(t => `  ${t}`).join('\n')}` }
+        }
+        await $.store.delete(alwaysKey(found[0]!))
+        return { text: `overtone guard: withdrawn. A push the guard cannot read in ${found[0]} asks again.` }
+      } catch {
+        return { text: 'overtone guard: the lasting choices could not be read or changed.' }
+      }
+    }
     try {
       try {
         const u = await $.session.usage()

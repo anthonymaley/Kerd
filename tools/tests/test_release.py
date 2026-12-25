@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import release  # noqa: E402
@@ -29,7 +30,15 @@ jobs:
 RELEASE_CHECK_STUB = "import sys\nprint('release: clean')\nsys.exit(int(__import__('os').environ.get('STUB_RULES', '0')))\n"
 CODEX_STUB = ("import os, sys, pathlib\n"
               "pathlib.Path(os.environ['FAKE_CODEX_LOG']).write_text(os.getcwd() + ' ' + ' '.join(sys.argv[1:]))\n"
+              "import subprocess\n"
+              "recursion = subprocess.run(['git', 'config', 'push.recurseSubmodules'], capture_output=True, text=True).stdout.strip()\n"
+              "pathlib.Path(os.environ['FAKE_CODEX_LOG'] + '.git').write_text(recursion + ' ' + os.environ.get('GIT_NO_REPLACE_OBJECTS', ''))\n"
               "print('codex stub published')\n")
+# Stands in for the Codex package builder: every file under skills/ is an input.
+CODEX_BUILD = "docs/work/model-ready-work/packaging/build.py"
+CODEX_BUILD_STUB = ("from pathlib import Path\nPACK = Path(__file__).resolve().parents[1]\n"
+                    "def inputs(pack):\n    repo = pack.parents[2]\n"
+                    "    return {p.relative_to(repo): p for p in (repo / 'skills').rglob('*') if p.is_file()}\n")
 
 FAKE_GH = """#!/usr/bin/env python3
 import json, os, sys
@@ -43,6 +52,8 @@ if args[:2] == ['run', 'list']:
     if state.get('list_fails_later'):
         state['list_fails'] = True
         json.dump(state, open(os.environ['FAKE_GH_STATE'], 'w'))
+    if state.get('on_list'):
+        os.system(state['on_list'])
     print(json.dumps(state['runs']))
     if state.get('later_runs'):
         state['runs'] += state.pop('later_runs')
@@ -139,6 +150,9 @@ class ReleaseTests(unittest.TestCase):
         self.write("tools/release_check.py", RELEASE_CHECK_STUB)
         self.write("tools/codex_release.py", CODEX_STUB)
         self.write("tools/plugin_release.py", PLUGIN_STUB)
+        self.write(CODEX_BUILD, CODEX_BUILD_STUB)
+        self.write("skills/agent/SKILL.md", "fixture\n")
+        self.write("kivna/vault.json", '{"private_paths": []}\n')
         self.gate("echo '3 tests'", "echo 'All green.'")
         sh(self.repo, "git", "add", "-A")
         sh(self.repo, "git", "commit", "-qm", "start")
@@ -786,6 +800,424 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertIn(message, out)
                 self.assertFalse(self.claude_log.exists())
+
+    # private paths: ship refuses before its first push
+
+    def vault(self, **settings):
+        self.write("kivna/vault.json", json.dumps(settings))
+        sh(self.repo, "git", "add", "-f", "kivna/vault.json")
+        sh(self.repo, "git", "commit", "-qm", "vault settings")
+
+    def add_file(self, name, text="x"):
+        self.write(name, text)
+        sh(self.repo, "git", "add", "-f", name)
+        sh(self.repo, "git", "commit", "-qm", "a file")
+
+    def assert_ship_refuses(self, message):
+        before = sh(self.repo, "git", "ls-remote", "origin")
+        self.green(self.head())
+        code, out = self.call(release.ship, self.repo, deadline_seconds=5)
+        self.assertEqual(code, 2, out)
+        self.assertIn(message, out)
+        self.assertEqual(sh(self.repo, "git", "ls-remote", "origin"), before)
+        self.assertFalse(self.plugin_log.exists())
+
+    def assert_ships(self):
+        self.green(self.head())
+        code, out = self.call(release.ship, self.repo, deadline_seconds=5)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.remote_head(), self.head())
+
+    def test_ship_refuses_a_private_path_in_any_commit_it_would_publish(self):
+        for name in (".env", ".playwright-mcp/page.yml", "docs/secret.md", "sweep/a/b.md", "caf\u00e9.md"):
+            with self.subTest(name):
+                self.tmp_reset()
+                self.vault(private_paths=["docs/secret.md", "sweep/", "caf\u00e9.md"])
+                self.add_file(name)
+                self.commit("after it")
+                self.assert_ship_refuses("private")
+
+    def test_ship_refuses_a_private_file_added_then_deleted_before_the_push(self):
+        self.add_file(".env")
+        sh(self.repo, "git", "rm", "-qf", ".env")
+        sh(self.repo, "git", "commit", "-qm", "gone again")
+        self.assert_ship_refuses(".env")
+
+    def test_ship_refuses_a_private_file_a_merge_brings_or_makes(self):
+        sh(self.repo, "git", "checkout", "-qb", "side")
+        self.add_file(".env")
+        sh(self.repo, "git", "checkout", "-q", "main")
+        self.commit("main moves")
+        sh(self.repo, "git", "merge", "-q", "--no-edit", "side")
+        self.assert_ship_refuses(".env")
+        self.tmp_reset()
+        sh(self.repo, "git", "checkout", "-qb", "side")
+        self.add_file("fine.md")
+        sh(self.repo, "git", "checkout", "-q", "main")
+        self.commit("main moves")
+        sh(self.repo, "git", "merge", "-q", "--no-commit", "--no-ff", "side")
+        self.write(".env", "x")
+        sh(self.repo, "git", "add", "-f", ".env")
+        sh(self.repo, "git", "commit", "-qm", "merge")
+        self.assert_ship_refuses(".env")
+
+    def test_ship_refuses_before_the_plugin_branch_is_made(self):
+        self.use_plugin_ref(version="1.2.4")
+        self.add_file(".env")
+        self.assert_ship_refuses(".env")
+
+    def test_ship_refuses_a_private_list_it_cannot_read(self):
+        for text in ("{ broken", "[]", '{"private_paths": "x"}', '{"private_paths": ["../x"]}',
+                     '{"private_paths": ["a*"]}', '{"private_paths": ["/abs"]}', '{"private_paths": [], "vault": "notes"}',
+                     '{"private_paths": [], "vault": "~"}', '{"private_paths": [], "work_notes": "vault"}'):
+            with self.subTest(text):
+                self.tmp_reset()
+                self.write("kivna/vault.json", text)
+                sh(self.repo, "git", "commit", "-qam", "vault settings")
+                self.assert_ship_refuses("kivna/vault.json")
+        self.tmp_reset()
+        sh(self.repo, "git", "rm", "-q", "kivna/vault.json")
+        sh(self.repo, "git", "commit", "-qm", "no list")
+        self.assert_ship_refuses("kivna/vault.json")
+
+    def test_a_path_taken_off_the_list_in_the_same_release_is_still_private(self):
+        self.vault(private_paths=["docs/secret.md"])
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        self.vault(private_paths=[])
+        self.add_file("docs/secret.md")
+        self.assert_ship_refuses("docs/secret.md")
+
+    def test_ship_refuses_a_file_in_a_vault_inside_the_repository(self):
+        self.vault(private_paths=[], vault=str(self.repo / "notes"))
+        self.add_file("notes/a.md")
+        self.assert_ship_refuses("notes/a.md")
+        self.tmp_reset()
+        self.vault(private_paths=[], vault=str(self.repo.parent))
+        self.commit()
+        self.assert_ship_refuses("vault")
+
+    def test_ship_refuses_a_new_work_folder_when_working_notes_live_in_the_vault(self):
+        self.add_file("docs/work/old/work.md")
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        self.vault(private_paths=[], vault="~/elsewhere/vault", work_notes="vault")
+        self.add_file("docs/work/old/more.md")
+        self.add_file("docs/work/question-sets/feature.md")
+        self.assert_ships()
+        self.add_file("docs/work/new/work.md")
+        self.assert_ship_refuses("docs/work/new/work.md")
+
+    def test_ship_passes_names_that_only_look_private_and_a_public_file_removed(self):
+        self.add_file("docs/secret.md")
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        self.vault(private_paths=["docs/secret.md", "sweep/"], vault="~/elsewhere/vault")
+        sh(self.repo, "git", "rm", "-q", "docs/secret.md")
+        sh(self.repo, "git", "commit", "-qm", "take it out")
+        for name in (".env.example", "docs/.env", "sweeping.md", "docs/secret.md.txt"):
+            self.add_file(name)
+        self.assert_ships()
+
+    def test_a_remote_commit_not_in_this_checkout_refuses(self):
+        other = Path(self.tmp.name) / "other"
+        sh(self.repo.parent, "git", "clone", "-q", str(self.remote), str(other))
+        for key, value in (("user.email", "t@example.com"), ("user.name", "t"), ("commit.gpgsign", "false")):
+            sh(other, "git", "config", key, value)
+        sh(other, "git", "commit", "-q", "--allow-empty", "-m", "elsewhere")
+        sh(other, "git", "push", "-q", "origin", "main")
+        self.commit()
+        self.assert_ship_refuses("not in this checkout")
+
+    # the same repository, spelled two ways, and lists kept from the remote
+
+    def test_the_remote_list_counts_when_fetch_and_push_urls_are_spelled_differently(self):
+        self.vault(private_paths=["hush.txt"])
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        sh(self.repo, "git", "remote", "set-url", "--push", "origin", f"file://{self.remote}")
+        self.vault(private_paths=[])
+        self.add_file("hush.txt")
+        self.assert_ship_refuses("hush.txt")
+
+    def test_a_branch_new_to_the_remote_still_answers_to_the_remote_list(self):
+        sh(self.repo, "git", "branch", "side")
+        self.vault(private_paths=["hush.txt"])
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        sh(self.repo, "git", "checkout", "-q", "side")
+        self.add_file("hush.txt")
+        self.assert_ship_refuses("hush.txt")
+
+    def test_a_branch_new_to_the_remote_ships_when_nothing_is_private(self):
+        sh(self.repo, "git", "checkout", "-qb", "side")
+        self.commit()
+        self.green(self.head())
+        code, out = self.call(release.ship, self.repo, deadline_seconds=5)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sh(self.remote, "git", "rev-parse", "side"), self.head())
+
+    def test_a_push_url_naming_another_repository_refuses_without_the_plugin_branch_too(self):
+        elsewhere = self.elsewhere()
+        sh(self.repo, "git", "remote", "set-url", "--push", "origin", str(elsewhere))
+        self.commit()
+        self.assert_ship_refuses("can't prove where the push goes")
+        self.assertEqual(sh(elsewhere, "git", "for-each-ref"), "")
+
+    # the push goes to the destination and tip that were checked, or not at all
+
+    def elsewhere(self):
+        path = Path(self.tmp.name) / "elsewhere.git"
+        sh(self.repo.parent, "git", "init", "-q", "--bare", "-b", "main", str(path))
+        return path
+
+    def test_a_remote_rewound_after_the_check_is_not_pushed_to(self):
+        old = self.remote_head()
+        self.commit("published")
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        self.commit("release")
+        self.gh_runs([], on_list=f"git --git-dir {self.remote} update-ref refs/heads/main {old}")
+        code, out = self.call(release.ship, self.repo, deadline_seconds=0)
+        self.assertEqual(code, 2, out)
+        self.assertIn("changed after it was checked", out)
+        self.assertEqual(self.remote_head(), old)
+
+    def test_a_push_url_changed_after_the_check_is_not_pushed_to(self):
+        before, elsewhere = self.remote_head(), self.elsewhere()
+        self.commit("release")
+        for url, message in ((elsewhere, "can't prove where the push goes"), (f"file://{self.remote}", "destination changed")):
+            with self.subTest(str(url)):
+                self.gh_runs([], on_list=f"git -C {self.repo} config remote.origin.pushurl {url}")
+                code, out = self.call(release.ship, self.repo, deadline_seconds=0)
+                self.assertEqual(code, 2, out)
+                self.assertIn(message, out)
+                self.assertEqual(self.remote_head(), before)
+                self.assertEqual(sh(elsewhere, "git", "for-each-ref"), "")
+                sh(self.repo, "git", "config", "--unset-all", "remote.origin.pushurl")
+
+    def test_a_remote_rewound_at_the_last_moment_is_caught_by_the_push_itself(self):
+        old = self.remote_head()
+        self.commit("published")
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        self.commit("release")
+        self.gh_runs([])
+        real = release.run
+
+        def racing(cmd, root, **kw):
+            if cmd[0] == "git" and "push" in cmd:
+                sh(self.remote, "git", "update-ref", "refs/heads/main", old)
+            return real(cmd, root, **kw)
+
+        with patch.object(release, "run", racing):
+            code, out = self.call(release.ship, self.repo, deadline_seconds=0)
+        self.assertEqual(code, 1, out)
+        self.assertIn("published: nothing", out)
+        self.assertEqual(self.remote_head(), old)
+
+    def test_ship_never_moves_a_branch_backwards_or_sideways(self):
+        start = self.head()
+        self.commit("published")
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        sh(self.repo, "git", "reset", "-q", "--hard", start)
+        self.assert_ship_refuses("not an ancestor")
+        self.commit("sideways")
+        self.assert_ship_refuses("not an ancestor")
+
+    def test_a_url_rewrite_that_would_redirect_the_push_refuses(self):
+        elsewhere = self.elsewhere()
+        # origin's own URL is rewritten once to the remote; pushing to that would be rewritten again.
+        sh(self.repo, "git", "remote", "set-url", "origin", "kerd:")
+        sh(self.repo, "git", "config", f"url.{self.remote}.insteadOf", "kerd:")
+        self.commit()
+        self.assert_ships()
+        sh(self.repo, "git", "config", f"url.{elsewhere}.pushInsteadOf", str(self.remote))
+        self.commit("again")
+        self.assert_ship_refuses("can't prove where the push goes")
+        self.assertEqual(sh(elsewhere, "git", "for-each-ref"), "")
+
+    # generated packages answer to the private list as well
+
+    def test_a_private_source_is_not_packaged_even_when_main_is_already_published(self):
+        self.use_plugin_ref()
+        self.add_file("skills/agent/private.md")
+        self.vault(private_paths=["skills/agent/private.md"])
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        self.gh_runs([{"databaseId": 9, "headSha": self.head(), "status": "completed", "conclusion": "success",
+                       "event": "push"}])
+        code, out = self.call(release.ship, self.repo, deadline_seconds=0)
+        self.assertEqual(code, 2, out)
+        self.assertIn("skills/agent/private.md", out)
+        self.assertIn("plugin package", out)
+        self.assertEqual(self.plugin_calls(), [])
+
+    def test_a_private_source_is_not_put_in_the_codex_package(self):
+        self.add_file("skills/agent/private.md")
+        self.vault(private_paths=["skills/agent/private.md"])
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        for already in (True, False):
+            with self.subTest(already=already):
+                if not already:
+                    self.commit()
+                before = self.remote_head()
+                self.gh_runs([{"databaseId": 9, "headSha": self.head(), "status": "completed",
+                               "conclusion": "success", "event": "push"}])
+                code, out = self.call(release.ship, self.repo, codex=True, deadline_seconds=0)
+                self.assertEqual(code, 2, out)
+                self.assertIn("skills/agent/private.md", out)
+                self.assertIn("codex package", out)
+                self.assertFalse(self.codex_log.exists())
+                self.assertEqual(self.remote_head(), before)
+
+    def test_the_first_plugin_build_from_what_main_serves_is_checked_too(self):
+        self.add_file("skills/agent/private.md")
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        self.vault(private_paths=["skills/agent/private.md"])
+        sh(self.repo, "git", "rm", "-q", "skills/agent/private.md")
+        sh(self.repo, "git", "commit", "-qm", "take it out")
+        self.use_plugin_ref()
+        self.assert_ship_refuses("skills/agent/private.md")
+
+    def test_a_codex_package_whose_sources_cannot_be_listed_refuses(self):
+        self.write(CODEX_BUILD, "raise SystemExit('no')\n")
+        sh(self.repo, "git", "commit", "-qam", "broken builder")
+        before = self.remote_head()
+        self.green(self.head())
+        code, out = self.call(release.ship, self.repo, codex=True, deadline_seconds=5)
+        self.assertEqual(code, 2, out)
+        self.assertIn("codex package", out)
+        self.assertEqual(self.remote_head(), before)
+
+    # names and settings are read exactly or refused
+
+    def test_a_private_name_holding_a_carriage_return_is_matched_exactly(self):
+        self.vault(private_paths=["docs/odd\rname.md"])
+        self.add_file("docs/odd\rname.md")
+        self.assert_ship_refuses("docs/odd\\rname.md")
+
+    def test_ambiguous_private_entries_refuse(self):
+        for entry in (" docs/a.md", "docs/a.md ", "docs/a.md\r", "\tdocs/a.md", "docs/a\0b.md", "   "):
+            with self.subTest(repr(entry)):
+                self.tmp_reset()
+                self.vault(private_paths=[entry])
+                self.assert_ship_refuses("not a plain path")
+
+    def test_an_unusable_vault_path_is_a_plain_refusal(self):
+        for vault in ("/notes\0here", "/notes\nhere", "~/notes ", " ~/notes", "   ", "/x\ud800"):
+            with self.subTest(repr(vault)):
+                self.tmp_reset()
+                self.vault(private_paths=[], vault=vault)
+                self.assert_ship_refuses("vault")
+
+    def test_a_path_that_cannot_be_resolved_is_a_plain_refusal(self):
+        for error in (OSError("loop"), RuntimeError("Symlink loop"), ValueError("embedded null byte")):
+            with self.subTest(repr(error)), patch.object(release.Path, "resolve", side_effect=error):
+                with self.assertRaises(release.Refused):
+                    release.vault_folders(self.repo, "~/notes")
+
+    def test_settings_that_are_not_utf8_refuse(self):
+        (self.repo / "kivna/vault.json").write_bytes(b'{"private_paths": ["caf\xe9.md"]}')
+        sh(self.repo, "git", "commit", "-qam", "latin-1")
+        self.assert_ship_refuses("kivna/vault.json")
+
+    def test_a_source_url_that_cannot_be_a_path_is_no_identity(self):
+        self.assertIsNone(release.repository_identity("file:///a\0b"))
+
+    # submodules and replaced history
+
+    def test_ship_never_pushes_a_submodule(self):
+        child_remote = Path(self.tmp.name) / "child.git"
+        sh(self.repo.parent, "git", "init", "-q", "--bare", "-b", "main", str(child_remote))
+        child = self.repo / "child"
+        sh(self.repo, "git", "init", "-q", "-b", "main", str(child))
+        for key, value in (("user.email", "t@example.com"), ("user.name", "t"), ("commit.gpgsign", "false")):
+            sh(child, "git", "config", key, value)
+        sh(child, "git", "remote", "add", "origin", str(child_remote))
+        sh(child, "git", "commit", "-q", "--allow-empty", "-m", "public")
+        sh(child, "git", "push", "-q", "-u", "origin", "main")
+        published = sh(child, "git", "rev-parse", "HEAD")
+        sh(child, "git", "commit", "-q", "--allow-empty", "-m", "unpublished")
+        self.write(".gitmodules", f'[submodule "child"]\n\tpath = child\n\turl = {child_remote}\n')
+        sh(self.repo, "git", "add", ".gitmodules", "child")
+        sh(self.repo, "git", "commit", "-qm", "a submodule")
+        sh(self.repo, "git", "config", "push.recurseSubmodules", "on-demand")
+        self.assert_ships()
+        self.assertEqual(sh(child_remote, "git", "rev-parse", "main"), published)
+
+    def test_the_publishers_run_without_submodule_recursion_or_replaced_objects(self):
+        sh(self.repo, "git", "config", "push.recurseSubmodules", "on-demand")
+        self.commit()
+        self.green(self.head())
+        code, out = self.call(release.ship, self.repo, codex=True, deadline_seconds=5)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(Path(str(self.codex_log) + ".git").read_text(), "no 1")
+
+    def hidden_env(self):
+        """.env added then removed; returns (the commit that adds it, the one before, the one after)."""
+        before = self.head()
+        self.add_file(".env")
+        bad = self.head()
+        sh(self.repo, "git", "rm", "-qf", ".env")
+        sh(self.repo, "git", "commit", "-qm", "gone again")
+        return bad, before, self.head()
+
+    def test_a_replacement_object_does_not_hide_a_private_file(self):
+        bad, before, _after = self.hidden_env()
+        clean = sh(self.repo, "git", "commit-tree", f"{before}^{{tree}}", "-p", before, "-m", "clean")
+        sh(self.repo, "git", "replace", bad, clean)
+        self.assert_ship_refuses(".env")
+
+    def test_a_graft_does_not_hide_a_private_file(self):
+        _bad, before, after = self.hidden_env()
+        grafts = self.repo / ".git/info/grafts"
+        grafts.parent.mkdir(exist_ok=True)
+        grafts.write_text(f"{after} {before}\n")
+        self.assert_ship_refuses(".env")
+
+    # every version of the list in the outgoing commits counts
+
+    def test_a_rule_added_and_removed_with_its_file_still_counts(self):
+        self.write("kivna/vault.json", '{"private_paths": ["hush.txt"]}\n')
+        self.write("hush.txt", "x")
+        sh(self.repo, "git", "add", "-A")
+        sh(self.repo, "git", "commit", "-qm", "rule and file")
+        self.write("kivna/vault.json", '{"private_paths": []}\n')
+        sh(self.repo, "git", "rm", "-q", "hush.txt")
+        sh(self.repo, "git", "commit", "-qam", "neither")
+        self.assert_ship_refuses("hush.txt")
+
+    def test_an_unreadable_version_of_the_list_in_between_refuses(self):
+        for text in ("{ broken", '{"private_paths": "x"}', '{"private_paths": [" x"]}', "[]"):
+            with self.subTest(text):
+                self.tmp_reset()
+                self.write("kivna/vault.json", text)
+                sh(self.repo, "git", "commit", "-qam", "broken")
+                self.vault(private_paths=[])
+                self.assert_ship_refuses("kivna/vault.json")
+
+    def test_a_list_that_was_a_link_in_between_refuses(self):
+        (self.repo / "kivna/vault.json").unlink()
+        (self.repo / "kivna/vault.json").symlink_to("elsewhere.json")
+        sh(self.repo, "git", "commit", "-qam", "a link")
+        (self.repo / "kivna/vault.json").unlink()
+        self.vault(private_paths=[])
+        self.assert_ship_refuses("not a plain file")
+
+    def test_an_older_version_from_before_the_list_existed_adds_nothing(self):
+        self.write("kivna/vault.json", '{"vault": "~/elsewhere/vault"}')
+        sh(self.repo, "git", "commit", "-qam", "older shape")
+        self.vault(private_paths=[])
+        self.assert_ships()
+
+    def test_a_rename_into_a_private_place_refuses(self):
+        self.vault(private_paths=["sweep/"])
+        self.add_file("docs/open.md", "the same text\n" * 20)
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        sh(self.repo, "git", "config", "diff.renames", "copies")
+        (self.repo / "sweep").mkdir()
+        sh(self.repo, "git", "mv", "docs/open.md", "sweep/open.md")
+        sh(self.repo, "git", "commit", "-qm", "moved")
+        self.assert_ship_refuses("sweep/open.md")
+
+    def test_log_settings_do_not_change_what_the_check_sees(self):
+        sh(self.repo, "git", "config", "log.showSignature", "true")
+        sh(self.repo, "git", "config", "diff.relative", "true")
+        self.add_file(".env")
+        self.assert_ship_refuses(".env")
 
     def tmp_reset(self):
         """A fresh fixture inside one test, for subtests that each need a clean remote."""
