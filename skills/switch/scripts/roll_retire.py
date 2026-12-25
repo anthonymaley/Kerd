@@ -20,6 +20,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import roll  # noqa: E402
 
 
+def top_level(project):
+    """The worktree root: a run's saved place is recorded relative to it, whatever subfolder is named."""
+    done = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=project, capture_output=True, text=True)
+    if done.returncode:
+        raise roll.RollError(f"{project} is not inside a Git worktree that Git can read; nothing retired")
+    return Path(done.stdout.strip()).resolve()
+
+
 def roll_dir(project):
     out = subprocess.run(["git", "rev-parse", "--git-path", "roll"], cwd=project,
                          capture_output=True, text=True, check=True).stdout.strip()
@@ -29,7 +37,7 @@ def roll_dir(project):
 
 def retire(project, label=None, today=None, managed=False):
     default = "managed" if managed else "worker"
-    project = Path(project).resolve()
+    project = top_level(Path(project).resolve())
     local = roll_dir(project)
     ledger = local / "run.json"
     if not ledger.is_file():
@@ -64,7 +72,7 @@ def retire(project, label=None, today=None, managed=False):
             safe = "".join(c for c in label or default if c.isalnum() or c == "-") or default
             target = local / f"retired-{stamp}-{safe}-run.json"
             n = 2
-            while target.exists():
+            while os.path.lexists(target):
                 target = local / f"retired-{stamp}-{safe}-{n}-run.json"
                 n += 1
             os.rename(ledger, target)

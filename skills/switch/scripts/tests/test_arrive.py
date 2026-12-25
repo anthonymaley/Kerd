@@ -1377,9 +1377,7 @@ class RollTests(Case):
         self.assertIn("references/in-roll.md", result["opens"])
 
 
-class RollHoldsSyncTests(Case):
-    """Roll is read before anything moves: a recorded run, or one that cannot be read, holds every sync."""
-
+class BehindCase(Case):
     def behind(self):
         """A project behind its remote whose notes repo is behind the recorded notes commit."""
         self.vault = self.folder / "vault"
@@ -1409,6 +1407,10 @@ class RollHoldsSyncTests(Case):
         """HEAD and the remote-tracking ref of both repos: a fetch alone would move the second."""
         return [self.git(root, "rev-parse", name) for root in (self.root, self.vault)
                 for name in ("HEAD", "refs/remotes/origin/main")]
+
+
+class RollHoldsSyncTests(BehindCase):
+    """Roll is read before anything moves: a recorded run, or one that cannot be read, holds every sync."""
 
     def assert_held(self, reason="Roll"):
         before = self.positions()
@@ -1510,6 +1512,72 @@ class RollHoldsSyncTests(Case):
         path.symlink_to("missing.json")
         result = self.assert_held("the chat roll marker could not be checked")
         self.assertUnknown(result["facts"]["Chat roll"])
+
+
+class RollAppearsDuringSyncTests(BehindCase):
+    """The marker and the run record are read again before each fetch and each move."""
+
+    CHAT = ("chat.json", json.dumps({"created_at": NOW - 60}), "a chat roll is waiting")
+    RUN = ("run.json", json.dumps({"status": "running", "next_action": "build it"}), "a Roll run is recorded")
+
+    def sync_when(self, step, number, appears):
+        """Sync with `appears` written right after the numbered git `step`, or while planning."""
+        name, contents, reason = appears
+        self.behind()
+        before, calls = self.positions(), []
+        real_git, real_plan = handoff.git, arrive.make_plan
+
+        def git(root, *args, **kw):
+            result = real_git(root, *args, **kw)
+            if args[0] in ("fetch", "merge"):
+                calls.append(args[0])
+                if args[0] == step and calls.count(step) == number:
+                    self.write(f".git/roll/{name}", contents)
+            return result
+
+        def plan(*args, **kw):
+            if step == "plan":
+                self.write(f".git/roll/{name}", contents)
+            return real_plan(*args, **kw)
+
+        with patch.object(handoff, "git", git), patch.object(arrive, "make_plan", plan):
+            result = self.assemble(sync=True)
+        self.assertIn(reason, result["facts"]["Sync"])
+        self.assertFalse(result["facts"]["Sync"].startswith("synced"), result["facts"]["Sync"])
+        self.assertIn("references/in-roll.md", result["opens"])
+        self.assertNotEqual(result["facts"]["Chat roll" if name == "chat.json" else "Roll"], "none")
+        self.assertIn("LOCAL", result["text"])
+        changed = [old != new for old, new in zip(before, self.positions())]
+        return result, calls, changed  # project HEAD, project remote ref, notes HEAD, notes remote ref
+
+    def test_appearing_while_planning_stops_before_any_fetch(self):
+        result, calls, changed = self.sync_when("plan", 1, self.CHAT)
+        self.assertEqual((calls, changed), ([], [False] * 4))
+        self.assertIn("nothing was fetched or moved", result["facts"]["Sync"])
+
+    def test_a_run_appearing_while_planning_stops_before_any_fetch(self):
+        result, calls, changed = self.sync_when("plan", 1, self.RUN)
+        self.assertEqual((calls, changed), ([], [False] * 4))
+        self.assertIn("build it", result["facts"]["Roll"])
+
+    def test_appearing_during_the_project_fetch_stops_before_its_move(self):
+        result, calls, changed = self.sync_when("fetch", 1, self.CHAT)
+        self.assertEqual((calls, changed), (["fetch"], [False, True, False, False]))
+        self.assertIn("the project was fetched but not moved", result["facts"]["Sync"])
+
+    def test_appearing_after_the_project_moved_leaves_the_notes_alone(self):
+        result, calls, changed = self.sync_when("merge", 1, self.CHAT)
+        self.assertEqual((calls, changed), (["fetch", "merge"], [True, True, False, False]))
+        self.assertIn("the project was updated", result["facts"]["Sync"])
+        self.assertIn("not fetched or moved", result["facts"]["Notes sync"])
+        self.assertNotIn("NEWER-NOTE", result["text"])
+        self.assertEqual(result["status"], "partial")
+
+    def test_appearing_during_the_notes_fetch_stops_before_their_move(self):
+        result, calls, changed = self.sync_when("fetch", 2, self.RUN)
+        self.assertEqual((calls, changed), (["fetch", "merge", "fetch"], [True, True, False, True]))
+        self.assertIn("fetched but not moved", result["facts"]["Notes sync"])
+        self.assertNotIn("NEWER-NOTE", result["text"])
 
 
 class TeamTests(Case):

@@ -26,7 +26,8 @@ What the recorded state means for the next step:
 
 - a worker run in review or blocked, with no pending job: reconcile the result, then retire it as [Run the existing managed loop](to-roll.md#run-the-existing-managed-loop) says, with `roll_retire.py`;
 - a run headed “Managed Conductor status”: inspect it and reconcile its evidence first, then, if it is complete or blocked with no pending job, retire its record as [Observe, stop, close](../../conductor/references/managed-conductor.md#observe-stop-close) says. The command is `roll_retire.py` with `--managed`; it is never run automatically, so say the sync stays held until that is done. A paused one continues through `conductor_roll.py`, never `roll.py`;
-- running, uncertain or failed: [Recover an inspected failure](to-roll.md#recover-an-inspected-failure).
+- a worker run that is running, uncertain or failed: [Recover an inspected failure](to-roll.md#recover-an-inspected-failure);
+- a managed run that is running or uncertain: there is no recovery command. Inspect it as Observe, stop, close says, leave its record where it is, and say the sync stays held.
 
 Never delete or move a run record by hand. Once it is reconciled and retired, it needs no warning.
 
@@ -42,6 +43,6 @@ Unknown is never no run. Everything under “A run is recorded” holds, except 
 
 ## A chat roll is waiting
 
-An earlier Conductor chat saved its place for a fresh session and no one has picked it up. Show it in ATTENTION, with the way to pick it up: `/kerd:switch roll in`. It is never acted on by ordinary In; only `/kerd:switch roll in` claims it. Don't claim, cancel or delete it, and don't offer its work as an ordinary item. When the marker couldn't be checked, ATTENTION says that whether a chat roll is waiting is not known.
+An earlier Conductor chat saved its place for a fresh session and no one has picked it up. Show it in ATTENTION. It can be picked up for 30 minutes after `created_at` in `roll/chat.json` (inside the Git folder; reading it changes nothing). Within that time, give the way to pick it up: `/kerd:switch roll in`. Once it is older, say it has expired and can no longer be picked up, and don't recommend picking it up. It is never acted on by ordinary In; only `/kerd:switch roll in` claims it. Don't claim, cancel or delete it, and don't offer its work as an ordinary item. When the marker couldn't be checked, ATTENTION says that whether a chat roll is waiting is not known.
 
-In holds both the project and notes sync for the 30-minute pickup window or whenever the marker can't be checked or read. Pickup requires the project to stay at the commit where the chat saved its place.
+In holds both the project and notes sync for the 30-minute pickup window or whenever the marker can't be checked or read. A marker or run that appears while In is syncing stops the sync there; `Sync` and `Notes sync` say what had already moved. Pickup requires the project to stay at the commit where the chat saved its place.

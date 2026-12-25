@@ -199,7 +199,7 @@ def full_commit(value, label):
         raise HandoffError(f"The {label} must be a full Git commit ID, not a branch or abbreviated name")
 
 
-def ready_notes(location, sync=False, expected=None):
+def ready_notes(location, sync=False, expected=None, before=None):
     """Bring the notes repo to a state a pickup may read; never reset, merge, stash or rebase.
 
     Unsaved changes inside the notes root refuse. With sync, the notes branch is
@@ -208,6 +208,7 @@ def ready_notes(location, sync=False, expected=None):
     and hold the same notes root tree, so a later change to these notes refuses
     while a later commit elsewhere in the vault does not. What was fetched is
     checked before it is merged, so a refusal leaves the notes checkout as it was.
+    `before`, when given, is called with "fetch" and "move" right before each; it raises to stop there.
     """
     notes_root, repo = location
     if notes_unsaved(location):
@@ -219,6 +220,8 @@ def ready_notes(location, sync=False, expected=None):
                                 text=True, capture_output=True).stdout.strip()
         if not branch:
             raise HandoffError(f"The notes repo {repo} is not on a branch; nothing fetched or moved")
+        if before:
+            before("fetch")
         git(repo, "fetch", "origin", f"refs/heads/{branch}")
         local, target = git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "FETCH_HEAD")
         if git(repo, "merge-base", local, target) != local:
@@ -235,6 +238,8 @@ def ready_notes(location, sync=False, expected=None):
             raise HandoffError(f"The vault's notes changed after this Out (recorded {expected}, now {head}); "
                                "pick up the newer Out or pass its commit")
     if sync:
+        if before:
+            before("move")
         git(repo, "merge", "--ff-only", "--no-overwrite-ignore", target)
     return git(repo, "rev-parse", "HEAD")
 
@@ -696,8 +701,13 @@ def overtaken_revisions(root, content, head):
     return found
 
 
-def fast_forward(root, branch, keep, expected_commit=None):
-    """Fetch the branch and fast-forward only; never over a preserved path or diverged history."""
+def fast_forward(root, branch, keep, expected_commit=None, before=None):
+    """Fetch the branch and fast-forward only; never over a preserved path or diverged history.
+
+    `before`, when given, is called with "fetch" and "move" right before each; it raises to stop there.
+    """
+    if before:
+        before("fetch")
     git(root, "fetch", "origin", f"refs/heads/{branch}")
     local = git(root, "rev-parse", "HEAD")
     remote = git(root, "rev-parse", "FETCH_HEAD")
@@ -712,6 +722,8 @@ def fast_forward(root, branch, keep, expected_commit=None):
     ancestor = git(root, "merge-base", local, remote)
     if ancestor != local:
         raise HandoffError("Local history is ahead or diverged; resolve ownership before pickup")
+    if before:
+        before("move")
     git(root, "merge", "--ff-only", "--no-overwrite-ignore", remote)
 
 

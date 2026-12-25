@@ -494,6 +494,29 @@ def leave_out(plan, reported, left):
     plan.problems += [f"Not read: {', '.join(unique(paths))}: {why}" for why, paths in grouped.items()]
 
 
+class Held(Exception):
+    """A chat roll or a run holds the sync; `fetched` says whether that repository was already fetched."""
+
+    def __init__(self, why, fetched):
+        super().__init__(why)
+        self.fetched = fetched
+
+
+def run_hold(roll):
+    """Why the recorded run keeps its checkout, or None."""
+    return ("the Roll state is unknown" if roll.startswith("unknown:") else
+            "a Roll run is recorded" if roll != "none" else None)
+
+
+def sync_hold(h, ctx, now):
+    """Why nothing may move, from the Roll and chat states last read, or None."""
+    if ctx.held or ctx.chat == "none":
+        return ctx.held
+    if ctx.chat.startswith("unknown:"):
+        return "the chat roll marker could not be checked"
+    return "a chat roll is waiting" if chat_roll_holds(h, ctx.root, now) else None
+
+
 def move(h, ctx, now=None):
     """Fetch and fast-forward, only from a plan with no problem. What happened, as facts and problems."""
     root = ctx.root
@@ -503,19 +526,27 @@ def move(h, ctx, now=None):
         said = (value.strip()[:600].replace("'", "\u2019") for value in (*said, "", "", "", ""))
         return dict(zip(OUTCOME, said))
 
-    held = ctx.held
-    if not held and ctx.chat != "none":
-        if ctx.chat.startswith("unknown:"):
-            held = "the chat roll marker could not be checked"
-        elif chat_roll_holds(h, root, now):
-            held = "a chat roll is waiting"
+    def look_again(step):
+        # A chat or run saved between this look and the git command after it is still missed. Holding
+        # owner.lock would close that gap, but would make another session's save fail.
+        ctx.roll, ctx.chat = roll_state(root)
+        ctx.held = run_hold(ctx.roll)
+        why = sync_hold(h, ctx, now)
+        if why:
+            raise Held(why, step == "move")
+
+    held = sync_hold(h, ctx, now)
     plan = make_plan(h, ctx, ("project", "notes"))
     if held or plan.problems:
         why = held or "see STATUS"
         return outcome(f"not synced: {why}, so nothing was fetched or moved; {LOCAL}", "", plan.stops)
     source = f"origin/{plan.branch} ({origin(h, root)})"
     try:
-        h.fast_forward(root, plan.branch, plan.keep, plan.expected)
+        h.fast_forward(root, plan.branch, plan.keep, plan.expected, before=look_again)
+    except Held as exc:
+        what = "the project was fetched but not moved, and nothing else was fetched" if exc.fetched else (
+            "nothing was fetched or moved")
+        return outcome(f"not synced: {exc}, so {what}; {LOCAL}")
     except FAILURES as exc:
         return outcome(f"not synced: the sync from {source} failed; {LOCAL}", "",
                        f"Sync failed: {without_credentials(exc)}. What follows is {LOCAL}.")
@@ -533,7 +564,12 @@ def move(h, ctx, now=None):
     if address is None:
         return outcome(f"synced with {done}", f"none: the notes have no remote, so {LOCAL} is the only one", "", head)
     try:
-        after = h.ready_notes(plan.location, True, plan.seen.pin)
+        after = h.ready_notes(plan.location, True, plan.seen.pin, before=look_again)
+    except Held as exc:
+        what = "fetched but not moved" if exc.fetched else "not fetched or moved"
+        return outcome(f"incomplete: the project was updated from {done}, but {exc}, so the notes were {what}",
+                       f"held: {what}; {LOCAL}",
+                       f"Notes sync held: {exc}. The project was updated; the notes were {what}.", head)
     except FAILURES as exc:
         return outcome(f"incomplete: the project was updated from {done}, but the notes were not",
                        f"failed; {LOCAL}", f"Notes sync failed: {without_credentials(exc)}", head)
@@ -895,10 +931,8 @@ def context(h, project, record, scope, preserve):
     record = tidy(h, record or os.path.join(home, "CONTEXT.md"))
     # Before anything moves: a recorded run keeps its checkout, and a state not read is never taken as no run.
     roll, chat = (unknown(not_repo), unknown(not_repo)) if not_repo else roll_state(root)
-    held = ("the Roll state is unknown" if roll.startswith("unknown:") else
-            "a Roll run is recorded" if roll != "none" else None)
     return SimpleNamespace(root=root, own=own, not_repo=not_repo, no_git=no_git, problems=problems, record=record,
-                           named=named, scope=unique(scope), preserve=list(preserve), roll=roll, chat=chat, held=held)
+                           named=named, scope=unique(scope), preserve=list(preserve), roll=roll, chat=chat, held=run_hold(roll))
 
 
 def assemble(h, project, record=None, sync=False, scope=(), preserve=(), today=None, now=None, moved=None):

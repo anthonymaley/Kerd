@@ -296,6 +296,31 @@ class MatchingTests(Base):
         sig = self.sig(different_case)
         self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, False))
 
+    def test_a_skip_that_cannot_be_checked_counts_as_skipped(self):
+        real, blocked = os.path.samefile, str(self.base / "blocked")
+
+        def samefile(path, other, error=PermissionError(13, "Permission denied")):
+            if other == blocked:
+                raise error
+            return real(path, other)
+
+        for projects in ("all", [str(self.project)]):
+            self.configure(projects=projects, skip=[blocked])
+            with self.subTest(projects=projects), patch.object(cos.os.path, "samefile", samefile):
+                sig = self.sig()
+                self.assertFalse(sig["on"])
+                self.assertEqual(sig["why"], f"skipped: could not check whether this project is under {blocked} "
+                                             "(Permission denied)")
+        for missing in (FileNotFoundError(2, "gone"), NotADirectoryError(20, "not a folder")):
+            with self.subTest(missing=missing), patch.object(
+                    cos.os.path, "samefile", lambda path, other: samefile(path, other, missing)):
+                self.assertTrue(self.sig()["on"])
+
+    def test_an_unsettled_check_never_turns_a_listed_project_on(self):
+        self.configure(projects=[str(self.base / "blocked")])
+        with patch.object(cos.os.path, "samefile", side_effect=PermissionError(13, "Permission denied")):
+            self.assertEqual(self.sig()["why"], "not in projects")
+
     def test_skip_beats_list_and_all(self):
         for projects in ("all", [str(self.project)]):
             with self.subTest(projects=projects):

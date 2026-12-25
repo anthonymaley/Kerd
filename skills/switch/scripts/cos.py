@@ -107,19 +107,26 @@ class ConfigError(Exception):
 
 # ------------------------------------------------------------------ the signal
 
-def _same_folder(path: str, other: str) -> bool:
-    """Compare resolved paths by filesystem identity, with exact spelling for missing paths."""
+def _same_folder(path: str, other: str, unsettled: list | None = None) -> bool:
+    """Compare resolved paths by filesystem identity, with exact spelling for missing paths.
+
+    A comparison that failed for any reason but a missing path reads as different; its error is
+    added to `unsettled`, for a caller that must not take it as an answer."""
     if path == other:
         return True
     try:
         return os.path.samefile(path, other)
-    except (OSError, ValueError):
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        return False
+    except OSError as error:
+        if unsettled is not None:
+            unsettled.append(error)
         return False
 
 
-def _under(path: str, base: str) -> bool:
+def _under(path: str, base: str, unsettled: list | None = None) -> bool:
     """True when `path` is `base` or has `base` as an ancestor."""
-    while not _same_folder(path, base):
+    while not _same_folder(path, base, unsettled):
         parent = os.path.dirname(path)
         if parent == path:
             return False
@@ -285,8 +292,12 @@ def signal(project: str, scopes: list[str] | None = None, config_path: str | Non
     is_cos_repo = _same_folder(identity, config["repo"])
 
     for entry in config["skip"]:
-        if _under(identity, entry):
+        unsettled = []
+        if _under(identity, entry, unsettled):
             return _result(False, is_cos_repo, f"skipped: under {entry}")
+        if unsettled:
+            return _result(False, is_cos_repo, f"skipped: could not check whether this project is under {entry} "
+                                               f"({unsettled[0].strerror or type(unsettled[0]).__name__})")
     for folder in dict.fromkeys([identity, root]):
         opted, problem = vault_opt_out(folder)
         if problem:

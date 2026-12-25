@@ -139,7 +139,7 @@ Unknown/running/uncertain records must be inspected, never deleted to force a
 retry. Completed or blocked runs also require explicit inspection and retirement
 of their retained record before a new agreement/run. Inspect and reconcile first:
 retain receipts, verify no owned job remains, and reconcile the saved place. Then run
-`switch/scripts/roll_retire.py --project "$project" --managed`. Under the owner
+`python3 "$switch_scripts/roll_retire.py" --project "$project" --managed`. Under the owner
 lock it moves `run.json` to a dated `retired-…json` beside it, only for a
 `complete` or `blocked` run with no pending job in its record or saved place. The
 option is your word that the run was inspected; the program does not judge its

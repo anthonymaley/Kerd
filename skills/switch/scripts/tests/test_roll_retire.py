@@ -185,6 +185,37 @@ class RetireTests(unittest.TestCase):
             os.close(fd)
         self.assertTrue((self.local / "run.json").exists())
 
+    def test_a_subfolder_uses_the_saved_place_at_the_top(self):
+        sub = self.root / "sub"
+        sub.mkdir()
+        for fields, options in (({}, {}), ({"kind": "conductor", "pending": None}, {"managed": True})):
+            with self.subTest(options=options):
+                self.record(status="blocked", **fields)
+                (self.root / "place.json").write_text(json.dumps({"pending_jobs": [{"id": "x"}]}))
+                (sub / "place.json").write_text(json.dumps({"pending_jobs": []}))
+                with self.assertRaisesRegex(roll.RollError, "pending jobs"):
+                    roll_retire.retire(sub, today=DAY, **options)
+                self.assertTrue((self.local / "run.json").exists())
+                (self.root / "place.json").write_text(json.dumps({"pending_jobs": []}))
+                (sub / "place.json").write_text(json.dumps({"pending_jobs": [{"id": "x"}]}))
+                self.assertEqual(roll_retire.retire(sub, today=DAY, **options).parent, self.local)
+
+    def test_a_folder_outside_git_is_refused_plainly(self):
+        with tempfile.TemporaryDirectory() as outside:
+            done = subprocess.run([sys.executable, "-B", roll_retire.__file__, "--project", outside],
+                                  capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertTrue(done.stderr.startswith("Not retired: "), done.stderr)
+        self.assertIn("not inside a Git worktree", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
+    def test_a_dangling_link_at_the_retired_name_is_kept(self):
+        link = self.local / "retired-2026-09-24-worker-run.json"
+        link.symlink_to("gone.json")
+        self.record()
+        self.assertEqual(roll_retire.retire(self.root, today=DAY).name, "retired-2026-09-24-worker-2-run.json")
+        self.assertTrue(link.is_symlink())
+
     def test_missing_record_is_refused(self):
         with self.assertRaises(roll.RollError):
             roll_retire.retire(self.root, today=DAY)
