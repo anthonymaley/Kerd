@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Run an agreed plan with fresh builders and independent reviewers."""
 
+import sys
+
+if sys.version_info < (3, 10):  # before anything an older Python can't load
+    sys.exit("A plan that runs without you needs Python 3.10 or newer; this is Python %d.%d.%d." % sys.version_info[:3])
+
 import argparse
 import base64
 from contextlib import contextmanager
@@ -14,7 +19,6 @@ from typing import NamedTuple
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import uuid

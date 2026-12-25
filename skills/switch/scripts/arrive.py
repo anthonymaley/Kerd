@@ -14,10 +14,12 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import time
@@ -40,6 +42,12 @@ SAVED_FLAGS = {"--record": 1, "--file": 1, "--section": 2, "--commit": 1, "--not
 ONCE = ("--record", "--commit", "--notes-commit", "--record-cap", "--branch")
 OUTCOME = ("sync", "notes", "problem", "head", "notes_head")  # what a sync did, and the commits it left
 LOCAL = "this computer's copy"
+NO_GIT = ("This folder isn't tracked by Git yet, and Kerd saves its place with Git; the getting-started guide has the "
+          "steps: https://github.com/anthonymaley/Kerd/blob/main/docs/guide/getting-started.md"
+          "#if-your-work-isnt-in-git-yet")
+NO_COMMITS = "Nothing is committed in Git here yet, so this is a new project."
+NO_REMOTE = "this folder has no Git remote set up"
+ONLY_HERE = f"not synced: {NO_REMOTE}, so Kerd used the copy on this computer"
 NO_NOTES = 'no notes root is set ("work_notes": "vault" in kivna/vault.json)'
 
 
@@ -355,10 +363,44 @@ def origin(h, repo):
     return without_credentials(h.git(repo, "remote", "get-url", "origin"))
 
 
+def unexplained_commit(root, explained):
+    """Whether Git still holds a commit not in `explained`. Asked only where no branch has one.
+
+    Stops at the first; a pack lists its commits first, so a big repository answers at once.
+    """
+    with subprocess.Popen(["git", "-C", str(root), "cat-file", "--batch-all-objects", "--unordered",
+                           "--batch-check=%(objecttype) %(objectname)"], text=True, stdout=subprocess.PIPE,
+                          stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as listing:
+        for line in listing.stdout:
+            what, _, name = line.strip().partition(" ")
+            if what == "commit" and name not in explained:
+                listing.kill()
+                return True
+    if listing.returncode:
+        raise OSError("Git could not list what it holds")
+    return False
+
+
 def commit_here(h, root):
     """The commit checked out, or None where Git says there is none yet; a read that fails raises."""
     found = h.git(root, "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--untracked-files=no").split()
-    return None if found[2] == "(initial)" else found[2]
+    if found[2] != "(initial)":
+        return found[2]
+    # Git calls a branch whose commit was lost or damaged "initial" too: any sign of earlier work rules a new one out.
+    refs = subprocess.run(["git", "-C", str(root), "for-each-ref", "--count=1"], text=True, capture_output=True)
+    log = root / h.git(root, "rev-parse", "--git-path", "logs/HEAD")
+    entries = [line.split(" ")[:2] for line in log.read_text(encoding="utf-8", errors="replace").splitlines()
+               ] if present(log) else []
+    lost = entries and entries[-1][1].strip("0")
+    if refs.returncode or refs.stdout or refs.stderr or lost:
+        raise h.HandoffError("this branch has no commits, but Git holds earlier work here or a damaged branch")
+    # All zeros last: the branch was emptied on purpose. Only a first commit, with nothing before it, is no history.
+    undone = False
+    with contextlib.suppress(h.HandoffError):  # the undone commit is already cleaned away
+        undone = entries and len(h.git(root, "rev-list", "--max-count=2", entries[-1][0]).split()) == 1
+    if unexplained_commit(root, {name for entry in entries for name in entry} if undone else ()):
+        raise h.HandoffError("whether this is a new project is not known: Git holds commits here that no branch has")
+    return None
 
 
 def notes_trust(h, ctx, seen, wanted, pin):
@@ -464,20 +506,27 @@ def make_plan(h, ctx, pending=()):
             left.append((path, heading, one_line(exc)))
     if wants_notes and why and not any(kind(h, path) == "notes" for path, _, _ in left):
         problems.append(f"The notes cannot be used: {why}")
-    stops = []
+    stops, remotes, address = [], None, None  # None: not looked up, or the look failed
     for name in pending:
         repo = root if name == "project" else location[1] if wants_notes and location else None
+        if ctx.untracked:
+            break  # nothing to sync, and the one reason is already given
         with trouble(lambda reason, name=name: stops.append(f"The {name} cannot be synced: {reason}")):
             if repo:
+                found = h.git(repo, "remote")
+                at = origin(h, repo)
+                if name == "project":
+                    remotes, address = found, at
                 h.default_branch(repo)
-                h.git(repo, "rev-parse", "--verify", "HEAD")
-                if origin(h, repo) is None and (name == "project" or h.git(repo, "remote")):
+                if name == "notes" or not placed or head:  # no commit yet is a new project, not a fault
+                    h.git(repo, "rev-parse", "--verify", "HEAD")
+                if at is None and found:
                     raise h.HandoffError("no remote named origin is set up")
     plan = SimpleNamespace(
         seen=seen, folders=folders, base=base, keep=keep, head=head, placed=placed, branch=branch, expected=expected,
         cap=int(options.get("--record-cap", [h.RECORD_CAP_BYTES])[0]), active=active,
         location=location, notes_head=notes_head, notes_why=why, wants_notes=wants_notes, picks=good, left=[],
-        usable=usable,
+        usable=usable, remotes=remotes, address=address, sound=ctx.untracked or (placed and not ctx.not_repo),
         problems=problems + stops, stops="; ".join(stops), unsaved_note=unsaved_note, sources=[])
     leave_out(plan, [entry for entry in left if entry[2] != seen.problem], left)
     return plan
@@ -492,7 +541,36 @@ def leave_out(plan, reported, left):
     plan.problems += [f"Not read: {', '.join(unique(paths))}: {why}" for why, paths in grouped.items()]
 
 
-def move(h, ctx):
+class Held(Exception):
+    """A chat roll or a run holds the sync; `fetched` says whether that repository was already fetched."""
+
+    def __init__(self, why, fetched):
+        super().__init__(why)
+        self.fetched = fetched
+
+
+def run_hold(roll):
+    """Why the recorded run keeps its checkout, or None."""
+    return ("the Roll state is unknown" if roll.startswith("unknown:") else
+            "a Roll run is recorded" if roll != "none" else None)
+
+
+def refresh(ctx):
+    """Read the run record and the chat marker again."""
+    ctx.roll, ctx.chat = roll_state(ctx.root)
+    ctx.held = run_hold(ctx.roll)
+
+
+def sync_hold(h, ctx, now):
+    """Why nothing may move, from the Roll and chat states last read, or None."""
+    if ctx.held or ctx.chat == "none":
+        return ctx.held
+    if ctx.chat.startswith("unknown:"):
+        return "the chat roll marker could not be checked"
+    return "a chat roll is waiting" if chat_roll_holds(h, ctx.root, now) else None
+
+
+def move(h, ctx, now=None):
     """Fetch and fast-forward, only from a plan with no problem. What happened, as facts and problems."""
     root = ctx.root
 
@@ -501,23 +579,46 @@ def move(h, ctx):
         said = (value.strip()[:600].replace("'", "\u2019") for value in (*said, "", "", "", ""))
         return dict(zip(OUTCOME, said))
 
+    def look_again(step):
+        # A chat or run saved between this look and the git command after it is still missed. Holding
+        # owner.lock would close that gap, but would make another session's save fail.
+        refresh(ctx)
+        why = sync_hold(h, ctx, now)
+        if why:
+            raise Held(why, step == "move")
+
+    held = sync_hold(h, ctx, now)
     plan = make_plan(h, ctx, ("project", "notes"))
-    if ctx.held or plan.problems:
-        why = ctx.held or "see STATUS"
+    if ctx.untracked:
+        return outcome(f"not synced: this folder has no Git; {LOCAL}")
+    if not held and plan.sound and plan.remotes is not None and (plan.head is None or not plan.remotes):
+        why = "nothing is committed here yet" if plan.remotes else NO_REMOTE
+        remote = f"origin ({plan.address})" if plan.address else "its remote"
+        return outcome(f"not synced: {why}, so {remote} was not checked; {LOCAL}" if plan.remotes else ONLY_HERE,
+                       f"not synced: {why}, so the notes were not fetched; {LOCAL}" if plan.wants_notes else "",
+                       plan.stops)
+    if held or plan.problems:
+        why = held or "see STATUS"
         return outcome(f"not synced: {why}, so nothing was fetched or moved; {LOCAL}", "", plan.stops)
-    source = f"origin/{plan.branch} ({origin(h, root)})"
+    source, start = f"origin/{plan.branch} ({plan.address})", plan.head
     try:
-        h.fast_forward(root, plan.branch, plan.keep, plan.expected)
+        h.fast_forward(root, plan.branch, plan.keep, plan.expected, before=look_again)
+    except Held as exc:
+        what = "the project was fetched but not moved, and nothing else was fetched" if exc.fetched else (
+            "nothing was fetched or moved")
+        return outcome(f"not synced: {exc}, so {what}; {LOCAL}")
     except FAILURES as exc:
         return outcome(f"not synced: the sync from {source} failed; {LOCAL}", "",
                        f"Sync failed: {without_credentials(exc)}. What follows is {LOCAL}.")
     head = h.git(root, "rev-parse", "HEAD")
     done = f"{source} at {head[:12]}"
+    was = "was already current" if head == start else "was updated"
+    came = f"{was} {'with' if head == start else 'from'} {done}"
     plan = read_once(h, ctx, ("notes",))  # the newer record may name other sources, or other notes
     if plan.problems:
-        return outcome(f"incomplete: the project was updated from {done}, but what arrived has a problem, so "
+        return outcome(f"incomplete: the project {came}, but its saved place has a problem, so "
                        "nothing after that was fetched", "",
-                       "The project was updated, but the newer saved place has a problem, so the part of it "
+                       f"The project {was}, but its saved place has a problem, so the part of it "
                        "named here is not used. " + plan.stops, head)
     if not plan.wants_notes:
         return outcome(f"synced with {done}", "", "", head)
@@ -525,9 +626,14 @@ def move(h, ctx):
     if address is None:
         return outcome(f"synced with {done}", f"none: the notes have no remote, so {LOCAL} is the only one", "", head)
     try:
-        after = h.ready_notes(plan.location, True, plan.seen.pin)
+        after = h.ready_notes(plan.location, True, plan.seen.pin, before=look_again)
+    except Held as exc:
+        what = "fetched but not moved" if exc.fetched else "not fetched or moved"
+        return outcome(f"incomplete: the project {came}, but {exc}, so the notes were {what}",
+                       f"held: {what}; {LOCAL}",
+                       f"Notes sync held: {exc}. The project {was}; the notes were {what}.", head)
     except FAILURES as exc:
-        return outcome(f"incomplete: the project was updated from {done}, but the notes were not",
+        return outcome(f"incomplete: the project {came}, but the notes sync failed",
                        f"failed; {LOCAL}", f"Notes sync failed: {without_credentials(exc)}", head)
     return outcome(f"synced with {done}", f"synced with origin ({address}) at {after[:12]}", "", head, after)
 
@@ -641,6 +747,40 @@ def roll_state(root):
     return ("none" if rest == [NO_RUN_LINE] else "\n".join(rest)), marker or "none"
 
 
+def chat_roll_max_age():
+    """Load the pickup limit from the sibling script without writing bytecode."""
+    search_path, writes = sys.path[:], sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("kerd_arrive_tmux_roll",
+                                                      Path(__file__).resolve().with_name("tmux_roll.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.MAX_AGE
+    finally:
+        sys.path[:] = search_path  # tmux_roll adds its script directory for its imports
+        sys.dont_write_bytecode = writes
+
+
+def chat_roll_holds(h, root, now):
+    """A marker seen by roll_status holds sync unless it can be ruled out by age."""
+    try:
+        path = root / h.git(root, "rev-parse", "--git-path", "roll/chat.json")
+        if not stat.S_ISREG(path.stat().st_mode):
+            return True
+        marker = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(marker, dict):
+            return True
+        if "created_at" not in marker:
+            return False
+        created_at = marker["created_at"]
+        if type(created_at) not in (int, float) or not math.isfinite(created_at):
+            return True
+        return (time.time() if now is None else now) - created_at <= chat_roll_max_age()
+    except FAILURES:
+        return True  # the marker was seen, but its age could not be checked
+
+
 def weekly_review(h, root, base, today, plan):
     """(line, leads), by the dates of the session logs and of the review records."""
     no_line = "no (no line)"
@@ -649,7 +789,7 @@ def weekly_review(h, root, base, today, plan):
         if len(logs) < 3:
             return f"none (fewer than 3 session logs: {len(logs)})", no_line
         first = logs[0]
-        if (today - first).days < 7:
+        if (today - first).days < 7 and (plan.head or not plan.sound):  # with no commit there is no history to ask
             context = (base / "CONTEXT.md").relative_to(root).as_posix()
             added = h.git(root, "log", "--diff-filter=A", "--format=%as", "--", context).split()
             if added:
@@ -809,7 +949,7 @@ def first_arrival(h, root, base, named, plan):
     """"yes" only when successful reads confirm there is no Kerd record at all."""
     if named:
         return f"no (a record was named: {shown(named)})"
-    found, doubts = [], []
+    found, doubts = [], [] if plan.sound else ["the Git repository could not be read"]
     paths = [(base / label).relative_to(root).as_posix() for label in ("CONTEXT.md", "TODO.md", "kivna/sessions")]
     for path in paths:
         with trouble(lambda why, path=path: doubts.append(f"{path}: {why}")):
@@ -835,9 +975,21 @@ def first_arrival(h, root, base, named, plan):
 
 # --------------------------------------------------------------------- assembling
 
+def confirmed_untracked(root):
+    """Whether Git itself says no repository holds this folder; Git missing, or a look that failed, is not that."""
+    try:
+        if any(present(folder / ".git") for folder in (root, *root.parents)):
+            return False
+        said = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-dir"], text=True, capture_output=True,
+                              env={**os.environ, "LC_ALL": "C"})
+    except FAILURES:
+        return False
+    return said.returncode != 0 and "not a git repository (or any" in said.stderr
+
+
 def context(h, project, record, scope, preserve):
     """What the command line decided. A --project inside a larger repository is that folder, not the repository."""
-    problems, own, not_repo, no_git = [], [], None, False
+    problems, own, not_repo, no_git, untracked = [], [], None, False, False
     try:
         root = h.root_for(project)
         inside = h.git(project, "rev-parse", "--show-prefix").rstrip("/")
@@ -847,16 +999,19 @@ def context(h, project, record, scope, preserve):
             raise h.HandoffError(one_line(exc))
         root, not_repo = Path(project).resolve(), one_line(exc)
         no_git = not any(os.path.lexists(folder / ".git") for folder in (root, *root.parents))
-        problems.append(f"This folder could not be read as a Git repository: {not_repo}")
+        untracked = no_git and confirmed_untracked(root)
+        problems.append(NO_GIT if untracked else f"This folder could not be read as a Git repository: {not_repo}")
     home = own[0] if own else os.path.normpath(scope[0]) if len(scope) == 1 else "."
     named = record  # naming the usual file still names it
     record = tidy(h, record or os.path.join(home, "CONTEXT.md"))
     # Before anything moves: a recorded run keeps its checkout, and a state not read is never taken as no run.
-    roll, chat = (unknown(not_repo), unknown(not_repo)) if not_repo else roll_state(root)
-    held = ("the Roll state is unknown" if roll.startswith("unknown:") else
-            "a Roll run is recorded" if roll != "none" else None)
-    return SimpleNamespace(root=root, own=own, not_repo=not_repo, no_git=no_git, problems=problems, record=record,
-                           named=named, scope=unique(scope), preserve=list(preserve), roll=roll, chat=chat, held=held)
+    # Runs and pairings are kept inside the Git folder: a folder confirmed to have none has neither.
+    roll, chat = (("none", "none") if untracked else (unknown(not_repo), unknown(not_repo)) if not_repo else
+                  roll_state(root))
+    return SimpleNamespace(root=root, own=own, not_repo=not_repo, no_git=no_git, untracked=untracked,
+                           problems=problems, record=record,
+                           named=named, scope=unique(scope), preserve=list(preserve), roll=roll, chat=chat,
+                           held=run_hold(roll))
 
 
 def assemble(h, project, record=None, sync=False, scope=(), preserve=(), today=None, now=None, moved=None):
@@ -870,7 +1025,9 @@ def assemble(h, project, record=None, sync=False, scope=(), preserve=(), today=N
     try:
         ctx = context(h, project, record, scope, preserve)
         if sync and moved is None:
-            moved = move(h, ctx)
+            moved = move(h, ctx, now)
+            if not ctx.not_repo:
+                refresh(ctx)  # a run or chat that appeared during the sync is shown, whatever the sync did
         plan = read_steady(h, ctx)
         result = compose(h, ctx, plan, moved, today or datetime.date.today(), time.time() if now is None else now)
         # Where both checkouts stood for that reading; None when it could not be read, which is not "no commit".
@@ -900,7 +1057,8 @@ def compose(h, ctx, plan, moved, today, now):
             opens[f"references/{name}"] = one_line(why)
 
     fact("Project", lambda: display_name(h, base))
-    fact("Branch", lambda: unknown(ctx.not_repo) if ctx.not_repo else h.current_branch(root) or "detached HEAD")
+    fact("Branch", lambda: "none (no Git here)" if ctx.untracked else unknown(ctx.not_repo) if ctx.not_repo else
+         h.current_branch(root) or "detached HEAD")
     if moved:
         facts["Sync"] = moved["sync"]
         if moved["notes"]:
@@ -928,7 +1086,8 @@ def compose(h, ctx, plan, moved, today, now):
                         "an unclaimed chat roll is waiting")
     open_guide("in-roll.md", "; ".join(roll_why))
     facts["Weekly review"], facts["Weekly review leads"] = weekly_review(h, root, base, today, plan)
-    facts["Pairings"], team_why = ((unknown(ctx.not_repo), "the pairings could not be read") if ctx.not_repo else
+    facts["Pairings"], team_why = (("none", "") if ctx.untracked else
+                                   (unknown(ctx.not_repo), "the pairings could not be read") if ctx.not_repo else
                                    pairings(root, now))
     open_guide("in-team.md", team_why)
     facts["Chief of staff"], cos_why = (chief_of_staff(h, root, base, plan.folders) if plan.usable else
@@ -955,6 +1114,8 @@ def compose(h, ctx, plan, moved, today, now):
     if facts["First arrival"].startswith("yes") and plan.unsaved_note and reasons == [plan.unsaved_note]:
         reasons, note = [], plan.unsaved_note  # nothing saved here to restore, so this arrival is complete
         facts["Sync"] = facts["Sync"].replace("see STATUS", "the project has unsaved files")
+    if facts["First arrival"].startswith("yes") and not reasons and plan.head is None:
+        note = " ".join(filter(None, (NO_COMMITS, note)))
     if reasons:
         open_guide("in-blocked.md", "the arrival is partial")
 

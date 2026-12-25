@@ -295,10 +295,6 @@ class ViewTests(unittest.TestCase):
                 self.assertLessEqual(max(display_columns(line) for line in out.splitlines()), width)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 DASH = """# Work: the candidate track
 
 ## Jobs
@@ -1621,3 +1617,30 @@ class KerdVersionTests(unittest.TestCase):
         import json
         declared = json.loads((SCRIPT.parents[3] / ".claude-plugin" / "plugin.json").read_text())["version"]
         self.assertEqual(view.kerd_version(), declared)
+
+
+class FirstArrivalNoteTests(unittest.TestCase):
+    NOTE = "Nothing is committed in Git here yet, so this is a new project."
+
+    def test_the_arrivals_note_is_shown_under_the_welcome_sentence(self):
+        summary = {"project": "Larder", "restored": "yes", "first_arrival": True}
+        for markdown in (True, False):
+            with self.subTest(markdown=markdown):
+                plain = view.render_dashboard(summary, NOW, 80, False, markdown=markdown)
+                for empty in (None, "", "  ", []):
+                    self.assertEqual(view.render_dashboard(dict(summary, note=empty), NOW, 80, False,
+                                                           markdown=markdown), plain)
+                out = " ".join(view.render_dashboard(dict(summary, note=self.NOTE), NOW, 80, False,
+                                                     markdown=markdown).split())
+                self.assertEqual(out.count(self.NOTE), 1)
+                self.assertLess(out.index("Conductor will shape it with you."), out.index(self.NOTE))
+                self.assertLess(out.index(self.NOTE), out.index("What do you want to work on?"))
+
+    def test_the_guide_carries_the_note(self):
+        guide = Path(__file__).resolve().parents[2] / "references/in.md"
+        self.assertIn("even beside a `Note:`, which goes in `note` as printed;",
+                      " ".join(guide.read_text(encoding="utf-8").split()))
+
+
+if __name__ == "__main__":
+    unittest.main()

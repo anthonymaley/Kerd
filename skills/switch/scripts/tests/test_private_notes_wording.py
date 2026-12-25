@@ -100,7 +100,7 @@ class PrivateNotesWordingTests(unittest.TestCase):
             ("docs/vault-spec.md",
              "A project whose repo is public can still keep its working notes private. When "
              "`kivna/vault.json` sets `\"work_notes\": \"vault\"`, the notes root moves to "
-             "`<vault>/<folder>/work` (for Kerd, `~/eolas/vault/kerd/work`) — the `work/` "
+             "`<vault>/<folder>/work` (for example, `~/notes/vault/my-project/work`) — the `work/` "
              "folder inside the vault's existing private git repo, sharing its history with "
              "the rest of the vault's content, not a repo of its own."),
             ("docs/vault-spec.md",
