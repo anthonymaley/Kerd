@@ -488,8 +488,11 @@ describe('workers', () => {
     w.usage = { startedAt: 0, context: { tokens: 50_000, window: 1_000_000, percent: 5 }, rateLimits: [] }
     on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: 's1' }))
     let ask: unknown
-    on('tool.check', () => ({ decision: 'ask' }) as never)
-    // The engine's own check, raised from the test's `$` while the call waits.
+    // The harness checks the worker's call itself (that one names the agent) and
+    // denies it on `ask`, with nobody to answer: allow that one, so the call
+    // runs, and answer `ask` to the check raised while it waits.
+    on('tool.check', (_inner, e) => ({ decision: e.agentId === undefined ? 'ask' : 'allow' }) as never)
+    // That check, raised from the test's `$` in the engine's place.
     on('tool.call', async (_inner, e) => {
       ask = await $.tool.check({ tool: e.tool, input: {}, tool_use_id: e.tool_use_id } as never)
       const ui = await $.ui.mount({ plugin: 'overtone', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
