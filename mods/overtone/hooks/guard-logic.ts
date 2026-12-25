@@ -1016,26 +1016,40 @@ const PLAIN = new Set([
 //   not a path, a build mode (`-c release`, `--release`) or a dry run;
 // - it runs git or gh, or is given text that pushes (`uv run git $X`,
 //   `python3 -c '… "git push" …'`);
-// - it is a shell that reads its commands from its input (`… | sh`).
+// - it is a shell that reads its commands from its input (`… | sh`), or an
+//   interpreter whose here-document runs a push (RUNS_PUSH, in readLine).
 // A script that pushes under another name is not seen. In text that may only
 // be prose (`strict`), only the first word counts.
 const PUBLISHES = /(?:^|[^a-z])(?:deploy|release|publish|push|ship)(?:$|[^a-z])/i
 const namesPublishing = (w: string): boolean => PUBLISHES.test(w.replace(/([a-z])([A-Z])/g, '$1 $2'))
 const PUSH_TEXT = /\bgit\b[^;&|\n]*\b(?:push|send-pack)\b|\bgh\s+(?:pr|release|repo)\b/
-const BUILD_MODE = /^--?(?:c|config|configuration|buildtype)$/
+// The same in a program given to an interpreter: only where it runs a command,
+// so a script that edits text naming `git push` does not count.
+const RUNS_PUSH = /(?:system|run|call|output|popen|exec\w*|spawn\w*)\s*\([^\n]*\bgit\b[^\n]*\b(?:push|send-pack)\b/i
+const READS = /^(?:status|log|diff|show|rev-parse|ls-files|blame|grep|describe|cat-file|view|list|checks)$/
+const BUILD_MODE = /^--?(?:c|config|configuration|buildtype|profile)$/
 const INTERPRETERS = /^(?:python[\d.]*|node|ruby|perl|php|deno|bun)$/
 function mayPublish(words: readonly string[], strict: boolean): boolean {
   const name = base(words[0] ?? '')
   const args = words.slice(1)
-  if (args.includes('--dry-run') || (/^g?make$/.test(name) && args.includes('-n'))) return false
+  if (args.includes('--dry-run') || ((/^g?make$/.test(name) || SHELLS.has(name)) && args.includes('-n'))) return false
   if (namesPublishing(name)) return true
   if (strict) return false
-  if (args.some(w => isGit(w) || base(w) === 'gh' || (/\s/.test(w) && PUSH_TEXT.test(w)))) return true
+  const runsGit = (k: number): boolean => {
+    if (args[k - 1] === '--find') return false
+    const [a, b] = args.slice(k + 1).filter(w => !w.startsWith('-'))
+    return !READS.test((isGit(args[k]!) ? a : b) ?? '')
+  }
+  if (args.some((w, k) => ((isGit(w) || base(w) === 'gh') && runsGit(k)) || (/\s/.test(w) && PUSH_TEXT.test(w)))) return true
+  // `./deploy.sh` through a wrapper (`uv run ./deploy.sh`).
+  if (args.some(w => w.startsWith('./') && namesPublishing(base(w)) && !/test|spec/i.test(w))) return true
   const at = args.findIndex(w => !w.startsWith('-'))
-  const script = args[at] !== undefined && !/^-(?:c|e|m)$/.test(args[at - 1] ?? '') ? base(args[at]!) : undefined
+  const given = SHELLS.has(name) ? shellGiven(words, 0).script : /^-(?:c|e|m)$/.test(args[at - 1] ?? '') ? undefined : args[at]
+  const script = given === undefined ? undefined : base(given)
   if (SHELLS.has(name) && script === undefined) return true
   if ((SHELLS.has(name) || INTERPRETERS.test(name)) && script !== undefined && namesPublishing(script) && !/test|spec/i.test(script)) return true
   return args.some((w, k) => {
+    if (/^-.*=(?:false|no|0)$/.test(w)) return false
     const word = w.startsWith('-') ? w.split('=')[0]! : w
     return !/[\s/]|\.\w+$|^--?(?:release$|no-)/.test(word) && !BUILD_MODE.test(args[k - 1] ?? '') && namesPublishing(word)
   })
@@ -1443,10 +1457,14 @@ export function parseGitOps(
   return r.ops
 }
 
+// A path the guard read whole: not an expansion, nor a pattern (whose `abs` is
+// only the folder it starts from).
+const isPlace = (s: Spec): boolean => !s.unreadable && !s.raw.startsWith(':') && !/[*?[]/.test(s.raw)
+
 // Whether an add or commit can take in a file at `abs` that is not there yet.
 function takesIn(op: GitOp, abs: string): boolean {
   if (!op.all && !op.update && !op.specs.length && !op.isOpaque) return false
-  if (op.specs.some(s => s.unreadable)) return false
+  if (op.specs.some(s => s.unreadable)) return op.specs.some(s => isPlace(s) && isInside(abs, s.abs))
   return op.isOpaque || !op.specs.length || op.specs.some(s => isInside(abs, s.abs))
 }
 
@@ -1543,6 +1561,7 @@ function readLine(r: Reader, command: string, dir: string, depth: number, strict
     for (const h of c.heredocs) {
       if (!h.quoted) for (const sub of substitutions(h.body)) readLine(r, sub, before, depth + 1, false)
       if (fed !== null) within(r, fed, () => readLine(r, h.body, fed.dir, depth + 1, false))
+      else if (c.words.some(w => INTERPRETERS.test(base(w))) && RUNS_PUSH.test(h.body)) r.mayPush = true
     }
     if (fed !== null) for (const text of hereStrings(c.words, c.firstQuoted)) within(r, fed, () => readLine(r, text, fed.dir, depth + 1, false))
     for (const op of r.ops.slice(mark)) {
@@ -1626,7 +1645,7 @@ function feedsShell(cmds: readonly Simple[], n: number, dir: string, home: strin
       const name = base(head)
       if (READS_COMMANDS.has(name)) return u
       if (SHELLS.has(name)) {
-        const s = shellString(u.words, u.i)
+        const s = shellGiven(u.words, u.i).text
         if (s === undefined || hasExpansion(s)) return u
       }
     }
@@ -1803,11 +1822,13 @@ function readOptions(
   return j
 }
 
-// The command string of `sh -c '<string>'` (and -lc, -ec, fish --command),
-// or undefined when the shell is not given one.
-function shellString(words: readonly string[], i: number): string | undefined {
+// What a shell is given to run: the command string of `sh -c '<string>'` (and
+// -lc, -ec, fish --command), or a script file; neither when it reads its input
+// (`| sh`, `bash -s -- x`).
+function shellGiven(words: readonly string[], i: number): { text?: string; script?: string } {
   let j = i + 1
   let hasC = false
+  let hasS = false
   while (j < words.length) {
     const o = words[j]!
     if (o === '--' || o === '-') {
@@ -1823,13 +1844,14 @@ function shellString(words: readonly string[], i: number): string | undefined {
     if ((o.startsWith('-') || o.startsWith('+')) && o.length > 1) {
       const flags = o.slice(1)
       if (flags.includes('c')) hasC = true
+      if (flags.includes('s')) hasS = true
       if (flags.includes('o') || flags.includes('O')) j++
       j++
       continue
     }
     break
   }
-  return hasC ? words[j] : undefined
+  return hasC ? { text: words[j] } : hasS ? {} : { script: words[j] }
 }
 
 // The git verb a list of words spells after a `git` word, or null.
@@ -2024,7 +2046,7 @@ function readCommand(
     return dir
   }
   if (SHELLS.has(name)) {
-    const s = shellString(u.words, u.i)
+    const s = shellGiven(u.words, u.i).text
     if (s !== undefined) {
       const mark = r.ops.length
       within(r, own, () => readLine(r, s, u.dir, depth + 1, false))
@@ -2079,10 +2101,16 @@ function readCommand(
     }
   }
   // A quoted command line it hands on (`ssh host "git push"`).
-  for (const w of rest.slice(1)) {
-    if (!/\s/.test(w)) continue
+  for (const [k, w] of rest.entries()) {
+    if (k === 0) continue
+    // Text the program surely runs is read as a command line, not as prose:
+    // `flock x -c "$CMD"`, `uv run bash -c "$CMD"`, `ssh host "$CMD"`.
+    const runs =
+      (/^-\w*c$/.test(rest[k - 1]!) && (name === 'flock' || SHELLS.has(base(rest[k - 2] ?? '')))) ||
+      (w.startsWith('$') && (name === 'watch' || (name === 'ssh' && k === rest.length - 1 && k > 1 && !rest[k - 1]!.startsWith('-'))))
+    if (!runs && !/\s/.test(w)) continue
     const mark = r.ops.length
-    within(r, own, () => readLine(r, w, u.dir, depth + 1, true))
+    within(r, own, () => readLine(r, w, u.dir, depth + 1, !runs))
     if (r.ops.length > mark) r.mayPush = true
     blindFrom(mark, why)
   }
@@ -3308,12 +3336,14 @@ export function assess(
   const listed = touchedPaths(op, facts)
   const touched = listed ?? []
   // A path it could not read stands for the whole tree: what the sweep shows
-  // may not be in it, unless a path it did read takes it in (`git add . "$F"`).
+  // may not be in it, unless a path it did read takes it in (`git add . "$F"`)
+  // or it is staged and `commit --include` takes all that is.
   const swept = op.kind !== 'push' && op.specs.some(s => s.unreadable)
-  const read = op.specs.filter(s => !s.unreadable).map(s => rel(s.abs, facts.root)).filter((s): s is string => s !== null)
+  const read = op.specs.filter(isPlace).map(s => rel(s.abs, facts.root)).filter((s): s is string => s !== null)
+  const staged = new Set(op.include && facts.status ? parsePorcelainZ(facts.status).filter(e => !' ?!'.includes(e.x)).map(e => e.path) : [])
   for (const p of touched) {
     const why = inRepo(p, slugs)
-    if (why && !hits.some(h => h.path === p)) hits.push({ path: p, reason: why, ...(swept && !read.some(s => under(p, s)) ? { unsure: true as const } : {}) })
+    if (why && !hits.some(h => h.path === p)) hits.push({ path: p, reason: why, ...(swept && !staged.has(p) && !read.some(s => under(p, s)) ? { unsure: true as const } : {}) })
   }
   // A push destination whose committed tree was not read, or a forced push
   // (the remote may not hold what its tracking refs last saw): a work folder

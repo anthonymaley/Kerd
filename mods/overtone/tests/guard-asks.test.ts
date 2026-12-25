@@ -56,6 +56,24 @@ test('a private file a readable path takes in asks, beside a path it cannot read
   expect(s.w.ran).toEqual([])
 })
 
+for (const [command, status] of [
+  ['git commit --include -m wip -- "$FILE" && python3 x.py', 'A  .env\0 M README.md\0'],
+  ['cp ../app.env .env && git add . "$FILE" && python3 x.py', ''],
+] as const) {
+  test(`\`${command}\` asks about .env`, async ($, on) => {
+    const s = world(on, { git: { status: [status, 0] } })
+    await go($ as never, s, command)
+    expect(s.w.asked.map(a => a.header)).toEqual(['Private path'])
+  })
+}
+for (const command of ['git add "*.md" "$FILE"', 'git add ":(exclude).env" "$FILE"']) {
+  test(`\`${command}\` runs: a pattern is not the folder it starts from`, async ($, on) => {
+    const s = world(on, { git: { status: ['?? .env\0', 0] } })
+    await go($ as never, s, command)
+    expect(s.w.asked).toEqual([])
+  })
+}
+
 describe('one it only could not read', () => {
   const unread: Partial<W> = { git: { status: [' M README.md\0', 0] } }
   const run = (command: string, over: Partial<W>, asks: boolean) =>
@@ -98,11 +116,16 @@ describe('one it only could not read', () => {
     'flock /tmp/repo.lock -c "$CMD origin main"', 'uv run bash -c "$CMD origin main"', 'watch "$CMD origin main"', 'ssh localhost "cd $PWD && $CMD"',
     'flock /tmp/repo.lock -c "./deploy.sh now"', 'yarn workspace app run deploy', 'make -C app -f Makefile -j 4 release', 'docker buildx build --push -t org/app .',
     'bash "$HOME/My Project/deploy.sh"', 'npm run deployProd', 'python3 handoff.py save --push',
+    'echo "git push origin HEAD" | bash -euo pipefail', 'echo "git push origin HEAD" | bash -s -- main', 'bash -o pipefail scripts/deploy.sh', 'uv run ./deploy.sh',
+    "python3 - <<'PY'\nimport os\nos.system(\"git push origin HEAD\")\nPY", "uv run python - <<'PY'\nsubprocess.run(['git', 'push'])\nPY", "node <<'E'\nexecSync('git push')\nE",
+    'flock /tmp/repo.lock -c "$CMD"', 'uv run bash -c "$CMD"', 'uv run bash -lc "$CMD"', 'watch "$CMD"', 'ssh localhost "$CMD"', 'flock /tmp/repo.lock -c "make release"',
   ]) run(`git add "$FILE" && git commit -m x && ${next}`, unread, true)
   // Words like those that publish nothing.
   for (const next of [
     'cmake --build build --config Release', 'meson setup build --buildtype release', 'cargo build --release', 'python3 -m pytest tests/test_push.py', 'node --test test/push.test.js',
     'npx prettier --check docs/release-notes.md', 'mytool "draft release notes"', 'make -n release', 'npm publish --dry-run', 'mytool --no-push', 'swift test --package-path /srv/release/app',
+    'xcrun --find git', 'watch git status', 'uv run git diff --check', 'uv run gh pr view', 'docker buildx build --push=false .', 'cargo test --profile release', 'bash -n scripts/deploy.sh',
+    'ssh "$HOST" uptime', 'swift build -c "$CONFIG"', "python3 - <<'PY'\ntext = 'then git push it'\nPY",
   ]) run(`git add "$FILE" && ${next}`, unread, false)
   // A program the guard does not know, whose words name no publishing (seen
   // 22 to 25 December 2026: nearly every question was one of these).
@@ -110,7 +133,7 @@ describe('one it only could not read', () => {
     'python3 x.py', "python3 - <<'E'\nprint(1)\nE", './build.sh', 'bash scripts/ci/test-areas.sh', 'swift build -c release', 'xcodebuild -configuration Release build',
     'xcrun simctl shutdown "$U"', 'ffmpeg -i a.png b.png', 'node --test', 'make -s test', 'nice -n 15 npx vitest run', 'pgrep -fl swift-test',
   ]) run(`git add "$FILE" && ${next}`, unread, false)
-  // Quoted text with an expansion in it, handed to a program, is not a command.
+  // An expansion inside text handed to a program is not itself a command.
   for (const next of ['swiftc -I "$(dirname "$M")" a.swift', 'mytool "ok lines: $(grep -c ok a.log)"', 'mytool "$S/tree/$(dirname "$f")"']) run(`git add "$FILE" && ${next}`, unread, false)
   run('git add "$FILE" && bash -c "$CMD x"', unread, true)
   // The shape of those lines: folders in variables, a script, a save.
@@ -130,6 +153,8 @@ describe('R1: an add after the line moves to another tree', () => {
     ['git switch --orphan new && git add -A && git commit -m x && git push -u origin new', ['.env\0', 0], true],
     ['git switch topic && git add -A && git commit -m x && git push origin topic', 'throw', true],
     ['git switch topic && git add -A && git commit -m x && git push origin topic', ['', 0], false],
+    ['git switch topic && git add -A && git commit -m x && echo "git push origin HEAD" | bash -euo pipefail', ['.env\0', 0], true],
+    ["git switch topic && git add -A && git commit -m x && python3 - <<'PY'\nos.system('git push origin HEAD')\nPY", ['.env\0', 0], true],
     ['git switch topic && git add docs && git commit -m x && git push origin topic', ['.env\0', 0], false],
     ['git switch -c new && git add -A && git commit -m x && git push -u origin new', ['.env\0', 0], false],
     ['git add -A && git switch topic', ['.env\0', 0], false],
