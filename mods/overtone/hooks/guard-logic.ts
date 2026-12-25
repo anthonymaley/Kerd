@@ -37,7 +37,7 @@ export const GUARD = {
   // in a repo whose `file` says `"work_notes": "vault"`.
   newWorkFolders: { root: 'docs/work/', keep: ['question-sets'], file: 'kivna/vault.json' },
   // The dialog: no answer in this long counts as no.
-  timeoutMs: 30_000,
+  timeoutMs: 300_000,
   // A "Run it" sooner than this after the dialog opened is a typed-ahead key,
   // not a decision: refused.
   reflexMs: 1_000,
@@ -85,6 +85,13 @@ export function resolvePath(cwd: string, path: string, home?: string): string {
   return normalize(p.startsWith('/') ? p : `${cwd}/${p}`)
 }
 
+// A folder a program is started in, as the kernel walks it: a `..` after a
+// link leaves the link's target, so it is kept as written.
+function physical(cwd: string, path: string, home: string | undefined): string {
+  const p = expandHome(path, home)
+  return p.startsWith('/') ? p : `${cwd}/${p}`
+}
+
 const isInside = (abs: string, root: string) => abs === root || abs.startsWith(root + '/')
 
 // Anything inside a vault path is private working notes (`~` is $HOME).
@@ -103,6 +110,7 @@ export function privateReason(
   extra: readonly string[] = [],
 ): string | undefined {
   const p = normalize(rel)
+  if (p.startsWith(cfg.notesPrefix)) return `a vault note (${cfg.notesPrefix})`
   for (const entry of [...cfg.repoPaths, ...extra]) {
     if (entry.endsWith('/') ? isInside(p, entry.slice(0, -1)) : isInside(p, entry)) {
       return entry.endsWith('/') ? `private folder ${entry}` : 'kept out of Git by instruction'
@@ -143,8 +151,8 @@ export function workNotesInVault(text: string): boolean {
 // What one newWorkFolders.file text says: where the private vault is
 // (`"vault"`, `"folder"`, whether `"work_notes": "vault"`) and the repo's own
 // `"private_paths"`; null when it says none of that. 'unreadable' when the
-// guard cannot use it and must ask: unparseable while it speaks of work_notes,
-// private_paths or a vault; "work_notes": "vault" with no vault; a vault that is not
+// guard cannot use it and must ask: not a JSON object (a file cut short may
+// have named a private path); "work_notes": "vault" with no vault; a vault that is not
 // an absolute or `~/` path; private_paths that is not a list of plain
 // repo-relative paths.
 export type VaultRead =
@@ -172,9 +180,9 @@ export function readVault(text: string): VaultRead {
   try {
     j = JSON.parse(text)
   } catch {
-    return /work_notes|private_paths|vault/.test(text) ? 'unreadable' : null
+    return 'unreadable'
   }
-  if (typeof j !== 'object' || j === null || Array.isArray(j)) return null
+  if (typeof j !== 'object' || j === null || Array.isArray(j)) return 'unreadable'
   const { vault, folder, work_notes, private_paths } = j as Record<string, unknown>
   const workNotes = work_notes === 'vault'
   let privatePaths: string[] = []
@@ -309,7 +317,10 @@ type Simple = {
   // Unquoted parentheses between the command before and this one, in order:
   // a `(` opens a subshell, a `)` closes it.
   parens: ('(' | ')')[]
+  // What joins it to the command before (a newline is `;`; '' for the first).
+  sep: Sep
 }
+type Sep = '' | '&&' | '||' | ';' | '|' | '&'
 
 // From just after `$(`: the index of the `)` that closes it, read as the
 // shell reads it (quotes, escapes, nested `$(…)`, backticks, comments and
@@ -468,7 +479,8 @@ export function splitCommands(command: string): string[][] {
 
 function splitShell(command: string): Simple[] {
   const commands: Simple[] = []
-  const fresh = (): Simple => ({ words: [], firstQuoted: [], subs: [], unread: [], heredocs: [], piped: false, parens: [] })
+  let sep: Sep = ''
+  const fresh = (): Simple => ({ words: [], firstQuoted: [], subs: [], unread: [], heredocs: [], piped: false, parens: [], sep })
   let cur = fresh()
   let word = ''
   let hasWord = false
@@ -514,12 +526,14 @@ function splitShell(command: string): Simple[] {
     opStrip = false
     opQuoted = false
   }
-  const endCommand = (piped = false) => {
+  const endCommand = (by: Sep = '') => {
     endWord()
+    // A newline after `&&`, `||` or `|` only carries the line on.
+    if (cur.words.length || by !== ';' || sep === '') sep = by || (cur.words.length ? ';' : sep)
     // Parentheses with no command yet carry on to the next one.
     const carry = cur.words.length ? [] : cur.parens
     if (cur.words.length) {
-      cur.piped = piped
+      cur.piped = by === '|'
       commands.push(cur)
     }
     cur = fresh()
@@ -668,25 +682,30 @@ function splitShell(command: string): Simple[] {
       continue
     }
     if (c === '\n') {
-      endCommand()
+      endCommand(';')
       if (pending.length) i = readBodies(i + 1)
       continue
     }
     if (c === '|') {
       if (command[i + 1] === '|') {
-        endCommand()
+        endCommand('||')
         i++
-      } else endCommand(true)
+      } else endCommand('|')
       continue
     }
     if (c === ';' || c === '&' || c === '(' || c === ')') {
-      endCommand()
+      if (c === '&' && command[i + 1] === '&') {
+        endCommand('&&')
+        i++
+        continue
+      }
+      endCommand(c === ';' || c === '&' ? c : '')
       if (c === '(' || c === ')') cur.parens.push(c)
       continue
     }
     if (c === '#' && !hasWord) {
       while (i < command.length && command[i] !== '\n') i++
-      endCommand()
+      endCommand(';')
       if (pending.length) i = readBodies(i + 1)
       continue
     }
@@ -728,14 +747,66 @@ export type PushTarget = {
   force: boolean
   // Why the reader cannot tell where this push goes, when it cannot.
   opaque: string | null
+  // --recurse-submodules as given ('no': --no-recurse-submodules).
+  recurse?: string
+  // `gh pr create`: gh pushes the current branch when it is not pushed yet.
+  gh?: true
   // Why the reader can tell where this push goes but not what it sends (a
   // wrapper or `git subtree push`): to a public repo it asks.
   blind?: string
   // -n/--dry-run, the last of it and --no-dry-run: it sends nothing.
   dryRun?: boolean
+  // An alias or program the guard could not read, which may push: it asks
+  // unless every remote is known to be private.
+  maybe?: true
+}
+
+// What the git (and gh) steps before an op, in its line, may have changed by
+// the time it runs. The guard reads the repository before any of them.
+export type Steps = {
+  // Why where a push goes, or which repository it is in, may change (a remote
+  // or push setting written, a repository made).
+  dest?: string
+  // Why commits or files the guard cannot see come in (a patch, a bundle).
+  unseen?: string
+  // The first step that can move a branch, a tag or HEAD to a commit already
+  // here (merge, switch, reset).
+  shift?: string
+  // What those steps bring in, as written: the push is judged with each, and
+  // asks when one cannot be read. `may`: not there, it brings in nothing (a
+  // stash), or it is a file (`checkout x`, `reset x`).
+  named: { name: string; may?: 'stash' | 'file' }[]
+  // The remotes fetched or pulled from (null: git's default; '*': several, or
+  // one the guard cannot name). `merged`: pulled into the current branch.
+  from: { remote: string | null; merged: boolean }[]
+  // The branches and tags those steps create, each with what it is created
+  // from; `start` null: from something they do not name (git may take a
+  // remote's branch of that name).
+  made?: { ref: string; start: string | null }[]
+  // The branches they change to (null: one they do not name).
+  on?: (string | null)[]
+  // The commits whose files they put in the work tree ('': not one commit's).
+  trees?: string[]
+  // `git remote set-url <name> <url>`: no change where that is its address.
+  readdress?: { name: string; url: string }[]
 }
 
 export type GitOp = {
+  before?: Steps
+  // add in a line that pushes: Steps.trees of the steps before it. When one
+  // is not the tree the line starts from (`isElsewhere`, guard.tsx), a file
+  // ignored here may not be ignored there.
+  trees?: string[]
+  isElsewhere?: boolean
+  // `git mv`: what moves and where; guard.tsx lists the files of a folder.
+  moved?: { from: string[]; to: string }
+  // Paths the line writes before this add or commit, which it can take in.
+  wrote?: Spec[]
+  // Every path the line writes before it, taken in or not (sawPrivate).
+  written?: Spec[]
+  // `-C` (or `env -C`) as written, when it holds a `..`: the file system may
+  // land it elsewhere than the name reads (a link). guard.tsx asks git.
+  rawCwd?: string
   kind: 'add' | 'commit' | 'push'
   // The directory git runs in (after `cd` and `-C`), absolute.
   cwd: string
@@ -773,6 +844,14 @@ export type GitOp = {
   // the shell stays where it was, however the line moves on (`cd ..`):
   // guard.tsx asks.
   via?: string[]
+  // The same line holds a git step the guard cannot call local (an unread
+  // alias, `git $X`, `git submodule foreach`) or a program that looks as if it
+  // publishes (mayPublish): this op's findings open the question as beside a
+  // push (opensQuestion).
+  mayPush?: true
+  // The line runs a program the guard does not know, publishing or not: a
+  // private file the op may take in opens the question (opensQuestion).
+  beside?: true
 }
 
 const COMMIT_SHORT_ARG = new Set(['m', 'F', 'C', 'c', 't'])
@@ -924,8 +1003,78 @@ const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'fish'])
 const INERT = new Set([
   'echo', 'printf', 'print', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'sed', 'awk', 'gawk', 'cat', 'bat',
   'less', 'more', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'tr', 'jq', 'yq', 'man', 'help', 'which',
-  'type', 'whatis', 'apropos', 'test', '[', '[[', 'true', 'false', ':', 'gh', 'diff', 'tee', 'ls', 'pbcopy',
+  'type', 'whatis', 'apropos', 'test', '[', '[[', 'true', 'false', ':', 'diff', 'tee', 'ls', 'pbcopy',
 ])
+// More that never push: files, folders and the shell's own words. Any program
+// in neither list may (mayPublish).
+const PLAIN = new Set([
+  'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'touch', 'ln', 'chmod', 'mktemp', 'stat', 'file', 'du', 'df', 'pwd', 'date', 'sleep',
+  'basename', 'dirname', 'realpath', 'readlink', 'seq', 'cmp', 'comm', 'paste', 'tar', 'gzip', 'gunzip', 'zip', 'unzip',
+  'set', 'unset', 'shift', 'read', 'wait', 'exit', 'return', 'break', 'continue', 'let', 'trap', 'ulimit', 'umask',
+  'for', 'case', 'select', 'in', 'done', 'fi', 'esac', '}', 'function', 'gh',
+])
+// Whether a program the guard does not know may push. Counting every one asked
+// about nearly each save that ran beside `python3` or `swift` (28 of 33
+// replayed, 25 December 2026). It counts when:
+// - its name, or the script it is given, names publishing (`./deploy.sh`,
+//   `bash deploy.sh`), or a word or option does (`make release`, `--push`):
+//   not a path, a build mode (`-c release`, `--release`) or a dry run;
+// - it runs git or gh, or is given text that pushes (`uv run git $X`,
+//   `python3 -c '… "git push" …'`);
+// - it is a shell that reads its commands from its input (`… | sh`).
+// A push in the text a shell or an interpreter is fed counts too (carriesPush).
+// A script that pushes under another name is not seen. In text that may only
+// be prose (`strict`), only the first word counts.
+const PUBLISHES = /(?:^|[^a-z])(?:deploy|release|publish|push|ship)(?:$|[^a-z])/i
+const namesPublishing = (w: string): boolean => PUBLISHES.test(w.replace(/([a-z])([A-Z])/g, '$1 $2'))
+const PUSH_TEXT = /\bgit(?:\s+-\S+(?:\s+[^\s-]\S*)?)*?\s+(?:push|send-pack)\b|\bgh\s+(?:pr|release|repo)\s+create\b/
+// Text that reaches a shell or an interpreter by any road (a pipe, a
+// here-document, `uv run bash`, /dev/stdin): the line is read as text, not
+// followed. With a shell on it, a push anywhere counts; with an interpreter,
+// only one it runs, so a script that edits text naming `git push` does not.
+const RUNS_PUSH = /(?:system|run|call|output|popen|exec\w*|spawn\w*)[\s(]+[^\n]*\bgit\b[^\n]*\b(?:push|send-pack)\b/i
+const SHELL_WORD = /(?:^|[\s;|&(/"'])(?:(?:ba|z|da|k|mk|fi)?sh(?=$|[\s;|&)<"'])|(?:source|\.)\s+(?:\/dev\/stdin|<\())/m
+const INTERPRETER_WORD = /(?:^|[\s;|&(/"'])(?:python[\d.]*|node|ruby|perl|php|deno|bun)(?=$|[\s;|&)<"'])/m
+const MESSAGE = /\s(?:-\w*m|--message)[\s=]*(?:"(?:[^"\\]|\\.)*"|'[^']*')/g
+function carriesPush(command: string): boolean {
+  const line = command.replace(MESSAGE, ' ')
+  return (SHELL_WORD.test(line) && PUSH_TEXT.test(line)) || (INTERPRETER_WORD.test(line) && RUNS_PUSH.test(line))
+}
+const READS = /^(?:status|log|diff|show|rev-parse|ls-files|blame|grep|describe|cat-file|view|list|checks)$/
+const BUILD_MODE = /^--?(?:c|config|configuration|buildtype|profile)$/
+const TESTS = /(?:^|[^a-z])(?:tests?|specs?)(?:$|[^a-z])/i
+const RUNNERS = new Set(['uv', 'poetry', 'pdm', 'pipenv', 'rye', 'hatch'])
+const INTERPRETERS = /^(?:python[\d.]*|node|ruby|perl|php|deno|bun)$/
+function mayPublish(words: readonly string[], strict: boolean): boolean {
+  const name = base(words[0] ?? '')
+  const args = words.slice(1)
+  if (args.includes('--dry-run') || ((/^g?make$/.test(name) || SHELLS.has(name)) && args.includes('-n'))) return false
+  if (namesPublishing(name) && !TESTS.test(name)) return true
+  if (strict) return false
+  // What a runner runs is judged as if it stood alone (`uv run bash deploy.sh`).
+  if (RUNNERS.has(name) && args[0] === 'run' && args.length > 1 && mayPublish(args.slice(1), false)) return true
+  const runsGit = (k: number): boolean => {
+    if (args[k - 1] === '--find') return false
+    const [a, b] = args.slice(k + 1).filter(w => !w.startsWith('-'))
+    return !READS.test((isGit(args[k]!) ? a : b) ?? '')
+  }
+  if (args.some((w, k) => ((isGit(w) || base(w) === 'gh') && runsGit(k)) || (/\s/.test(w) && PUSH_TEXT.test(w)))) return true
+  // `./deploy.sh` through a wrapper (`uv run ./deploy.sh`).
+  if (args.some(w => w.startsWith('./') && namesPublishing(base(w)) && !TESTS.test(base(w)))) return true
+  const at = args.findIndex(w => !w.startsWith('-'))
+  const given = SHELLS.has(name) ? shellGiven(words, 0).script : /^-(?:c|e|m)$/.test(args[at - 1] ?? '') ? undefined : args[at]
+  const script = given === undefined ? undefined : base(given)
+  if (SHELLS.has(name) && script === undefined) return true
+  if ((SHELLS.has(name) || INTERPRETERS.test(name)) && script !== undefined && namesPublishing(script) && !TESTS.test(script)) return true
+  return args.some((w, k) => {
+    if (/^-.*=(?:false|no|0)$/.test(w)) return false
+    const word = w.startsWith('-') ? w.split('=')[0]! : w
+    return !/[\s/]|\.\w+$|^--?(?:release$|no-)/.test(word) && !BUILD_MODE.test(args[k - 1] ?? '') && namesPublishing(word)
+  })
+}
+// Those that write the paths they are given: the last word, or every one.
+const COPIES = new Set(['cp', 'mv'])
+const TOUCHES = new Set(['touch', 'tee'])
 // Subcommands git ships (`git --list-cmds=main`, git 2.54). git never runs an
 // alias that shadows one; any other name is an alias (guard.tsx reads it) or
 // a `git-<name>` program on PATH (it asks).
@@ -1000,6 +1149,214 @@ function readOnlyGit(body: string): boolean {
     })
   )
 }
+// Subcommands that write only here, only fetch, or print: with add, commit
+// and READ_ONLY, the git steps the guard calls local. Any other (send-pack,
+// http-push, for-each-repo, p4, ...) may send commits, or run a command that
+// does: a push the guard cannot read.
+const LOCAL = new Set(
+  (
+    'backfill bugreport check-ref-format column credential credential-cache credential-store diagnose difftool ' +
+    'fast-export fast-import fetch-pack filter-branch fmt-merge-msg format-patch fsck-objects get-tar-commit-id help ' +
+    'imap-send index-pack init-db instaweb interpret-trailers last-modified mailinfo mailsplit maintenance merge-index ' +
+    'merge-octopus merge-one-file merge-ours merge-recursive merge-resolve merge-subtree mergetool multi-pack-index ' +
+    'pack-objects pack-redundant patch-id prune-packed quiltimport refs replay repo request-pull send-email show-index ' +
+    'stripspace unpack-file unpack-objects update-server-info upload-archive upload-pack verify-pack ' +
+    'am apply archive bisect branch bundle checkout checkout-index cherry-pick clean clone commit-graph commit-tree ' +
+    'config fetch fsck gc hash-object init ls-remote merge merge-file merge-tree mktag mktree mv notes pack-refs prune ' +
+    'pull read-tree rebase reflog remote repack replace rerere reset restore revert rm sparse-checkout stash ' +
+    'submodule subtree switch symbolic-ref tag update-index update-ref verify-commit verify-tag worktree write-tree'
+  ).split(' '),
+)
+// Those of LOCAL that can be handed a command to run: its words say so.
+const isLocal = (sub: string, rest: readonly string[]): boolean => {
+  if (READ_ONLY.has(sub)) return true
+  const runs: Record<string, (w: string) => boolean> = {
+    bisect: w => w === 'run' || (w === rest[0] && hasExpansion(w)),
+    // -x, --exec, or an abbreviation of it git takes (`--e` may be --empty).
+    rebase: w => /^-[^-]*x/.test(w) || /^--exe?c?(?:=|$)/.test(w),
+  }
+  if (sub === 'submodule') {
+    const at = rest.indexOf('foreach')
+    return at < 0 ? !hasExpansion(rest.find(w => !w.startsWith('-')) ?? '') : readOnlyGit(rest.slice(at + 1).filter((w, k) => k > 0 || !w.startsWith('-')).join(' '))
+  }
+  const given = runs[sub]
+  return LOCAL.has(sub) && !(given && rest.some(given))
+}
+
+const noSteps = (): Steps => ({ named: [], from: [] })
+// Config keys that decide where a push goes, what it sends or which programs
+// and files it reads.
+const PUSH_KEY = /^(?:remote|branch|url|push|include|includeif|submodule|protocol|ssh)\.|^core\.(?:sshcommand|gitproxy|worktree|bare|hookspath)$/i
+// Options of fetch and pull that take the next word.
+const FETCH_ARG = new Set([
+  '-s', '-X', '-j', '-o', '-S', '--strategy', '--strategy-option', '--depth', '--deepen', '--shallow-since', '--shallow-exclude',
+  '--jobs', '--server-option', '--upload-pack', '--refmap', '--negotiation-tip', '--filter',
+])
+// Options of the steps below whose next word is a message, a file or a number,
+// never a commit; the short ones by step.
+const LONG_ARG = /^--(?:message|file|strategy|strategy-option|local-user|mainline|exec|cleanup)$/
+const SHORT_ARG: Record<string, string> = { merge: 'mFsX', rebase: 'sXxC', tag: 'mFu', 'cherry-pick': 'mX', revert: 'mX' }
+// A step's words that are no option: `-` is the branch before this one.
+function plainWords(sub: string, args: readonly string[]): string[] {
+  const out: string[] = []
+  for (let k = 0; k < args.length; k++) {
+    const w = args[k]!
+    if (w === '--') break
+    if (w === '-') out.push('@{-1}')
+    else if (LONG_ARG.test(w) || (/^-[a-zA-Z]+$/.test(w) && (SHORT_ARG[sub] ?? '').includes(w.slice(-1)))) k++
+    else if (!w.startsWith('-')) out.push(w)
+  }
+  return out
+}
+
+// What `git switch`, `checkout`, `branch`, `tag` or `worktree add` creates and
+// changes to; returns what it names as the start.
+function noteBranch(s: Steps, sub: string, args: readonly string[]): string[] {
+  const make = (ref: string, start: string | null) => (s.made ??= []).push({ ref, start })
+  const on = (name: string | null) => (s.on ??= []).push(name !== null && hasExpansion(name) ? null : name)
+  if (sub === 'branch' || sub === 'tag') {
+    const [a, b] = plainWords(sub, args)
+    if (a === undefined) return []
+    // `branch -m [old] new`, `-c`: as if made from the old one.
+    const moved = sub === 'branch' && args.some(w => /^(?:-[mMcC]|--move|--copy)$/.test(w))
+    const [name, start] = moved ? [b ?? a, b === undefined ? 'HEAD' : a] : [a, b ?? 'HEAD']
+    make(`refs/${sub === 'tag' ? 'tags' : 'heads'}/${name}`, start)
+    if (moved && b === undefined && args.some(w => /^(?:-[mM]|--move)$/.test(w))) on(name)
+    return [start]
+  }
+  const at = args.findIndex(w => /^(?:-[cCbB]|--create|--force-create|--orphan)(?:=|$)/.test(w))
+  const flag = args[at] ?? ''
+  const name = at < 0 ? undefined : flag.includes('=') ? flag.slice(flag.indexOf('=') + 1) : args[at + 1]
+  const pos = plainWords(sub, at < 0 ? args : [...args.slice(0, at), ...args.slice(flag.includes('=') ? at + 1 : at + 2)])
+  const moves = sub !== 'worktree'
+  if (name !== undefined) {
+    const start = pos[moves ? 0 : 2] ?? 'HEAD'
+    if (!flag.startsWith('--orphan')) make(`refs/heads/${name}`, start)
+    if (moves) on(name)
+    return [start]
+  }
+  if (!moves) return []
+  if (args.some(w => /^(?:-d|--detach|-t|--track.*)$/.test(w))) on(null)
+  else if (pos.length === 1) {
+    make(`refs/heads/${pos[0]}`, null)
+    on(pos[0]!)
+  }
+  return pos.slice(0, 1)
+}
+
+// Notes what one git step that is no add, commit or push may change for the
+// pushes after it (Steps).
+function noteStep(s: Steps, sub: string, args: readonly string[]): void {
+  const words = args.filter(w => !w.startsWith('-'))
+  const has = (...names: string[]) => args.some(a => names.includes(a.split('=')[0]!))
+  const dest = (why: string) => {
+    s.dest ??= `\`git ${sub}\` earlier in this line ${why}, so the guard cannot tell where this push goes`
+  }
+  if (sub === 'init' || sub === 'init-db' || sub === 'clone') return dest('makes a repository the guard has not read')
+  if (sub === 'remote') {
+    const verb = words[0]
+    if (verb === 'update') s.from.push({ remote: '*', merged: false })
+    else if (verb === 'set-url' && args.length === 3 && words.length === 3 && !words.some(hasExpansion)) {
+      s.readdress = [...(s.readdress ?? []), { name: words[1]!, url: words[2]! }]
+    }
+    else if (verb !== undefined && !['show', 'get-url', 'prune', 'set-head'].includes(verb)) dest('changes a remote')
+    return
+  }
+  if (sub === 'config') {
+    if (has('--get', '--get-all', '--get-regexp', '--get-urlmatch', '--get-color', '--get-colorbool', '-l', '--list')) return
+    if (['get', 'list'].includes(words[0] ?? '')) return
+    if (has('-e', '--edit') || words[0] === 'edit') return dest('changes git settings')
+    const key = ['set', 'unset', 'rename-section', 'remove-section'].includes(words[0] ?? '') ? words[1] : words[0]
+    // One word alone reads that key.
+    if ((words.slice(0, 3).some(w => PUSH_KEY.test(w)) || hasExpansion(key ?? '')) && (words.length > 1 || has('--unset', '--unset-all', '--remove-section'))) dest('changes git settings a push reads')
+    return
+  }
+  if (sub === 'fetch' || sub === 'pull') {
+    const pos: string[] = []
+    for (let k = 0; k < args.length; k++) {
+      if (FETCH_ARG.has(args[k]!)) k++
+      else if (!args[k]!.startsWith('-')) pos.push(args[k]!)
+    }
+    const many = has('--all', '--multiple') || (pos[0] !== undefined && hasExpansion(pos[0]))
+    s.from.push({ remote: many ? '*' : pos[0] ?? null, merged: sub === 'pull' })
+    // `fetch origin x:main` moves a branch here.
+    if (pos.slice(1).some(w => w.includes(':') || hasExpansion(w))) s.shift ??= `git ${sub}`
+    return
+  }
+  const unseen = () => {
+    s.unseen ??= `\`git ${sub}\` earlier in this line brings in changes the guard cannot see before it runs, so it cannot tell what this push sends`
+  }
+  if (sub === 'apply' && has('--check', '--stat', '--numstat', '--summary')) return
+  if (sub === 'bundle' && words[0] !== 'unbundle') return
+  if (sub === 'branch') {
+    if (has('-u', '--set-upstream-to', '--unset-upstream', '--set-upstream', '--edit-description')) return dest('changes where the branch pushes')
+    if (!words.length || has('-l', '--list', '--contains', '--merged', '--no-merged', '--points-at', '--show-current', '-d', '-D', '--delete')) return
+  } else if (sub === 'tag') {
+    if (!words.length || has('-l', '--list', '--contains', '--points-at', '--merged', '--no-merged', '-d', '--delete', '-v', '--verify')) return
+  } else if (
+    (sub === 'worktree' && words[0] !== 'add') || (sub === 'symbolic-ref' && words.length < 2) || (sub === 'checkout' && args[0] === '--') ||
+    (sub === 'bisect' && ['log', 'view', 'visualize', 'terms'].includes(words[0] ?? '')) || !MOVES.has(sub)
+  ) return
+  const own = plainWords(sub, args)
+  const back = has('--abort', '--quit')
+  const on = has('--continue', '--skip')
+  let named: string[] = own
+  let may: 'stash' | 'file' | undefined
+  if (sub === 'merge') {
+    if (back) return
+    named = on ? ['MERGE_HEAD'] : own.length ? own : ['@{u}']
+  } else if (sub === 'rebase') named = on || back ? ['ORIG_HEAD'] : own.length ? own : ['@{u}']
+  else if (sub === 'cherry-pick' || sub === 'revert') {
+    if (back) return
+    // What is left of a stopped series is in no ref.
+    if (on) return unseen()
+  } else if (sub === 'stash') {
+    const verb = own[0] ?? ''
+    if (!['pop', 'apply', 'branch'].includes(verb)) return ['store', 'import'].includes(verb) ? unseen() : undefined
+    const which = own[verb === 'branch' ? 2 : 1]
+    named = [which === undefined ? 'refs/stash' : /^\d+$/.test(which) ? `stash@{${which}}` : which]
+    may = 'stash'
+    if (verb !== 'branch') {
+      s.named.push(...named.map(name => ({ name, may })))
+      return
+    }
+  } else if (sub === 'restore') {
+    const at = args.findIndex(w => /^(?:-s|--source)/.test(w))
+    if (at < 0) return
+    const w = args[at]!
+    named = [w === '-s' || w === '--source' ? args[at + 1] ?? '' : w.replace(/^(?:-s|--source=)/, '')]
+  } else if (sub === 'reset') {
+    named = own.slice(0, 1)
+    may = 'file'
+  } else if (['switch', 'checkout', 'branch', 'tag', 'worktree'].includes(sub)) {
+    named = noteBranch(s, sub, args)
+    if (sub === 'checkout') may = 'file'
+  } else return unseen()
+  s.shift ??= `git ${sub}`
+  if (TREES.has(sub) && (sub !== 'reset' || has('--hard', '--merge', '--keep'))) {
+    s.trees = [...(s.trees ?? []), ...(sub === 'revert' || has('--orphan') ? [''] : named)]
+  }
+  for (const w of named) {
+    if (hasExpansion(w.replace(/@\{[^{}$`]*\}/g, ''))) {
+      s.unseen ??= `\`git ${sub}\` earlier in this line names \`${w}\`, a shell expansion that may be any commit, so the guard cannot tell what this push sends`
+    } else for (const part of w.split(/\.{2,3}/)) {
+      const name = part.replace(/^\^/, '') || 'HEAD'
+      if (name !== 'HEAD') s.named.push({ name, ...(may ? { may } : {}) })
+    }
+  }
+}
+// The steps that can bring commits or files into what a later push sends.
+const MOVES = new Set(
+  (
+    'am apply quiltimport fast-import unpack-objects index-pack fetch-pack bundle branch tag stash worktree symbolic-ref restore checkout ' +
+    'merge switch reset rebase cherry-pick revert update-ref filter-branch subtree bisect replay read-tree ' +
+    'merge-recursive merge-resolve merge-octopus merge-subtree refs'
+  ).split(' '),
+)
+
+// Those that change the files in the work tree, its .gitignore included.
+const TREES = new Set(['switch', 'checkout', 'merge', 'rebase', 'cherry-pick', 'revert', 'reset', 'restore'])
+
 // A name git accepts as an alias.
 const ALIAS_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*$/
 const VERBS: ReadonlyMap<string, GitOp['kind']> = new Map([
@@ -1013,7 +1370,10 @@ const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const CONFIG_ENV = /^(?:GIT_[A-Za-z0-9_]*|HOME|XDG_CONFIG_HOME)=/
 // Variables that change the config a push reads (its remotes, push URLs and
 // push settings): the push cannot be placed.
-const PUSH_ENV = /^(?:GIT_CONFIG\w*|GIT_DIR|GIT_COMMON_DIR|GIT_WORK_TREE|HOME|XDG_CONFIG_HOME)$/
+// Any GIT_* but the ones that only change words, prompts, tracing and how it
+// signs in.
+const PUSH_ENV =
+  /^(?:HOME|XDG_CONFIG_HOME|GIT_(?!(?:TERMINAL_PROMPT|TRACE\w*|PAGER|EDITOR|SEQUENCE_EDITOR|ASKPASS|SSH|SSH_COMMAND|SSH_VARIANT|CURL_VERBOSE|MERGE_AUTOEDIT|OPTIONAL_LOCKS|PROGRESS_DELAY|ADVICE|AUTHOR_\w+|COMMITTER_\w+|FLUSH)$)\w*)$/
 // Variables that point add or commit at another repository, work tree or
 // index than the one the guard reads.
 const TREE_ENV = /^(?:GIT_DIR|GIT_COMMON_DIR|GIT_WORK_TREE|GIT_INDEX_FILE)$/
@@ -1038,8 +1398,15 @@ export type AliasTops = ReadonlyMap<string, string>
 
 // `shellVars`: variables the line set or exported before (`export GIT_DIR=x;
 // git add`), which the commands after it may run with. Never scoped to a
-// subshell: one set anywhere counts for the rest of the line.
-type Reader = { home: string | undefined; aliases: Aliases; tops: AliasTops; ops: GitOp[]; shellVars: Set<string>; visited: string[] }
+// subshell: one set anywhere counts for the rest of the line. `outer`: the
+// variables and the other user a wrapper gave the shell being read (`env X=y
+// bash -c …`, `sudo bash -c …`). `wrote`: the paths the line writes, each with
+// how many ops came before.
+type Reader = {
+  home: string | undefined; aliases: Aliases; tops: AliasTops; ops: GitOp[]; shellVars: Set<string>; visited: string[]; mayPush: boolean; beside: boolean; steps: Steps
+  outer: { vars: string[]; as: string | null; env: boolean }
+  wrote: { at: number; specs: Spec[] }[]
+}
 
 // Where `cd -` (OLDPWD), `popd` and the `pushd` forms that rotate the stack
 // lead is state the guard does not follow: the shell's directory becomes an
@@ -1049,6 +1416,14 @@ type Reader = { home: string | undefined; aliases: Aliases; tops: AliasTops; ops
 // shell is not.)
 const UNKNOWN_PREV = '${OLDPWD}'
 const UNKNOWN_STACK = '${DIRSTACK}'
+// The shell may be in either of two folders: a `cd` that ran only if
+// something else did (`x && cd a; …`, `cd a || cd b`, `then cd a; fi`), or in
+// a subshell (`cd a | …`, `cd a &`).
+const UNSURE_DIR = '${CD_MAY_NOT_HAVE_RUN}'
+const OPENS = new Set(['if', 'while', 'until', 'for', 'case', 'select'])
+const CLOSES = new Set(['fi', 'done', 'esac'])
+// Commands whose success a chain can count on (a `cd`: guard.tsx checks it).
+const ALWAYS_RUNS = new Set(['cd', 'pushd', 'echo', 'printf', 'export', 'set', 'unset', 'true', ':'])
 
 // The git add / commit / push commands in a Bash command line, in order.
 // Commands it reaches through a wrapper it cannot fully read (xargs, find
@@ -1064,17 +1439,51 @@ export function parseGitOps(
   aliases: Aliases = new Map(),
   tops: AliasTops = new Map(),
 ): GitOp[] {
-  const r: Reader = { home, aliases, tops, ops: [], shellVars: new Set(), visited: [] }
+  const r: Reader = { home, aliases, tops, ops: [], shellVars: new Set(), visited: [], mayPush: false, beside: false, steps: noSteps(), outer: { vars: [], as: null, env: false }, wrote: [] }
   readLine(r, command, normalize(cwd), 0, false)
+  if (r.beside && carriesPush(command)) r.mayPush = true
   // git run in a directory a shell expansion names (`cd "$DIR"`, `git -C
   // $REPO`): never "not a git repo", which would pass. It asks.
   for (const op of r.ops) {
     if (!hasExpansion(op.cwd)) continue
-    const why = `git runs in \`${op.cwd}\`, a directory a shell expansion names, so the guard cannot name its repository`
+    const why = op.cwd.includes(UNSURE_DIR)
+      ? 'the line may or may not have changed folder before this git command, so the guard cannot name its repository'
+      : `git runs in \`${op.cwd}\`, a directory a shell expansion names, so the guard cannot name its repository`
     op.unknownRepo ??= why
     if (op.push) op.push.opaque ??= why
   }
+  for (const { push, dryRun, before } of r.ops) {
+    const why = before?.dest ?? before?.unseen
+    if (!push || dryRun || push.deleting || why === undefined) continue
+    push.opaque ??= why
+  }
+  for (const [n, op] of r.ops.entries()) {
+    if (r.mayPush) op.mayPush = true
+    if (r.beside) op.beside = true
+    // What an add or commit takes in is judged by the rules of every branch the
+    // line moves between, before it or after.
+    if (!op.push) {
+      if (op.kind === 'add' && (r.mayPush || r.beside || r.ops.some(o => o.push && !o.dryRun))) op.trees = op.before?.trees
+      op.before = r.steps
+      const written = r.wrote.filter(w => w.at <= n).flatMap(w => w.specs)
+      op.wrote = written.filter(s => takesIn(op, s.abs))
+      if (written.length) op.written = written
+    }
+    // A private path the line writes, then saves, then pushes: no status shows
+    // it yet, so the push names it.
+    else {
+      const saved = r.ops.findLastIndex((o, k) => k < n && o.kind !== 'push')
+      op.specs.push(...r.wrote.filter(w => w.at <= saved).flatMap(w => w.specs))
+    }
+  }
   return r.ops
+}
+
+// Whether an add or commit can take in a file at `abs` that is not there yet.
+function takesIn(op: GitOp, abs: string): boolean {
+  if (!op.all && !op.update && !op.specs.length && !op.isOpaque) return false
+  if (op.specs.some(s => s.unreadable)) return false
+  return op.isOpaque || !op.specs.length || op.specs.some(s => isInside(abs, s.abs))
 }
 
 // The home folder as the shell expands it here: unknown once the line sets
@@ -1101,32 +1510,86 @@ function readLine(r: Reader, command: string, dir: string, depth: number, strict
   // Where each open `( … )` subshell started: a `cd` inside it ends at its
   // `)`. (A `{ …; }` group runs in this shell, so its `cd` stays.) A `)`
   // with nothing open (a `case` pattern) changes nothing.
-  const opened: string[] = []
+  const opened: { dir: string; from: string | null; sure: boolean; inBlock: number; moved: boolean }[] = []
+  // `from`: where the shell stays if a `cd` in this `&&` chain did not run.
+  // `sure`: every command of the chain so far is a `cd` that runs (guard.tsx
+  // checks its folder is there). `inBlock`, `moved`: inside `if`/`while`/
+  // `for`/`case`, and whether a `cd` moved the shell in there.
+  let from: string | null = null
+  let sure = true
+  let inBlock = 0
+  let moved = false
   for (let n = 0; n < cmds.length; n++) {
     const c = cmds[n]!
     const mark = r.ops.length
+    // What joins this command to the one before, read where it stands: after
+    // the `)`s that come first, before a `(`.
+    let joined = false
+    const join = () => {
+      if (joined) return
+      joined = true
+      if (c.sep === '&&') return
+      if (from !== null) dir = UNSURE_DIR
+      from = null
+      sure = c.sep !== '||'
+    }
     for (const p of c.parens) {
-      if (p === '(') opened.push(dir)
-      else if (opened.length) dir = opened.pop()!
+      if (p === '(') {
+        join()
+        opened.push({ dir, from, sure, inBlock, moved })
+        ;[from, sure, inBlock, moved] = [null, true, 0, false]
+      } else if (opened.length) {
+        ;({ dir, from, inBlock, moved } = opened.pop()!)
+        // The subshell stands in the chain as any command does.
+        sure = false
+      }
+    }
+    join()
+    for (const w of c.words) {
+      if (OPENS.has(w)) inBlock++
+      else if (CLOSES.has(w)) inBlock = Math.max(0, inBlock - 1)
+      else if (!KEYWORDS.has(w)) break
+      if ((CLOSES.has(w) || w === 'else' || w === 'elif') && moved) {
+        dir = UNSURE_DIR
+        moved = inBlock > 0
+      }
+      if (w === 'for' || w === 'case' || w === 'select') break
     }
     // `$(…)` and backticks run first, in a subshell.
     for (const sub of c.subs) readLine(r, sub, dir, depth + 1, false)
     for (const text of c.unread) unreadText(r, text, dir, 'a command substitution the guard cannot read to its end')
     const before = dir
+    for (const w of redirected(c.words, c.firstQuoted)) noteWritten(r, dir, w)
+    // What the steps so far may have changed, for the ops of this command.
+    const steps: Steps = {
+      ...r.steps, named: [...r.steps.named], from: [...r.steps.from],
+      ...(r.steps.made ? { made: [...r.steps.made] } : {}), ...(r.steps.on ? { on: [...r.steps.on] } : {}),
+    }
     dir = readCommand(r, dropRedirects(c.words, c.firstQuoted), dir, depth, strict, null)
+    if (dir !== before) {
+      // In a pipe or the background, `cd` moves a subshell, not this shell.
+      if (c.piped || c.sep === '|' || cmds[n + 1]?.sep === '&') dir = UNSURE_DIR
+      else if (c.sep === '||') dir = UNSURE_DIR
+      else if (!sure) from ??= before
+      if (inBlock) moved = true
+    } else if (!ALWAYS_RUNS.has(c.words[0] ?? '') && !(c.words.every(w => ASSIGNMENT.test(w)) && !c.subs.length)) sure = false
     // A here-document or here-string is a command line only when a shell
     // reads it, from the directory that shell runs in (`env -C`, `sudo -D`).
     const fed = feedsShell(cmds, n, before, homeNow(r))
     for (const h of c.heredocs) {
       if (!h.quoted) for (const sub of substitutions(h.body)) readLine(r, sub, before, depth + 1, false)
-      if (fed !== null) readLine(r, h.body, fed, depth + 1, false)
+      if (fed !== null) within(r, fed, () => readLine(r, h.body, fed.dir, depth + 1, false))
     }
-    if (fed !== null) for (const text of hereStrings(c.words, c.firstQuoted)) readLine(r, text, fed, depth + 1, false)
-    for (const op of r.ops.slice(mark)) op.via ??= [...r.visited]
+    if (fed !== null) for (const text of hereStrings(c.words, c.firstQuoted)) within(r, fed, () => readLine(r, text, fed.dir, depth + 1, false))
+    for (const op of r.ops.slice(mark)) {
+      op.via ??= [...r.visited]
+      op.before ??= steps
+    }
   }
   // A subshell still open here closes at the line's end: the shell is left
   // where it was before it.
-  return opened.length ? opened[0]! : dir
+  if (opened.length) return opened[0]!.dir
+  return from !== null || moved ? UNSURE_DIR : dir
 }
 
 // Text the reader cannot read as commands. Its words naming git and a verb:
@@ -1136,6 +1599,7 @@ function readLine(r: Reader, command: string, dir: string, depth: number, strict
 // always asks.
 function unreadText(r: Reader, text: string, dir: string, why: string): void {
   const kind = mentioned(splitCommands(text).flat())
+  r.mayPush = true
   if (kind) r.ops.push(unreadableOp(kind, dir, text, why))
   else if (!/^[A-Za-z0-9_\-./ =:,\n\t]*$/.test(text) || /git/i.test(text)) {
     r.ops.push(unreadableOp('push', dir, text, why))
@@ -1187,19 +1651,19 @@ function hereStrings(words: readonly string[], firstQuoted: readonly number[]): 
 const READS_COMMANDS = new Set(['eval', 'source', '.'])
 
 // When command n, or one it pipes into, is a shell reading its commands
-// from input: the directory that shell runs in (from `dir`, through env -C
-// or sudo -D); otherwise null. Redirections are not the command: `<<EOF
+// from input: that shell as unwrap reads it (its directory, from `dir` through
+// env -C or sudo -D); otherwise null. Redirections are not the command: `<<EOF
 // bash` is.
-function feedsShell(cmds: readonly Simple[], n: number, dir: string, home: string | undefined): string | null {
+function feedsShell(cmds: readonly Simple[], n: number, dir: string, home: string | undefined): Unwrapped | null {
   for (let k = n; k < cmds.length; k++) {
     const u = unwrap(dropRedirects(cmds[k]!.words, cmds[k]!.firstQuoted), dir, home)
     const head = u.words[u.i]
     if (head !== undefined) {
       const name = base(head)
-      if (READS_COMMANDS.has(name)) return u.dir
+      if (READS_COMMANDS.has(name)) return u
       if (SHELLS.has(name)) {
-        const s = shellString(u.words, u.i)
-        if (s === undefined || hasExpansion(s)) return u.dir
+        const s = shellGiven(u.words, u.i).text
+        if (s === undefined || hasExpansion(s)) return u
       }
     }
     if (!cmds[k]!.piped) return null
@@ -1227,6 +1691,45 @@ function dropRedirects(words: readonly string[], firstQuoted: readonly number[])
   return out
 }
 
+// The files a command's redirections write, as written.
+function redirected(words: readonly string[], firstQuoted: readonly number[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < words.length; i++) {
+    const m = /^(?:\d*|&)>(?:>|\||&(?!\d|-))?/.exec(words[i]!)
+    if (!m || (firstQuoted[i] ?? Infinity) < m[0].length) continue
+    const to = words[i]!.length > m[0].length ? words[i]!.slice(m[0].length) : words[++i]
+    if (to) out.push(to)
+  }
+  return out
+}
+
+// A path the line writes. `from`: what is copied or moved there, whose name it
+// has when the path is a folder; whether it is one by then is not known, so
+// both names count.
+function noteWritten(r: Reader, dir: string, to: string, from: readonly string[] = []): void {
+  const specs = placed(to, from, dir, homeNow(r)).filter(s => !hasExpansion(s.abs))
+  if (specs.length) r.wrote.push({ at: r.ops.length, specs })
+}
+const placed = (to: string, from: readonly string[], dir: string, home: string | undefined): Spec[] => {
+  const abs = resolvePath(dir, to, home)
+  const into = to.replace(/\/+$/, '')
+  const names = from.map(f => base(f.replace(/\/+$/, '')))
+  return [{ raw: to, abs }, ...names.map(f => ({ raw: `${into}/${f}`, abs: normalize(`${abs}/${f}`) }))]
+}
+
+// Reads something inside a shell a wrapper started: its variables and user
+// hold in there.
+type Unwrapped = ReturnType<typeof unwrap>
+function within<T>(r: Reader, u: Unwrapped, read: () => T): T {
+  const was = r.outer
+  r.outer = { vars: [...was.vars, ...u.vars], as: was.as ?? u.as, env: was.env || u.env }
+  try {
+    return read()
+  } finally {
+    r.outer = was
+  }
+}
+
 // Looks through assignments, shell keywords and WRAPPERS to the command
 // they run: its words, where it starts in them, the directory it runs in,
 // and `env`: true when what comes before it can change which git config the
@@ -1236,11 +1739,14 @@ function unwrap(
   words: readonly string[],
   dir: string,
   home: string | undefined,
-): { words: string[]; i: number; dir: string; env: boolean; vars: string[] } {
+): { words: string[]; i: number; dir: string; env: boolean; vars: string[]; as: string | null; raw?: string } {
   let ws = [...words]
   let i = 0
   let d = dir
   let env = false
+  // The wrapper that runs it as another user.
+  let as: string | null = null
+  let raw: string | undefined
   // The names assigned before the command, bare or through env.
   const vars: string[] = []
   for (let guard = 0; guard < 64 && i < ws.length; guard++) {
@@ -1255,11 +1761,17 @@ function unwrap(
     const spec = WRAPPERS[name]
     if (!spec) break
     if (name === 'env' || name === 'sudo' || name === 'doas') env = true
+    if (name === 'sudo' || name === 'doas') as ??= name
     let j = i + 1
     let split: string[] | null = null
     const take = (opt: string, value: string | undefined) => {
       if (value === undefined) return
-      if (spec.dir?.includes(opt)) d = resolvePath(d, expandDir(value, home), home)
+      if (spec.dir?.includes(opt)) {
+        raw = physical(raw ?? d, expandDir(value, home), home)
+        d = resolvePath(d, expandDir(value, home), home)
+      }
+      // `env -u HOME`: as good as setting it.
+      if (name === 'env' && (opt === '-u' || opt === '--unset')) vars.push(value)
       if (spec.split?.includes(opt)) split = splitCommands(value).flat()
     }
     j = readOptions(ws, j, spec, take, name === 'env')
@@ -1270,7 +1782,7 @@ function unwrap(
     }
     i = j + (spec.operands ?? 0)
   }
-  return { words: ws, i, dir: d, env, vars }
+  return { words: ws, i, dir: d, env, vars, as, ...(raw?.includes('..') ? { raw } : {}) }
 }
 
 // Reads a wrapper's options from word j; returns the first word after them.
@@ -1327,11 +1839,13 @@ function readOptions(
   return j
 }
 
-// The command string of `sh -c '<string>'` (and -lc, -ec, fish --command),
-// or undefined when the shell is not given one.
-function shellString(words: readonly string[], i: number): string | undefined {
+// What a shell is given to run: the command string of `sh -c '<string>'` (and
+// -lc, -ec, fish --command), or a script file; neither when it reads its input
+// (`| sh`, `bash -s -- x`).
+function shellGiven(words: readonly string[], i: number): { text?: string; script?: string } {
   let j = i + 1
   let hasC = false
+  let hasS = false
   while (j < words.length) {
     const o = words[j]!
     if (o === '--' || o === '-') {
@@ -1347,13 +1861,14 @@ function shellString(words: readonly string[], i: number): string | undefined {
     if ((o.startsWith('-') || o.startsWith('+')) && o.length > 1) {
       const flags = o.slice(1)
       if (flags.includes('c')) hasC = true
+      if (flags.includes('s')) hasS = true
       if (flags.includes('o') || flags.includes('O')) j++
       j++
       continue
     }
     break
   }
-  return hasC ? words[j] : undefined
+  return hasC ? { text: words[j] } : hasS ? {} : { script: words[j] }
 }
 
 // The git verb a list of words spells after a `git` word, or null.
@@ -1378,6 +1893,40 @@ function unreadableOp(kind: GitOp['kind'], cwd: string, text: string, why: strin
     op.isOpaque = true
     op.specs.push({ raw: text, abs: cwd, unreadable: why })
   }
+  return op
+}
+
+// A command that may push, or not: an alias or a program the guard could not
+// read.
+function maybePush(cwd: string, text: string, why: string): GitOp {
+  const op = unreadableOp('push', cwd, text, why)
+  op.push!.maybe = true
+  return op
+}
+
+// The steps besides `add` and `commit` that write the index or commit it:
+// `mv`, `update-index`, and `--continue` of a stopped merge, rebase,
+// cherry-pick, revert or am.
+function indexStep(sub: string, args: readonly string[], cwd: string, text: string, home: string | undefined): GitOp | null {
+  const op: GitOp = { kind: 'add', cwd, text, all: false, update: false, force: false, specs: [], isOpaque: false }
+  const paths = args.filter(w => !w.startsWith('-'))
+  if (['merge', 'rebase', 'cherry-pick', 'revert', 'am'].includes(sub)) {
+    return args.some(w => w === '--continue' || (sub === 'am' && /^(?:-r|--resolved)$/.test(w))) ? { ...op, kind: 'commit' } : null
+  }
+  let specs: Spec[] = []
+  if (sub === 'mv') {
+    if (paths.length < 2) return null
+    if (args.some(w => w === '-n' || w === '--dry-run')) op.dryRun = true
+    specs = placed(paths[paths.length - 1]!, paths.slice(0, -1), cwd, home)
+    op.moved = { from: paths.slice(0, -1).map(p => resolvePath(cwd, p, home)), to: specs[0]!.abs }
+  } else if (sub === 'update-index') {
+    // Marks on a file already there: they take nothing in.
+    if (args.some(w => /^--(?:no-)?(?:assume-unchanged|skip-worktree|refresh|really-refresh|force-remove|fsmonitor-valid)$/.test(w))) return null
+    if (args.some(w => w === '--stdin' || w === '--index-info')) specs = [{ raw: text, abs: cwd, unreadable: 'it takes paths from its input, which the guard cannot read' }]
+    // `--cacheinfo mode,object,path`, or its three words.
+    else specs = paths.map(w => w.replace(/^\d{6},[0-9a-f]+,/, '')).flatMap(w => placed(w, [], cwd, home))
+  } else return null
+  op.specs = specs.map(s => (hasExpansion(s.abs) ? { ...s, unreadable: 'a shell expansion the guard cannot read' } : s))
   return op
 }
 
@@ -1421,12 +1970,13 @@ function readCommand(
   strict: boolean,
   wrapped: string | null,
 ): string {
-  const u = unwrap(words, dir, homeNow(r))
+  const own = unwrap(words, dir, homeNow(r))
+  const u = { ...own, env: own.env || r.outer.env, vars: [...r.outer.vars, ...own.vars], as: own.as ?? r.outer.as }
   const head = u.words[u.i]
   if (head === undefined) {
     // Assignments alone set shell variables the commands after may see (an
     // exported one, HOME, does).
-    for (const v of u.vars) r.shellVars.add(v)
+    for (const v of own.vars) r.shellVars.add(v)
     return dir
   }
   const name = base(head)
@@ -1455,6 +2005,8 @@ function readCommand(
     // `+N` is a directory-stack entry (pushd; zsh's cd too).
     if (target !== undefined && /^\+\d+$/.test(target)) return UNKNOWN_STACK
     if (head === 'pushd' && (target === undefined || opts.includes('n'))) return UNKNOWN_STACK
+    // `cd -P a/..` walks links as the file system does, which the guard does not.
+    if (opts.includes('P') && target?.split('/').includes('..')) return UNKNOWN_PREV
     const to = target === undefined ? normalize(homeNow(r) ?? '$HOME') : resolvePath(dir, expandDir(target, homeNow(r)), homeNow(r))
     r.visited.push(to)
     return to
@@ -1465,7 +2017,7 @@ function readCommand(
   }
   if (isGit(head)) {
     const mark = r.ops.length
-    const sub = readGit(r, u.words, u.i, u.dir, depth, u.env, u.vars)
+    const sub = readGit(r, u.words, u.i, u.dir, depth, u.env, u.vars, u.as, u.raw)
     if (wrapped) {
       // xargs or find -exec supplies the subcommand itself (`xargs git`,
       // `-exec git {} ;`): nothing here says what git does. It asks.
@@ -1474,6 +2026,10 @@ function readCommand(
       }
       blindFrom(mark, wrapped)
     }
+    return dir
+  }
+  if (name === 'gh') {
+    readGh(r, u.words, u.i, u.dir, u.as, u.vars)
     return dir
   }
   if (name === 'xargs') {
@@ -1487,7 +2043,7 @@ function readCommand(
     const t: string | null = token
     const inner = t ? u.words.slice(j).map(w => (w.includes(t) ? w.split(t).join('${xargs}') : w)) : u.words.slice(j)
     const mark = r.ops.length
-    readCommand(r, inner, u.dir, depth, strict, 'xargs adds arguments the guard cannot read')
+    within(r, own, () => readCommand(r, inner, u.dir, depth, strict, 'xargs adds arguments the guard cannot read'))
     inUnknownRepo(r.ops.slice(mark), false, 'xargs runs git in a directory it reads, which the guard cannot name')
     return dir
   }
@@ -1498,7 +2054,7 @@ function readCommand(
       const end = u.words.findIndex((x, k) => k > j && (x === ';' || x === '+'))
       const stop = end < 0 ? u.words.length : end
       const mark = r.ops.length
-      readCommand(r, u.words.slice(j + 1, stop), u.dir, depth, strict, `find ${w} runs it on paths the guard cannot list`)
+      within(r, own, () => readCommand(r, u.words.slice(j + 1, stop), u.dir, depth, strict, `find ${w} runs it on paths the guard cannot list`))
       // -execdir and -okdir run it in each directory find reaches; -exec
       // with `git -C {}` or `cd {}`, in the one it names.
       inUnknownRepo(r.ops.slice(mark), w.endsWith('dir'), `find ${w} runs git in each directory it finds, which the guard cannot name`)
@@ -1507,23 +2063,31 @@ function readCommand(
     return dir
   }
   if (SHELLS.has(name)) {
-    const s = shellString(u.words, u.i)
+    const s = shellGiven(u.words, u.i).text
     if (s !== undefined) {
       const mark = r.ops.length
-      readLine(r, s, u.dir, depth + 1, false)
+      within(r, own, () => readLine(r, s, u.dir, depth + 1, false))
       if (wrapped) blindFrom(mark, wrapped)
+    } else {
+      r.beside = true // a script file, or commands from its input
+      if (mayPublish(rest, strict)) r.mayPush = true
     }
     return dir
   }
   if (name === 'eval') {
     const mark = r.ops.length
-    const after = readLine(r, u.words.slice(u.i + 1).join(' '), u.dir, depth + 1, false)
+    const after = within(r, own, () => readLine(r, u.words.slice(u.i + 1).join(' '), u.dir, depth + 1, false))
     if (wrapped) blindFrom(mark, wrapped)
     return after
   }
   // A command named by a shell expansion (`"$G" add .env`) may be git: with
   // a git verb anywhere among its arguments (after -C or -c too), it asks.
   if (hasExpansion(head)) {
+    // Only when the program's own name is unread: `$DIR/build.sh` is not git.
+    // Nor is a lone `$(…)` in text handed to another program (`strict`), which
+    // reads here as `$`: `-I "$(dirname "$M")"`.
+    if (hasExpansion(name)) r.beside = true
+    if (hasExpansion(name) && !(strict && name === '$')) r.mayPush = true
     const kind = rest
       .slice(1)
       .map(w => (w === 'subtree' ? 'push' : VERBS.get(w)))
@@ -1533,26 +2097,86 @@ function readCommand(
       return dir
     }
   }
+  if (COPIES.has(name) || TOUCHES.has(name)) {
+    const args = rest.slice(1)
+    const into = args.findIndex(w => /^(?:-t|--target-directory)/.test(w))
+    const paths = args.filter((w, k) => !w.startsWith('-') && k !== into + 1)
+    if (TOUCHES.has(name)) for (const w of args) w.startsWith('-') || noteWritten(r, u.dir, w)
+    else if (into >= 0) noteWritten(r, u.dir, args[into]!.includes('=') ? args[into]!.replace(/^[^=]*=/, '') : args[into + 1] ?? '', paths)
+    else if (args.filter(w => !w.startsWith('-')).length > 1) {
+      const all = args.filter(w => !w.startsWith('-'))
+      noteWritten(r, u.dir, all[all.length - 1]!, all.slice(0, -1))
+    }
+  }
   if (INERT.has(name)) return dir
+  if (!PLAIN.has(name)) r.beside = true
+  if (!PLAIN.has(name) && mayPublish(rest, strict)) r.mayPush = true
   // A command the reader does not know that runs git with a verb (`watch git
   // push`, `parallel git add ::: x`): it cannot tell what git gets.
   const why = `\`${name}\` runs git in a way the guard does not read`
   if (!strict) {
     const kind = mentioned(rest)
     if (kind) {
+      r.mayPush = true
       r.ops.push(unreadableOp(kind, u.dir, rest.join(' '), why))
       return dir
     }
   }
   // A quoted command line it hands on (`ssh host "git push"`).
-  for (const w of rest.slice(1)) {
+  for (const [k, w] of rest.entries()) {
+    if (k === 0) continue
+    // Text the program surely runs, not prose: `flock x -c "$CMD"`,
+    // `uv run bash -c "make release"`, `ssh host "$CMD"`.
+    const runs =
+      (/^-\w*c$/.test(rest[k - 1]!) && (name === 'flock' || SHELLS.has(base(rest[k - 2] ?? '')))) ||
+      (w.startsWith('$') && (name === 'watch' || (name === 'ssh' && k === rest.length - 1 && k > 1 && !rest[k - 1]!.startsWith('-'))))
+    const publishes = (c: string[]) => !INERT.has(c[0] ?? '') && !PLAIN.has(c[0] ?? '') && mayPublish(c, false)
+    if (runs && !PLAIN.has(name) && (w.startsWith('$') || splitCommands(w).some(publishes))) r.mayPush = true
     if (!/\s/.test(w)) continue
     const mark = r.ops.length
-    readLine(r, w, u.dir, depth + 1, true)
+    within(r, own, () => readLine(r, w, u.dir, depth + 1, true))
+    if (r.ops.length > mark) r.mayPush = true
     blindFrom(mark, why)
   }
   return dir
 }
+
+// `gh …`: the commands of it that push, or change what a later push does.
+// `gh repo create --push` publishes the current branch to a repository that
+// does not exist yet; `gh pr create` pushes the current branch when it is not
+// pushed (with --head it never does).
+function readGh(r: Reader, words: readonly string[], at: number, dir: string, as: string | null, vars: readonly string[]): void {
+  const args = words.slice(at + 1)
+  const pos = args.filter((w, k) => !w.startsWith('-') && !['-R', '--repo'].includes(args[k - 1] ?? ''))
+  const flag = (name: string) => args.some(a => a === name || (a.startsWith(`${name}=`) && a !== `${name}=false`))
+  const [group, verb] = pos
+  const text = `gh ${group} ${verb}`
+  const push = (t: Partial<PushTarget>) => {
+    const target: PushTarget = { remote: null, refspecs: ['HEAD'], sets: [], deleting: false, force: false, opaque: null, ...t }
+    if (as !== null) target.opaque ??= asOther(as)
+    const pushVar = [...vars, ...r.shellVars].find(v => PUSH_ENV.test(v))
+    if (pushVar !== undefined) target.opaque ??= envSet(pushVar)
+    r.ops.push({ kind: 'push', cwd: dir, text, all: false, update: false, force: false, specs: [], isOpaque: false, push: target })
+  }
+  if (group === 'repo' && (verb === 'create' || verb === 'new')) {
+    if (flag('--push') && !(flag('--private') && !flag('--public') && !flag('--internal'))) {
+      push({ refspecs: [], opaque: 'gh repo create --push publishes the current branch to a new repository' })
+    }
+    if (args.some(a => /^(?:--source|--remote|--clone|-s|-r|-c)/.test(a))) r.steps.dest ??= ghDest(verb)
+  } else if (group === 'repo' && ['fork', 'clone', 'rename'].includes(verb ?? '')) r.steps.dest ??= ghDest(verb!)
+  else if (group === 'repo' && verb === 'sync') r.steps.from.push({ remote: '*', merged: true })
+  else if (group === 'pr' && (verb === 'checkout' || verb === 'co')) {
+    r.steps.unseen ??= '`gh pr checkout` earlier in this line brings in commits the guard cannot see before it runs, so it cannot tell what this push sends'
+  } else if (group === 'pr' && (verb === 'create' || verb === 'new') && !args.some(a => /^(?:--head|-H)/.test(a)) && !flag('--help')) {
+    push({ gh: true })
+  }
+}
+const ghDest = (verb: string) =>
+  `\`gh repo ${verb}\` earlier in this line changes the remotes, so the guard cannot tell where this push goes`
+const asOther = (as: string) =>
+  `\`${as}\` runs this push with another user or environment, whose git settings the guard cannot read, so it cannot tell where or what it sends`
+const envSet = (name: string) =>
+  `\`${name}\` is set for this push, which changes the git config it reads, so the guard cannot tell where or what it sends`
 
 // `git …` from words[i] (the git word), run from `dir`.
 // `env`: what came before git can change the config it reads (unwrap);
@@ -1565,10 +2189,13 @@ function readGit(
   depth: number,
   env = false,
   vars: readonly string[] = [],
+  as: string | null = null,
+  rawDir?: string,
 ): string {
   const home = homeNow(r)
   const at = (n: number): string => words[n] ?? ''
   let gitDir = dir
+  let raw = rawDir ?? dir
   // Config this command sets for itself (`-c k=v`, `--config-env k=V`,
   // `--config-env=k=V`), as `<option> <key>`: git reads it, `git config`
   // in guard.tsx does not.
@@ -1586,6 +2213,7 @@ function readGit(
     const w = at(i)
     const opt = w.split('=')[0]!
     if (w === '-C') {
+      raw = physical(raw, expandDir(words[i + 1] ?? '.', home), home)
       gitDir = resolvePath(gitDir, expandDir(words[i + 1] ?? '.', home), home)
       i += 2
     } else if (w === '-c' || w === '--config-env') {
@@ -1609,6 +2237,8 @@ function readGit(
   }
   const sub = at(i)
   const text = ['git', ...words.slice(i)].join(' ')
+  // The folder as written, for the ops below, when a link may land it elsewhere.
+  const place = raw.split('/').includes('..') && !hasExpansion(raw) ? { rawCwd: raw } : {}
   const shellVars = [...r.shellVars]
   const pushVar = [...vars, ...shellVars].find(v => PUSH_ENV.test(v))
   const treeVar = [...vars, ...shellVars].find(v => TREE_ENV.test(v))
@@ -1623,14 +2253,25 @@ function readGit(
     if (override !== undefined) {
       t.opaque = `\`${override}\` sets git config for this push only, which can change where or what it sends, and the guard cannot check it`
     } else if (pushVar !== undefined) {
-      t.opaque = `\`${pushVar}\` is set for this push, which changes the git config it reads, so the guard cannot tell where or what it sends`
+      t.opaque = envSet(pushVar)
+    } else if (as !== null) {
+      t.opaque = asOther(as)
     } else if (elsewhere !== null) {
       t.opaque = `\`${elsewhere}\` points this push at another repository's config, so the guard cannot tell where or what it sends`
     }
   }
+  // Another repository, work tree or index than the one guard.tsx reads the
+  // status of: what it stages or commits cannot be listed.
+  const elsewhereSave = (op: GitOp) => {
+    const other = tree ?? treeVar
+    if (other === undefined || other === null) return
+    op.isOpaque = true
+    op.specs.push({ raw: text, abs: gitDir, unreadable: `\`${other}\` points git at another repository, work tree or index than the guard reads` })
+  }
   // Expansions as the subcommand (`git "$@"`, `git $CMD -f .env`): it may
   // be any verb, a push included. It asks.
   if (hasExpansion(sub)) {
+    r.mayPush = true
     r.ops.push(unreadableOp('push', gitDir, text, `\`${sub}\` is a shell expansion that may be any git command`))
     return sub
   }
@@ -1643,44 +2284,66 @@ function readGit(
       if (['-P', '--prefix', '-m', '--message', '-b', '--branch', '--onto'].includes(w)) j++
       else if (!w.startsWith('-')) pos.push(w)
     }
-    if (pos[0] !== 'push') return sub
+    if (pos[0] !== 'push') {
+      noteStep(r.steps, sub, words.slice(i + 1))
+      if (pos.some(hasExpansion)) r.mayPush = true
+      return sub
+    }
     const t: PushTarget = { remote: pos[1] ?? null, refspecs: [], sets: [], deleting: false, force: false, opaque: null }
     const unread = pos.slice(1).find(hasExpansion)
     if (unread !== undefined) t.opaque = `the push target \`${unread}\` is a shell expansion`
     else if (t.remote === null) t.opaque = 'git subtree push names no remote the guard can read'
     else t.blind = 'git subtree push publishes commits split out of a folder, which the guard cannot list'
     overridden(t)
-    r.ops.push({ kind: 'push', cwd: gitDir, text, all: false, update: false, force: false, specs: [], isOpaque: false, push: t })
+    r.ops.push({ kind: 'push', cwd: gitDir, text, all: false, update: false, force: false, specs: [], isOpaque: false, push: t, ...place })
     return sub
   }
   const kind = VERBS.get(sub) ?? null
   if (!kind) {
-    if (sub === '' || GIT_COMMANDS.has(sub) || !ALIAS_NAME.test(sub)) return sub
+    if (sub === '') return sub
+    if (GIT_COMMANDS.has(sub) || !ALIAS_NAME.test(sub)) {
+      const saved = indexStep(sub, words.slice(i + 1), gitDir, text, home)
+      if (saved) {
+        elsewhereSave(saved)
+        r.ops.push({ ...saved, ...place })
+      }
+      noteStep(r.steps, sub, words.slice(i + 1))
+      if (!isLocal(sub, words.slice(i + 1))) {
+        r.mayPush = true
+        // `git {}`, or text that only looks like a command, names none.
+        if (ALIAS_NAME.test(sub)) r.ops.push({ ...unreadableOp('push', gitDir, text, `\`git ${sub}\` may send commits or run a command that does, and the guard cannot tell`), ...place })
+      }
+      return sub
+    }
     // Not a git command: an alias, or a `git-<name>` program.
     const why = `\`git ${sub}\` is not a git command the guard knows, and it could not read what the alias runs`
     if (depth >= MAX_DEPTH) {
-      r.ops.push(unreadableOp('commit', gitDir, text, why))
+      r.mayPush = true
+      r.ops.push(maybePush(gitDir, text, why))
       return sub
     }
     if (configKeys.length || elsewhere || env || shellVars.some(v => /^(?:GIT_\w*|HOME|XDG_CONFIG_HOME)$/.test(v))) {
       // Config set on the command line, another git dir, or an environment
       // that changes which config git reads: guard.tsx's read of the alias
       // would not be what git sees.
+      r.mayPush = true
       r.ops.push(
-        unreadableOp('commit', gitDir, text, `\`git ${sub}\` runs with config the guard cannot read, so it cannot tell what it does`),
+        maybePush(gitDir, text, `\`git ${sub}\` runs with config the guard cannot read, so it cannot tell what it does`),
       )
       return sub
     }
     const key = aliasKey(gitDir, sub)
     if (!r.aliases.has(key)) {
-      r.ops.push({ ...unreadableOp('commit', gitDir, text, why), alias: sub })
+      r.mayPush = true
+      r.ops.push({ ...maybePush(gitDir, text, why), alias: sub })
       return sub
     }
     const value = r.aliases.get(key)
     if (value === null || value === undefined) {
       // Not an alias: git runs a `git-<name>` program from PATH, which can do
       // anything. It asks.
-      r.ops.push(unreadableOp('commit', gitDir, text, `\`git ${sub}\` runs a program outside git, so the guard cannot tell what it does`))
+      r.mayPush = true
+      r.ops.push(maybePush(gitDir, text, `\`git ${sub}\` runs a program outside git, so the guard cannot tell what it does`))
       return sub
     }
     const mark = r.ops.length
@@ -1704,7 +2367,8 @@ function readGit(
       const body = [value.slice(1), ...args].join(' ')
       readLine(r, body, gitDir, depth + 1, false)
       if (known !== null && known !== gitDir) readLine(r, body, known, depth + 1, false)
-      if (r.ops.length === mark && !readOnlyGit(body)) r.ops.push(unreadableOp('commit', gitDir, text, why))
+      if (r.ops.length === mark && !readOnlyGit(body)) r.ops.push(maybePush(gitDir, text, why))
+      if (r.ops.length > mark) r.mayPush = true
       for (const op of r.ops.slice(mark)) blind(op, why)
       if (known === null) {
         const lost = `\`git ${sub}\` is a shell alias that runs from the top of the work tree, which the guard could not find, so it cannot tell which repository the alias works in`
@@ -1716,7 +2380,7 @@ function readGit(
       return sub
     }
     const expanded = ['git', ...words.slice(gitAt + 1, i), ...splitCommands(value).flat(), ...words.slice(i + 1)]
-    return readGit(r, expanded, 0, dir, depth + 1, env, vars)
+    return readGit(r, expanded, 0, dir, depth + 1, env, vars, as, rawDir)
   }
   const op: GitOp = {
     kind,
@@ -1727,6 +2391,7 @@ function readGit(
     force: false,
     specs: [],
     isOpaque: false,
+    ...place,
   }
   if (kind === 'push') {
     op.push = parsePushTarget(words, i + 1)
@@ -1816,17 +2481,7 @@ function readGit(
     op.specs.push({ raw: w, abs })
   }
   if ((dryRun && !editMode) || (kind === 'commit' && statusFormat)) op.dryRun = true
-  // Another repository, work tree or index than the one guard.tsx reads the
-  // status of: what it stages or commits cannot be listed. It asks.
-  const elsewhereTree = tree ?? treeVar
-  if (elsewhereTree !== undefined && elsewhereTree !== null) {
-    op.isOpaque = true
-    op.specs.push({
-      raw: text,
-      abs: gitDir,
-      unreadable: `\`${elsewhereTree}\` points git at another repository, work tree or index than the guard reads`,
-    })
-  }
+  elsewhereSave(op)
   // A glob with -f can stage ignored files, which status does not list.
   if (op.force) {
     for (const s of op.specs) {
@@ -1868,6 +2523,7 @@ export function parsePushTarget(words: readonly string[], from: number): PushTar
       }
       const on = !o.negated
       const value = o.takes && on && o.value === undefined ? words[++j] : o.value
+      if (o.name === 'recurse-submodules') t.recurse = on ? value ?? '' : 'no'
       if (o.name in setOf) {
         const set = setOf[o.name as keyof typeof setOf]
         if (on) sets.add(set)
@@ -1912,6 +2568,9 @@ export function parsePushTarget(words: readonly string[], from: number): PushTar
   if (unread !== undefined) t.opaque = `the push target \`${unread}\` is a shell expansion`
   return t
 }
+
+// The source part of a refspec as written (`+src:dst`).
+const sourceOf = (spec: string): string => spec.replace(/^\+/, '').split(':')[0] ?? ''
 
 // What a push would publish, as a `git log` revision range, or why the guard
 // cannot tell (ask), or why it publishes nothing to a public repo (pass).
@@ -2035,6 +2694,53 @@ export const pushRemoteName = (t: PushTarget, defaultRemote: string | null): str
 export const needsPushConfig = (t: PushTarget): boolean =>
   !t.opaque && !t.blind && !t.deleting && !t.refspecs.length && !t.sets.length
 
+// The one remote a repository has, or null (none, or several: git's `origin`).
+export function onlyRemote(remotes: string): string | null {
+  const names = [...remotePushUrls(remotes).keys()]
+  return names.length === 1 ? names[0]! : null
+}
+
+// Whether a push sends something a fetch before it can move: a ref set, or a
+// source that is a remote's branch or FETCH_HEAD.
+export function sendsFetched(t: PushTarget, remotes: string): boolean {
+  const names = new Set(remotePushUrls(remotes).keys())
+  return (
+    t.sets.length > 0 ||
+    t.refspecs.some(s => {
+      const src = sourceOf(s)
+      return /_HEAD|^refs\/remotes\//.test(src) || (src.includes('/') && names.has(src.split('/')[0]!))
+    })
+  )
+}
+
+// Whether a push sends submodules: `given` as --recurse-submodules says, else
+// `push.recurseSubmodules`, else `submodule.recurse`; never where none is set
+// up. `config`: `git config --get-regexp` lines, `<key> <value>`.
+export function sendsSubmodules(given: string | undefined, config: string): boolean {
+  const lines = config.split('\n').filter(Boolean).map(l => {
+    const at = l.indexOf(' ')
+    return at < 0 ? ([l, 'true'] as const) : ([l.slice(0, at), l.slice(at + 1).trim()] as const)
+  })
+  if (!lines.some(([k]) => /^submodule\..*\.(?:url|active)$/.test(k))) return false
+  const last = (key: string) => lines.filter(([k]) => k === key).pop()?.[1]
+  const mode = given ?? last('push.recursesubmodules') ?? (/^(?:|true|yes|on|1)$/i.test(last('submodule.recurse') ?? 'false') ? 'on-demand' : 'no')
+  return !/^(?:no|check|false|off|0)$/i.test(mode)
+}
+
+// The push a command text spells when the reader itself failed, or null.
+// The push in a command whose check failed before anything was judged, or null.
+// `seen`: one was already read from it. A command that cannot be read at all
+// counts as one when it names git or gh.
+export function lostPush(command: string, seen = false): GitOp | null {
+  const lost = unreadableOp('push', '/', command.trim(), 'the guard failed while reading this command')
+  if (seen) return lost
+  try {
+    return parseGitOps(command, '/').some(op => op.push && !op.dryRun) ? lost : null
+  } catch {
+    return /\b(?:git|gh)\b/.test(command) ? lost : null
+  }
+}
+
 // Source revisions for `git log` from a list of refspecs, with where each
 // goes, or why the guard cannot resolve them. `where` names the list in the
 // why.
@@ -2149,7 +2855,7 @@ export const sourceDestination = (dst: string, srcRef: string | null): string =>
 // True when a destination is a full ref outside refs/heads/ (a tag, or any
 // other ref): it has no remote-tracking ref, so what such a push leaves out
 // is every tracking ref of the remote (`--remotes=<remote>`), as a ref set's
-// is, and guard.tsx reads each of them live (trackingStale).
+// is, and guard.tsx reads each of them live (readTracking).
 export const unbasedDestination = (to: string): boolean => to.startsWith('refs/') && !to.startsWith('refs/heads/')
 
 // `defaultRemote`: where a bare `git push` goes from this branch
@@ -2164,10 +2870,11 @@ export function pushPlan(
   seen: Visibility = UNCONFIRMED,
   cfg: GuardConfig = GUARD,
 ): PushPlan {
-  if (t.opaque) return { kind: 'opaque', why: t.opaque }
-  if (t.deleting) return { kind: 'none', why: 'a delete publishes nothing' }
   const remote = pushRemoteName(t, defaultRemote)
   const urls = remotePushUrls(remotes).get(remote)
+  if (t.maybe && !publicRemotes(remotes, seen).length) return { kind: 'none', why: 'no remote here is public' }
+  if (t.opaque) return { kind: 'opaque', why: t.opaque }
+  if (t.deleting) return { kind: 'none', why: 'a delete publishes nothing' }
   if (urls === undefined) {
     // Not a named remote: a URL or path as written.
     if (!isPublic(remote, seen)) return { kind: 'none', why: `${remote} is not a public repo` }
@@ -2265,7 +2972,7 @@ export function liveCheck(
   reads: readonly LiveRead[],
   here: ReadonlySet<string>,
   unchecked: ReadonlySet<string> = new Set(),
-): { stale: Stale[] } | { why: string } {
+): { stale: Stale[] } | { why: string; verified?: true } {
   const stale: Stale[] = []
   for (const r of reads) {
     const name = r.base.replace(/^refs\/remotes\/[^/]+\//, '')
@@ -2291,6 +2998,7 @@ export function liveCheck(
     if (!here.has(oid)) {
       return {
         why: `the remote's ${name} is now at ${oid.slice(0, 12)}, which this clone does not have, so the guard cannot tell what the push republishes (fetch first)`,
+        verified: true,
       }
     }
     stale.push({ base: r.base, oid })
@@ -2394,23 +3102,28 @@ export function liveSource(
   return there.length ? said.get(there[0]!)! : null
 }
 
-// The publish range measured against the live remote: stale tracking refs
-// are left out of `--remotes` and their live commits excluded instead.
-// Accepted residual: only the destination branches are read live, so a
-// stale tracking ref for another branch of the remote can still hide commits
-// through `--remotes=<remote>`. (A ref set, --all/--branches/--mirror/--tags,
-// and a tag or other ref outside refs/heads/ named by refspec read every
-// tracking ref live: guard.tsx trackingStale.)
-export function liveRange(plan: Extract<PushPlan, { kind: 'revs' }>, stale: readonly Stale[]): string[] {
-  if (!stale.length) return plan.revs
-  const at = plan.revs.indexOf('--not')
-  return [
-    ...plan.revs.slice(0, at),
-    '--not',
-    ...stale.flatMap(s => (s.oid === null ? [] : [s.oid])),
-    ...stale.map(s => `--exclude=${s.base.slice('refs/remotes/'.length)}`),
-    `--remotes=${plan.remote}`,
-  ]
+// The commits a remote is known to hold now, from every tracking ref of it
+// read live: a tracking ref's own commit when each push URL still has exactly
+// that, else the live one when this clone has it (`here`). null: every
+// tracking ref is what the remote has, so `--remotes=<remote>` (its symbolic
+// HEAD too) leaves out nothing else.
+export function heldNow(reads: readonly LiveRead[], here: ReadonlySet<string>): string[] | null {
+  const held = new Set<string>()
+  let fresh = true
+  for (const r of reads) {
+    const [oid, ...more] = [...new Set(r.live)]
+    const same = more.length === 0 && typeof oid === 'string'
+    if (!same || oid !== r.tracking) fresh = false
+    if (same && (oid === r.tracking || here.has(oid))) held.add(oid)
+  }
+  return fresh ? null : [...held]
+}
+
+// The publish range with only those commits left out.
+export function heldRange(revs: readonly string[], held: readonly string[] | null): string[] {
+  if (held === null) return [...revs]
+  const srcs = revs.slice(0, revs.indexOf('--not'))
+  return held.length ? [...srcs, '--not', ...held] : srcs
 }
 
 // ---------------------------------------------------------------------------
@@ -2420,13 +3133,17 @@ export function liveRange(plan: Extract<PushPlan, { kind: 'revs' }>, stale: read
 export type RepoFacts = {
   root: string // absolute repo root (`git rev-parse --show-toplevel`)
   remotes: string // `git remote -v`
-  status: string | null // `git status --porcelain=v1 -z --untracked-files=all`
+  status: string | null // `git status --porcelain=v1 -z --untracked-files=all`; null: failed or cut
   // add -f only: the ignored files its pathspecs match, repo-relative and
   // NUL-separated (`git ls-files -z --others --ignored --exclude-standard
   // --full-name`), which status does not list. null or absent on a forced
   // add: the listing failed, so the paths shown may be incomplete (ask).
   ignored?: string | null
-  pushPaths: string[] | null // files changed in the commits this push publishes
+  // files changed in the commits this push publishes; when the plan is opaque,
+  // in every branch and tag here not pushed yet
+  pushPaths: string[] | null
+  // push: the addresses and branches it goes to.
+  to?: string
   knownWorkSlugs: string[] | null // folders under newWorkFolders.root in the base tree
   // push: a destination whose committed tree could not be read, so whether a
   // docs/work/<slug>/ the push carries is new is unknown (asks).
@@ -2455,6 +3172,21 @@ export function parsePorcelainZ(out: string): StatusEntry[] {
   return entries
 }
 
+// Every name in a status, the old one of a rename or copy too, staged (x) or in
+// the working tree (y). Only for what is in sight (sawPrivate): what an op
+// takes in is read from parsePorcelainZ.
+function statusNames(out: string): string[] {
+  const parts = out.split('\0')
+  const names: string[] = []
+  for (let i = 0; i < parts.length; i++) {
+    const e = parts[i]!
+    if (e.length < 4) continue
+    names.push(e.slice(3))
+    if (/[RC]/.test(e.slice(0, 2))) names.push(parts[++i] ?? '')
+  }
+  return names
+}
+
 // The public remote URLs, or [] when the repo has none. With nothing seen,
 // every URL GitHub would be asked about.
 export function publicRemotes(remotes: string, seen: Visibility = UNCONFIRMED): string[] {
@@ -2470,7 +3202,8 @@ export function publicRemotes(remotes: string, seen: Visibility = UNCONFIRMED): 
 // Assessment
 // ---------------------------------------------------------------------------
 
-export type Hit = { path: string; reason: string }
+// `unsure`: the guard could not tell, rather than found a private path.
+export type Hit = { path: string; reason: string; unsure?: true }
 
 export type Finding = {
   op: GitOp
@@ -2479,8 +3212,16 @@ export type Finding = {
   // 'git': judged with the repo's facts; 'text': from the command text alone.
   mode: 'git' | 'text'
   hits: Hit[]
+  // What the push sends was not read: a private path it names is one found in
+  // a commit here that is not pushed yet.
+  looked?: true
+  // The repository, its remotes and the branches it goes to, as read.
+  where?: string
   // How many paths the op would stage, commit or push (git mode).
   touched: number
+  // Private files seen while judging an add or commit, whether or not it takes
+  // them in (sawPrivate).
+  saw?: string[]
   remote?: string
   // GitHub did not say `remote` is public (the guard could not ask): the
   // words say so, not "public".
@@ -2510,10 +3251,10 @@ function textHits(
   const hits: Hit[] = []
   // A push target the reader cannot read: ask, never pass unread.
   const unreadPush = op.push?.opaque ?? op.push?.blind
-  if (unreadPush) hits.push({ path: op.text, reason: unreadPush })
-  for (const s of op.specs) {
+  if (unreadPush) hits.push({ path: op.text, reason: unreadPush, unsure: true })
+  for (const s of [...op.specs, ...(op.wrote ?? [])]) {
     if (s.unreadable) {
-      hits.push({ path: s.raw, reason: s.unreadable })
+      hits.push({ path: s.raw, reason: s.unreadable, unsure: true })
       continue
     }
     if (s.raw.startsWith(cfg.notesPrefix)) {
@@ -2535,12 +3276,12 @@ function textHits(
   return hits
 }
 
-// True when the op is a forced add that can stage ignored files: -f with
-// -A, or with pathspecs (read or opaque, e.g. --pathspec-from-file) and not
+// True when the op can stage ignored files: an add from another tree than
+// the one read (isElsewhere), or a forced one: -f with -A, or with pathspecs (read or opaque, e.g. --pathspec-from-file) and not
 // -u alone (-u stages nothing untracked). guard.tsx lists the ignored files
 // exactly then, from the repo root when the pathspecs are opaque.
 export const stagesIgnored = (op: GitOp): boolean =>
-  op.kind === 'add' && op.force && (op.all || (!op.update && (op.specs.length > 0 || op.isOpaque)))
+  op.kind === 'add' && (op.force || op.isElsewhere === true) && (op.all || (!op.update && (op.specs.length > 0 || op.isOpaque)))
 
 // What the op would stage, commit or push, repo-relative.
 export function touchedPaths(op: GitOp, facts: RepoFacts): string[] | null {
@@ -2557,10 +3298,10 @@ export function touchedPaths(op: GitOp, facts: RepoFacts): string[] | null {
       .filter(e => (specs.length ? matches(e.path) : true))
       .map(e => e.path)
     // -f also stages the ignored files its pathspecs match. git matched them
-    // already; -u alone stages nothing untracked, ignored or not.
+    // already (not for isElsewhere, whose list is every private one); -u alone stages nothing untracked, ignored or not.
     if (stagesIgnored(op) && facts.ignored) {
       const seen = new Set(listed)
-      for (const p of facts.ignored.split('\0')) if (p && !seen.has(p)) seen.add(p)
+      for (const p of facts.ignored.split('\0')) if (p && (op.force || !specs.length || matches(p))) seen.add(p)
       return [...seen]
     }
     return listed
@@ -2577,8 +3318,31 @@ export function touchedPaths(op: GitOp, facts: RepoFacts): string[] | null {
 
 const notesOf = (vault: VaultFacts): Pick<Finding, 'notes'> => (vault.notes ? { notes: vault.notes } : {})
 
-// Judges one op. `facts` null: no process access (or git failed): text mode,
-// with `textVault` as the session project's kivna/vault.json says.
+// Every private file in sight of an add or commit: in the status, in the
+// ignored listing, written earlier in the line, or named by the command in a
+// repository the guard cannot name. It does not argue which of them the op
+// leaves out (a link, another index, a patch, letter case).
+function sawPrivate(op: GitOp, facts: RepoFacts | null, home: string | undefined, cfg: GuardConfig): string[] {
+  if (op.kind === 'push') return []
+  if (op.unknownRepo || !facts) return op.specs.map(s => s.raw).filter(p => privateReason(p, null, cfg) !== undefined)
+  if (!publicRemotes(facts.remotes, facts.visibility).length) return []
+  const vault = usableVault(facts.vault ?? NO_VAULT, facts.root, home)
+  const slugs = facts.vaultWorkNotes && facts.knownWorkSlugs ? new Set(facts.knownWorkSlugs) : null
+  const seen = [
+    ...statusNames(facts.status ?? ''),
+    ...(facts.ignored ?? '').split('\0'),
+    ...(op.written ?? []).map(s => rel(s.abs, facts.root) ?? normalize(s.raw)),
+  ]
+  return [...new Set(seen)].filter(
+    p =>
+      p !== '' &&
+      (privateReason(p, slugs, cfg, vault.privatePaths) !== undefined ||
+        inVault(`${facts.root}/${p}`, home, vault) ||
+        ((facts.workBaseUnknown === true || (facts.vaultWorkNotes === true && !slugs)) && workSlug(p, cfg) !== undefined)),
+  )
+}
+
+// Judges one op, and keeps what private files it saw on the way.
 export function assess(
   op: GitOp,
   facts: RepoFacts | null,
@@ -2586,10 +3350,24 @@ export function assess(
   cfg: GuardConfig = GUARD,
   textVault: VaultFacts = NO_VAULT,
 ): Finding {
+  const finding = judge(op, facts, home, cfg, textVault)
+  const saw = sawPrivate(op, facts, home, cfg)
+  return saw.length ? { ...finding, saw } : finding
+}
+
+// Judges one op. `facts` null: no process access (or git failed): text mode,
+// with `textVault` as the session project's kivna/vault.json says.
+function judge(
+  op: GitOp,
+  facts: RepoFacts | null,
+  home: string | undefined,
+  cfg: GuardConfig,
+  textVault: VaultFacts,
+): Finding {
   // Git runs in a repository the guard cannot name: whatever the caller's
   // repo is, it cannot tell where this goes. It asks.
   if (op.unknownRepo) {
-    const hits = [{ path: op.text, reason: op.unknownRepo }]
+    const hits: Hit[] = [{ path: op.text, reason: op.unknownRepo, unsure: true }]
     return { op, verdict: 'ask', mode: facts ? 'git' : 'text', hits, touched: 0, unresolved: true }
   }
   // A dry run stages, commits or sends nothing, when the guard read all of
@@ -2607,6 +3385,10 @@ export function assess(
     return { op, verdict: hits.length ? 'ask' : 'pass', mode: 'text', hits, touched: 0, ...notesOf(v) }
   }
   const vault = usableVault(facts.vault ?? NO_VAULT, facts.root, home)
+  const inRepo = (p: string, slugs: ReadonlySet<string> | null) =>
+    privateReason(p, slugs, cfg, vault.privatePaths) ??
+    // A vault kept inside the repo is private at a push as it is by name.
+    (inVault(`${facts.root}/${p}`, home, vault) ? 'inside the private vault' : undefined)
   const pass: Finding = { op, verdict: 'pass', mode: 'git', hits: [], touched: 0 }
   const remotes = publicRemotes(facts.remotes, facts.visibility)
   const named = remotes.find(u => facts.visibility.get(u) === 'public') ?? remotes[0]
@@ -2615,20 +3397,29 @@ export function assess(
     // A push is judged by where it goes, not by the repo's other remotes.
     if (plan.kind === 'none') return pass
     if (plan.kind === 'opaque') {
-      const hits = [{ path: op.text, reason: plan.why }]
+      const hits: Hit[] = textHits({ ...op, push: undefined }, facts.root, null, home, cfg, vault)
+      for (const p of facts.pushPaths ?? []) {
+        const why = inRepo(p, null)
+        if (why && !hits.some(h => h.path === p)) hits.push({ path: p, reason: `${why}; in a commit here that is not pushed yet` })
+      }
+      const looked = hits.length ? { looked: true as const } : {}
+      hits.push({ path: op.text, reason: plan.why, unsure: true })
       // Where this push goes, as resolved; never another remote of the repo.
-      if (!plan.urls?.length) return { op, verdict: 'ask', mode: 'git', hits, touched: 0, unresolved: true }
+      if (!plan.urls?.length) return { op, verdict: 'ask', mode: 'git', hits, touched: 0, unresolved: true, ...looked }
       const where = plan.urls.find(u => facts.visibility.get(u) === 'public') ?? plan.urls[0]
-      return { op, verdict: 'ask', mode: 'git', hits, touched: 0, remote: where, ...unsure(where, facts.visibility) }
+      return { op, verdict: 'ask', mode: 'git', hits, touched: 0, remote: where, ...unsure(where, facts.visibility), ...looked }
     }
   } else if (!remotes.length) return pass
   const slugs = facts.vaultWorkNotes && facts.knownWorkSlugs ? new Set(facts.knownWorkSlugs) : null
   const hits = [...textHits(op, facts.root, slugs, home, cfg, vault), ...vault.unusable]
   const listed = touchedPaths(op, facts)
   const touched = listed ?? []
+  // A path it could not read stands for the whole tree: what the sweep shows
+  // may not be in it.
+  const swept = op.kind !== 'push' && op.specs.some(s => s.unreadable)
   for (const p of touched) {
-    const why = privateReason(p, slugs, cfg, vault.privatePaths)
-    if (why && !hits.some(h => h.path === p)) hits.push({ path: p, reason: why })
+    const why = inRepo(p, slugs)
+    if (why && !hits.some(h => h.path === p)) hits.push({ path: p, reason: why, ...(swept ? { unsure: true as const } : {}) })
   }
   // A push destination whose committed tree was not read, or a forced push
   // (the remote may not hold what its tracking refs last saw): a work folder
@@ -2640,6 +3431,7 @@ export function assess(
         hits.push({
           path: p,
           reason: `${cfg.newWorkFolders.root}${slug}/: the guard could not read what the destination branch already has, so it cannot tell whether this work folder is new`,
+          unsure: true,
         })
       }
     }
@@ -2653,8 +3445,10 @@ export function assess(
       ? INCOMPLETE_IGNORED
       : plan?.kind === 'revs' && listed === null
         ? PUSH_UNLISTED
-        : undefined
-  if (incomplete) hits.push({ path: op.text, reason: incomplete })
+        : op.kind !== 'push' && facts.status === null
+          ? STATUS_UNREAD
+          : undefined
+  if (incomplete) hits.push({ path: op.text, reason: incomplete, unsure: true })
   const remote = plan?.kind === 'revs' ? plan.url : named
   return {
     op,
@@ -2669,6 +3463,32 @@ export function assess(
   }
 }
 
+// Whether an asking finding names a real private path.
+export const foundPrivate = (findings: readonly Finding[]): boolean =>
+  findings.some(f => f.verdict === 'ask' && f.hits.some(h => !couldNotTell(h)))
+
+// The guard could not tell about this one (against: it found a private path).
+const couldNotTell = (h: Hit): boolean =>
+  h.unsure === true || [VAULT_UNREADABLE, VAULT_TOO_WIDE, VAULT_SETTING_UNUSABLE].includes(h.reason)
+
+// Whether a finding opens the question. A push always does, and so does an add
+// or commit that takes in a private path. One the guard only could not read
+// stays on this computer and does not, unless the same line (`ops`: all of its
+// git steps) also pushes, or runs something that may, or runs a program the
+// guard does not know and any step of it (`all`: every finding of the line)
+// saw a private file, or takes one in.
+export const opensQuestion = (f: Finding, ops: readonly GitOp[], all: readonly Finding[]): boolean =>
+  f.verdict === 'ask' &&
+  (f.op.kind === 'push' || f.op.mayPush === true || ops.some(o => o.kind === 'push') || f.hits.some(h => !couldNotTell(h)) ||
+    (f.op.beside === true && all.some(o => o.saw !== undefined || o.hits.some(h => !couldNotTell(h)))))
+
+// The findings that open the question, each with the private files the whole
+// line saw.
+export function toAsk(ops: readonly GitOp[], all: readonly Finding[]): Finding[] {
+  const saw = [...new Set(all.flatMap(f => f.saw ?? []))]
+  return all.filter(f => opensQuestion(f, ops, all)).map(f => (saw.length && f.op.kind !== 'push' ? { ...f, saw } : f))
+}
+
 // A remote GitHub did not say is public: `unconfirmed`, and `slow` when
 // GitHub did not answer in time.
 function unsure(remote: string | undefined, seen: Visibility): Pick<Finding, 'unconfirmed' | 'slow'> {
@@ -2681,8 +3501,11 @@ function unsure(remote: string | undefined, seen: Visibility): Pick<Finding, 'un
 export const PUSH_UNLISTED =
   'the guard could not list the files this push publishes, so the paths shown may be incomplete'
 
+export const STATUS_UNREAD =
+  'the guard could not read which files are changed here, so the paths shown may be incomplete'
+
 export const INCOMPLETE_IGNORED =
-  'the guard could not list the ignored files -f would stage, so the paths shown may be incomplete'
+  'the guard could not list the ignored files this may stage, so the paths shown may be incomplete'
 
 // ---------------------------------------------------------------------------
 // The dialog's words and the decision
@@ -2690,14 +3513,19 @@ export const INCOMPLETE_IGNORED =
 
 export const SAFE = "Don't run it"
 export const RUN = 'Run it'
-export const HEADER = 'Private path' // the ask chip: 12 characters at most
+// The ask chip, 12 characters at most: a private path it found, or a command
+// it could not read to the end.
+export const header = (findings: readonly Finding[]): string => (foundPrivate(findings) ? 'Private path' : "Can't tell")
 
 const VERB = { add: 'stage', commit: 'commit', push: 'push' } as const
+
+// Text for the screen, the log or Claude, with no user or password of a URL.
+export const scrub = (text: string): string => text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s'"`]+@/gi, '$1')
 
 export function shortRemote(url: string | undefined): string {
   if (!url) return 'a public repo'
   const repo = githubRepo(url)
-  return repo ? `github.com/${repo}` : url
+  return repo ? `github.com/${repo}` : scrub(url)
 }
 
 // Where the op goes, in words: "public github.com/o/r", or, when GitHub did
@@ -2714,27 +3542,50 @@ export function toward(findings: readonly Finding[]): string {
     : `public ${shortRemote(f.remote)}`
 }
 
+// "30 s", "5 minutes".
+export const waitText = (ms: number): string => (ms % 60_000 === 0 ? `${ms / 60_000} minutes` : `${Math.round(ms / 1000)} s`)
+
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
 export function allHits(findings: readonly Finding[]): Hit[] {
   const seen = new Map<string, Hit>()
-  for (const f of findings) for (const h of f.hits) if (!seen.has(h.path)) seen.set(h.path, h)
+  for (const f of findings) {
+    for (const h of f.hits) if (!seen.has(h.path)) seen.set(h.path, { ...h, path: scrub(h.path), reason: scrub(h.reason) })
+  }
   return [...seen.values()]
 }
 
-// The dialog question: ends in a question mark, as $.ui.ask wants.
-export function question(command: string, findings: readonly Finding[]): string {
+// What the command would do, in words: the private paths it takes in, or that
+// the guard could not tell. Never calls an unread push a private path.
+function would(findings: readonly Finding[]): string {
   const asks = findings.filter(f => f.verdict === 'ask')
   const hits = allHits(asks)
+  const found = hits.filter(h => !couldNotTell(h))
   const verbs = [...new Set(asks.map(f => VERB[f.op.kind]))].join('/')
-  const names = hits.slice(0, 3).map(h => h.path).join(', ') + (hits.length > 3 ? ` and ${hits.length - 3} more` : '')
-  const note = asks.find(f => f.incomplete)?.incomplete
+  if (!found.length) return `The guard cannot tell what this would ${verbs} toward ${toward(asks)}: ${hits[0]?.reason ?? 'it could not be read'}. `
+  const names = found.slice(0, 3).map(h => h.path).join(', ') + (found.length > 3 ? ` and ${found.length - 3} more` : '')
+  // What an unread push sends is not known; what waits here to be pushed is.
+  const could = asks.some(f => f.looked) ? 'could' : 'would'
   return (
-    `Claude wants to run \`${clip(command.trim(), 70)}\`. It would ${verbs} ` +
-    `${hits.length === 1 ? 'a private path' : `${hits.length} private paths`} (${names}) ` +
-    `toward ${toward(asks)}. ` +
-    (note ? `Careful: ${note}. ` : '') +
-    `No answer in ${Math.round(GUARD.timeoutMs / 1000)} s counts as no. Run it?`
+    `It ${could} ${verbs} ${found.length === 1 ? 'a private path' : `${found.length} private paths`} (${names}) toward ${toward(asks)}. ` +
+    (found.length < hits.length ? 'Part of the command it could not read. ' : '')
+  )
+}
+
+// The dialog question: ends in a question mark, as $.ui.ask wants.
+// The dialog can outlive its time (LATE_NOTE), so its own words say what then.
+export function question(command: string, findings: readonly Finding[]): string {
+  const note = findings.find(f => f.verdict === 'ask' && f.incomplete)?.incomplete
+  // Private files in sight of a step it could not tell about, less those the
+  // question already says go in.
+  const sure = new Set(findings.flatMap(f => f.hits.filter(h => !couldNotTell(h)).map(h => h.path)))
+  const near = [...new Set(findings.flatMap(f => (f.hits.some(couldNotTell) ? f.saw ?? [] : [])))].filter(p => !sure.has(p))
+  return (
+    `Claude wants to run \`${clip(scrub(command.trim()), 70)}\`. ` +
+    would(findings) +
+    (near.length ? `It may take in ${near.slice(0, 3).map(n => clip(scrub(n), 60)).join(', ')}${near.length > 3 ? ` and ${near.length - 3} more` : ''} (private). ` : '') +
+    (note && foundPrivate(findings) ? `Careful: ${note}. ` : '') +
+    `No answer within ${waitText(GUARD.timeoutMs)} counts as no. After that this question is over and answering it does nothing. Run it?`
   )
 }
 
@@ -2749,12 +3600,14 @@ export type Decision = { run: true } | { run: false; why: string }
 export function decide(outcome: Outcome, cfg: GuardConfig = GUARD): Decision {
   switch (outcome.kind) {
     case 'timeout':
-      return { run: false, why: `no answer in ${Math.round(cfg.timeoutMs / 1000)} s` }
+      return { run: false, why: `no answer in ${waitText(cfg.timeoutMs)}` }
     case 'dismissed':
       return { run: false, why: 'the person dismissed the dialog' }
     case 'error':
       return { run: false, why: 'the guard dialog could not be shown' }
     case 'answer': {
+      // Whatever won the race: an answer this late is no answer.
+      if (outcome.elapsedMs >= cfg.timeoutMs) return { run: false, why: `no answer in ${waitText(cfg.timeoutMs)}` }
       const a = outcome.answer.trim()
       if (a === RUN) {
         return outcome.elapsedMs < cfg.reflexMs
@@ -2774,6 +3627,15 @@ export const LATE_NOTE =
   'The guard\'s question may still be open on screen: Claude Code gives plugins no way to close it. ' +
   'Any answer given there now is ignored and runs nothing; the person can dismiss it with Esc.'
 
+// What the pane or band says while that dialog may linger.
+export const EXPIRED_HEAD = 'Expired: press Esc to close the question'
+export const EXPIRED_NOTE = 'The question has expired. The command did not run, and an answer now does nothing.'
+
+// Why a yes did not run the command: the repository is not what was checked.
+export const CHANGED =
+  'overtone guard: did not run this command: what it would stage, commit or push changed while the question waited, and the check does not come out the same now. ' +
+  'Tell the person, and run it again only if they still want it: the guard will check and ask afresh.'
+
 // What Claude reads when the command is refused: exactly what to do.
 export function denyMessage(command: string, findings: readonly Finding[], why: string, note?: string): string {
   const asks = findings.filter(f => f.verdict === 'ask')
@@ -2783,9 +3645,18 @@ export function denyMessage(command: string, findings: readonly Finding[], why: 
   const sweep = asks.some(
     f => f.op.all || f.op.update || f.op.isOpaque || f.op.specs.some(s => s.raw === '.' || s.raw.endsWith('/')),
   )
+  const start = `overtone guard: did not run \`${clip(scrub(command.trim()), 200)}\`: ${why}.`
+  if (!foundPrivate(asks)) {
+    return [
+      start,
+      `The guard could not tell whether it would send a private file toward ${toward(asks)}: ${list}.`,
+      'Do not retry this command or work around the check. Tell the person what you meant to do and ask how they want it done.',
+      ...(note ? [note] : []),
+    ].join('\n')
+  }
   return [
-    `overtone guard: did not run \`${clip(command.trim(), 200)}\`: ${why}.`,
-    `It would have staged, committed or pushed private paths toward ${toward(asks)}: ${list}.`,
+    start,
+    `It ${asks.some(f => f.looked) ? 'could' : 'would'} have staged, committed or pushed private paths toward ${toward(asks)}: ${list}.`,
     'What to do: stage only the files this work needs, by name (`git add <file> <file>`), never `git add -A`, `git add .` or `git commit -a` here' +
       (sweep ? ' (that is how the private paths were swept in)' : '') +
       `, and never the private paths above. If one is already staged, unstage it with \`git restore --staged <path>\`.` +
@@ -2807,6 +3678,8 @@ export type Evidence = {
   // The push's destination could not be resolved.
   unresolved?: boolean
   verb: string
+  // It names a real private path (else the guard could not tell).
+  found: boolean
   rows: Hit[]
   touched: number
   mode: 'git' | 'text'
@@ -2817,7 +3690,8 @@ export type Evidence = {
 export function evidence(command: string, findings: readonly Finding[]): Evidence {
   const asks = findings.filter(f => f.verdict === 'ask')
   return {
-    command: command.trim(),
+    command: scrub(command.trim()),
+    found: foundPrivate(findings),
     remote: shortRemote(asks.find(f => f.remote)?.remote),
     ...(asks.find(f => f.remote)?.unconfirmed ? { unconfirmed: true } : {}),
     ...(!asks.some(f => f.remote) && asks.some(f => f.unresolved) ? { unresolved: true } : {}),

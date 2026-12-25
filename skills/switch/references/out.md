@@ -516,9 +516,12 @@ not ask the person to push or add a remote to finish Out. When `kivna/vault.json
 save and push the vault repo the same way, by the same named-file save,
 alongside the project; the sketchbook it holds is part of this sitting's saved
 place, not a separate closeout. A vault with no remote configured is saved
-without `--push`, by the same rule. Run each vault git command (add, commit, push,
-rev-parse) as `git -C <the notes repo's literal absolute path> …`, naming files
-explicitly. Never put the repo behind a shell variable or a `cd $VAR` prefix: the
+without `--push`, by the same rule. Save it only with the helper, `handoff.py --project <notes repo>
+save … --notes-for <project>`, which first checks that the notes repo is not another copy of the
+project. A refusal ends the notes' save: never commit or push them another way (no plain
+add, commit, push), tell the person the helper's sentence, save the project as usual, and put the
+sentence in the box's `warnings`. Run any other vault git command (`rev-parse`, say)
+as `git -C <the notes repo's literal absolute path> …`. Never put the repo behind a shell variable or a `cd $VAR` prefix: the
 git guard cannot read where it points and refuses it. During a concert on its own
 branch, that is the concert branch its sketchbook records: before committing, check the checked-out
 branch matches it, and stop without saving if it does not. Out saves and pushes
@@ -564,7 +567,7 @@ not blanket staging. Show locally saved vs committed vs remotely verified. A fai
 push leaves useful local work recoverable; do not call that a cross-device handoff.
 
 With `work_notes` set, save the vault repo first and take its commit
-(`git -C <notes repo> rev-parse HEAD`, the same value `boundary` reports as
+(none when that save was refused; `git -C <notes repo> rev-parse HEAD`, the same value `boundary` reports as
 `notes_commit`); write it into the start point beside the pickup reading set
 ("Notes commit: <sha>") before the project's last commit, so the start point is
 committed with it and the tree stays clean afterward. The next In passes it as
@@ -771,7 +774,7 @@ an attempted push or stale local tracking ref is not. Local-only Out remains a
 valid choice and does not require GitHub access or new push permission.
 
 If the helper cannot support the agreed workflow, explain the limitation. A
-manual route must retain explicit file selection, existing-index protection and
+manual route (never for private notes: with no helper they stay unsaved, and the person is told) must retain explicit file selection, existing-index protection and
 verification that the intended remote branch contains the exact saved tip before
 claiming remote success. Report use of that fallback. Do not sweep unrelated
 changes into a commit or replace an unsafe checkout to make the helper pass.
@@ -783,6 +786,9 @@ commands to run against a guessed project/branch:
 python3 /path/to/switch/scripts/handoff.py --project /path/to/project save \
   --branch trial-branch --file CONTEXT.md --file TODO.md \
   --file path/to/session-log.md --message "Save the working place" --push
+python3 /path/to/switch/scripts/handoff.py --project /path/to/notes-repo save \
+  --branch main --file my-project/work/plan/work.md --message "Save the notes" --push \
+  --notes-for /path/to/project
 python3 /path/to/switch/scripts/handoff.py --project /path/to/project pickup \
   --branch trial-branch --record CONTEXT.md --sync
 python3 /path/to/switch/scripts/handoff.py --project /path/to/project prepare \

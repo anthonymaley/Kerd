@@ -47,6 +47,7 @@
 // and each registration has a `.catch` that calls `next` only when the hook
 // never reached it.
 
+import { PANE_ID as GUARD_PANE, dropExpired } from './guard'
 import { atom, read, update } from 'claude-code'
 import type { Elements, EngineInterface, Register } from 'claude-code'
 
@@ -471,6 +472,15 @@ export const register: Register = on => {
 
   // Claude sees the same figures: one short line beside the prompt.
   on('prompt.submit', async ($, e, next) => {
+    try {
+      // The guard's "question has expired" notice ends at the next prompt.
+      if (dropExpired()) {
+        $.ui.invalidate('ui.render')
+        await $.ui.close({ id: GUARD_PANE })
+      }
+    } catch {
+      // drawing only
+    }
     let line: string | undefined
     try {
       // the person is prompting: no "send the next prompt" expiry note

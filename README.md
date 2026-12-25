@@ -381,18 +381,40 @@ flashing, red when a worker needs you, grey to come), then the model, the effort
 Conductor reports the plan through overtone's `plan` tool and each player its steps through `step`; both
 tools' short descriptions sit in every session's context. Nothing shows for work Conductor does inline.
 
-**The guard.** When Claude runs a git command that overtone recognises, and it would stage,
-commit or push a private path toward a public GitHub repo, overtone asks you first, and no
-answer within 30 seconds counts as no. It guards `.env` and `.playwright-mcp/` at the project's
-root. It does not cover other hosts or git run inside a script, Kerd's own save included, and
-if its own check fails it lets the command through. Set your notes folder once
-in overtone's `vault_path` setting (`/plugin configure overtone@kerd-marketplace`) and it is guarded in every
-project. A project can add to that in its `kivna/vault.json`: the `vault` it
-names, and its own files under `"private_paths"`. Neither can switch a check
-off, and a file the guard cannot use makes it ask. It reads ordinary git
-commands and the common ways of wrapping them, such as `env`, `sudo` or
-`bash -c`, and asks when it cannot tell what one does: it is a safety net for
-honest mistakes, not a lock against a command disguised on purpose.
+**The guard.** Before Claude stages, commits or pushes the private files it
+detects toward a public repo, overtone asks you first and names them. An add or
+commit it only can't read in full stays on your computer, so it runs without a
+question. It still asks when the same command also pushes in a way it
+recognises, or runs something it recognises by name as publishing, such as
+`./deploy.sh` or `make release`; and, beside any other program it doesn't know,
+when it sees a private file the command might take in. It can miss a push made
+inside a script. No answer within 5 minutes counts as no, and Claude is told so.
+The question may stay on screen after that, but answering it then does nothing.
+
+A push asks when it carries a private file, and also when the guard can't read
+what it sends or where. After a merge, switch, reset, cherry-pick or tag in the
+same command, it checks the branch or tag the command names, and asks when it
+can't tell which that is. A file one commit adds and a later one removes still
+counts, and so does a rule the branch itself took out of `kivna/vault.json`.
+Everyday pushes run without a question. After your yes the guard looks again and
+stops if it finds something new.
+
+It always guards `.env` and `.playwright-mcp/` at the project's root. Set your notes folder once in
+overtone's `vault_path` setting (`/plugin configure overtone@kerd-marketplace`)
+and it is guarded in every project. A project can add to that in its
+`kivna/vault.json`: the `vault` it names, and its own files under
+`"private_paths"`. Neither can switch a check off, and at a push, or in a
+command that also pushes, a file the guard cannot use makes it ask. It reads
+ordinary git commands and the common ways of wrapping them, such as `env`,
+`sudo` or `bash -c`, and asks when it cannot tell what a push, or a command that
+also pushes, does: it is a safety net for honest mistakes, not a lock against a
+command disguised on purpose.
+
+What it does not catch: a script, program or shell alias that
+pushes by itself, Kerd's own save included;
+a private file made earlier in the same command by a program it can't read; a
+GitHub address behind an SSH alias or a git URL shorthand; a host other than
+GitHub; and a repository made public less than five minutes ago.
 
 Install it with:
 
@@ -474,9 +496,23 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.213.0)
+## What's New (v0.214.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.214.0
+
+**Overtone's guard asks less often, and catches more when work goes out.**
+
+- **Fewer questions while saving.** An add or commit that the guard only can't read in full now runs without a question, because it stays on your computer. It still asks when it is sure a private file goes in, when it isn't sure but sees one and the command also runs a program it doesn't know, when the same command also pushes in a way it recognises, or when it runs something it recognises by name as publishing, such as `./deploy.sh`. It is a safety net and can miss a push made inside a script.
+- **Five minutes to answer, not 30 seconds.** No answer still counts as no, and Claude is told so. The question may stay on screen afterwards; it now says itself that answering it then does nothing.
+- **A stronger check before a push.** It looks at every commit the push would send, a file that a later commit removes included, and at the private list on the branch it goes to. It also covers a merge or branch switch in the same command, a paused merge or rebase, renamed folders, tags and `gh pr create`. When it can't tell what a push sends or where, it asks.
+- **Your yes is for what you saw.** The guard looks again before the command runs, and refuses if there is something new or if it would go somewhere else.
+- **Releasing Kerd checks for private files too.** The release tool refuses to publish a commit or package that carries one.
+
+It is a safety net for honest mistakes. The README names what it does not catch.
+
+**Private notes stay out of a public project.** If the folder you chose for private notes is another copy of the same project, Kerd now refuses it and says why, because a push would publish the notes. It checks before it reads or saves them, uses no network, and also refuses when it can't tell. A separate notes repository works as before.
 
 ### v0.213.0
 
