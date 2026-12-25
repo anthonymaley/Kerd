@@ -20,19 +20,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import roll  # noqa: E402
 
 
-def top_level(project):
-    """The worktree root: a run's saved place is recorded relative to it, whatever subfolder is named."""
-    done = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=project, capture_output=True, text=True)
+def git_path(project, *args):
+    """The one path `git rev-parse` prints; only its final newline goes, since a folder name may end in a space."""
+    try:
+        done = subprocess.run(["git", "rev-parse", *args], cwd=project, capture_output=True)
+    except OSError as exc:
+        raise roll.RollError(f"Git could not be run in {project} ({exc.strerror}); nothing retired") from None
     if done.returncode:
         raise roll.RollError(f"{project} is not inside a Git worktree that Git can read; nothing retired")
-    return Path(done.stdout.strip()).resolve()
+    return Path(os.fsdecode(done.stdout.removesuffix(b"\n")))
+
+
+def top_level(project):
+    """The worktree root: a run's saved place is recorded relative to it, whatever subfolder is named."""
+    return git_path(project, "--show-toplevel").resolve()
 
 
 def roll_dir(project):
-    out = subprocess.run(["git", "rev-parse", "--git-path", "roll"], cwd=project,
-                         capture_output=True, text=True, check=True).stdout.strip()
-    path = Path(out)
-    return path if path.is_absolute() else Path(project) / path
+    return Path(project) / git_path(project, "--git-path", "roll")  # an absolute answer stands alone
 
 
 def retire(project, label=None, today=None, managed=False):
@@ -58,8 +63,13 @@ def retire(project, label=None, today=None, managed=False):
             elif record.get("kind") == "conductor":
                 raise roll.RollError("Managed Conductor record; inspect and reconcile it through its own guide, "
                                      "then retire it with --managed")
-            elif record.get("status") not in {"review", "blocked"}:
+            # roll.py writes neither `kind` nor `pending`, so a record with either is not a plain worker's.
+            elif "kind" in record:
+                raise roll.RollError(f"Record is of an unknown kind, {record['kind']!r}; inspect it")
+            elif record.get("status") not in ("review", "blocked"):
                 raise roll.RollError(f"Record is {record.get('status')!r}; only review or blocked retire, others go through recovery")
+            elif record.get("pending") is not None:
+                raise roll.RollError("Record names a pending job; reconcile it first")
             place = record.get("place")
             if not isinstance(place, str) or not place.strip():
                 raise roll.RollError("Record names no saved place; cannot show that no job is pending")
@@ -82,7 +92,7 @@ def retire(project, label=None, today=None, managed=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--project", required=True)
     parser.add_argument("--label", help="Short word for the retired file name (default: worker, or managed)")
     parser.add_argument("--managed", action="store_true",

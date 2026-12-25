@@ -148,7 +148,7 @@ which no current skill writes; a file carrying one is leftover state from before
 
 - Overwritten each save, not appended to. Save shows what changed but does not prompt for approval (v0.60.0); do-not-save markers remain the privacy control.
 - kivna save is the sole session-flow writer, and it runs on demand only (v0.83.0) — no skill calls it automatically. A vault is exactly as fresh as its last deliberate save.
-- Neither switch nor conductor writes or triggers a vault write. The vault is opt-in per project; absence is legitimate.
+- Neither switch nor conductor writes `Status.md` or the other knowledge files, or triggers a write to them. The private `work/` folder below is separate. The vault is opt-in per project; absence is legitimate.
 - Never read at switch-in: it contains nothing CONTEXT.md + the latest session log don't. It exists for the human Obsidian reader.
 
 ## Vault `work/<work>/work.md` (private working notes)

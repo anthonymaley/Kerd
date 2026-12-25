@@ -404,6 +404,22 @@ class MatchingTests(Base):
         self.addCleanup(os.chmod, path, 0o644)
         self.assertFalse(self.sig()["on"])
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores permissions")
+    def test_a_vault_file_that_cannot_be_looked_at_is_not_absent(self):
+        self.configure()
+        self.vault(self.project, {"chief_of_staff": False, "chief_of_staff_relay": "none"})
+        other = self.base / "other"
+        self.vault(other, {"chief_of_staff_relay": "decisions"})
+        folder = self.project / "kivna"
+        os.chmod(folder, 0)
+        self.addCleanup(os.chmod, folder, 0o755)
+        sig = self.sig()
+        self.assertFalse(sig["on"])
+        self.assertIn("unreadable (Permission denied)", sig["why"])
+        relay, warning = cos.relay_rule([str(other), str(self.project)])
+        self.assertEqual(relay, "none")
+        self.assertIn("could not be read", warning)
+
     def test_multiple_scopes_are_off(self):
         (self.project / "a").mkdir()
         (self.project / "b").mkdir()

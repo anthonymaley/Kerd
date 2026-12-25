@@ -211,10 +211,21 @@ def project_identity(project: str, scopes) -> tuple:
     return root, target, None
 
 
+def _absent(path: str) -> bool:
+    """True only when nothing is there. A look that failed is False: the read that follows reports why."""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def vault_opt_out(folder: str) -> tuple:
     """(opted out, problem) for folder/kivna/vault.json. A problem (unreadable, invalid) means off."""
     path = os.path.join(folder, "kivna", "vault.json")
-    if not os.path.lexists(path):
+    if _absent(path):
         return False, None
     try:
         with open(path, "rb") as handle:
@@ -241,7 +252,7 @@ def relay_rule(folders) -> tuple:
     found, warning = [], None
     for folder in folders:
         path = os.path.join(folder, "kivna", "vault.json")
-        if not os.path.lexists(path):
+        if _absent(path):
             continue
         try:
             with open(path, "rb") as handle:

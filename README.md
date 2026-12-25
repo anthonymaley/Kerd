@@ -276,7 +276,8 @@ working state is meant to stay out of Git, under `.agents/` and parts of
 
 Switch Out saves them with Git, trying to create the session log and `TODO.md` the first
 time if they are missing (its closing box says if it could not), and it commits the files it names and nothing
-else. It pushes when you have given it the authority to push. If the project has
+else. It also runs by itself when agreed work is finished; say "keep this session open" to stop
+that. It pushes when you have given it the authority to push. If the project has
 no remote, a save that stays on this computer is a valid choice: Out says "Saved on this computer only" and still offers the restart line, and
 no push permission or GitHub access is needed. If the project does have a remote
 and the saved commit has not been pushed to it, Out warns you to push before you
@@ -296,8 +297,9 @@ before you delete: [removing Kerd fully](https://github.com/anthonymaley/Kerd/bl
 
 Claude Code sends your session to Anthropic. If Codex is signed in, Kerd sends it reviews
 by default and may give it building jobs, without a separate question. Kerd's
-instructions tell it to ask before Gemini sees private material. Switch Out commits its session logs and working
-notes to your project, so **in a public project, a push publishes them**. The details, the
+instructions tell it to ask before Gemini sees private material. Switch Out, which can run by itself,
+commits its session logs and working notes to your project, so **in a public project, a push
+publishes them**. The details, the
 limits and how to keep the notes private: [what leaves your
 computer](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/setup-and-privacy.md#what-leaves-your-computer).
 
@@ -379,9 +381,11 @@ flashing, red when a worker needs you, grey to come), then the model, the effort
 Conductor reports the plan through overtone's `plan` tool and each player its steps through `step`; both
 tools' short descriptions sit in every session's context. Nothing shows for work Conductor does inline.
 
-**The guard.** Before Claude stages, commits or pushes a private path toward a
-public repo, overtone asks you first, and no answer within 30 seconds counts as
-no. It always guards `.env` and `.playwright-mcp/`. Set your notes folder once
+**The guard.** When Claude runs a git command that overtone recognises, and it would stage,
+commit or push a private path toward a public GitHub repo, overtone asks you first, and no
+answer within 30 seconds counts as no. It guards `.env` and `.playwright-mcp/` at the project's
+root. It does not cover other hosts or git run inside a script, Kerd's own save included, and
+if its own check fails it lets the command through. Set your notes folder once
 in overtone's `vault_path` setting (`/plugin configure overtone@kerd-marketplace`) and it is guarded in every
 project. A project can add to that in its `kivna/vault.json`: the `vault` it
 names, and its own files under `"private_paths"`. Neither can switch a check
@@ -436,8 +440,8 @@ before replacing the file, and refuses if either changed; a write by another
 program in the microseconds between that final check and the replace can still
 be lost. Switch In in the chief of staff's own project shows a ROLE cell reading
 “chief of staff” when the file covers that project too.
-Kerd sends nothing anywhere: the chief of staff reads the table on its own
-scans. It takes effect from a Switch In; a sitting started without one keeps no
+Kerd sends the chief of staff nothing: it reads the table on its own scans. The
+table is part of `TODO.md`, so it is saved and pushed with that file. It takes effect from a Switch In; a sitting started without one keeps no
 table. A hand-kept `docs/work/queue.md` stays yours: Kerd never writes it or reads
 its contents, and when a covered project has one, Switch In suggests the project choose
 one list.
@@ -480,9 +484,9 @@ Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELO
 
 - **One page for the questions a new user has.** [Setup, privacy, updating and removing](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/setup-and-privacy.md) says what goes to Anthropic, OpenAI and Google, what a push makes public, which tools are optional and what happens without them, and how to update Kerd or remove it completely. The README has the short version and a Help section.
 
-- **Gemini's room is read again.** Gemini can report more than 100% left, such as 101%, and Kerd then treated its allowance as unknown. It now reads that as full.
-- **A project is recognised however its folder's capitals are typed.** On a Mac, `kerd` and `Kerd` can be the same folder, but the shared task list treated them as two projects.
-- **Switch In no longer spoils a chat waiting to be continued.** When Conductor has saved its place for a fresh session, Switch In leaves the project and its notes where they are for the 30 minutes it can be picked up, and says so. Before, a sync in between could use up the saved place. If a chat saves its place while Switch In is syncing, the sync stops there; a gap of a moment remains.
+- **Gemini's room is read again.** Gemini can report more than 100% left, such as 101%, and Kerd then treated its allowance as unknown. It now reads anything up to 110% as full.
+- **A project is recognised however its folder's capitals are typed.** On a Mac, `kerd` and `Kerd` can be the same folder, but the shared task list treated them as two projects. Both folders must exist for Kerd to match them; otherwise it goes by the spelling.
+- **Switch In holds back for a chat waiting to be continued.** When Conductor has saved its place for a fresh session, Switch In leaves the project and its notes where they are for the 30 minutes it can be picked up, and says so. Before, a sync in between could use up the saved place. If a chat saves its place while Switch In is syncing, the sync stops there; a gap of a moment remains. Two projects that share one notes folder can still move each other's notes while a chat waits.
 - **A finished long run can be cleared.** One left behind by a managed Conductor run held back Switch In's sync, and no command could clear it. `roll_retire.py --managed` now sets its record aside once you have checked the run. It refuses a run that is unfinished or still has a job waiting, and it deletes nothing. It also looks in the right place when run from a subfolder.
 
 Kerd's own guides now also say that Switch Out runs by itself when agreed work is finished.

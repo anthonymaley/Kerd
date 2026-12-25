@@ -11,8 +11,9 @@ do about it. When a limit is lifted, its line goes.
   parts](setup-and-privacy.md#what-you-need). Windows is not
   covered, so nothing here says it works.
 - **Your work has to be in a git repository.** Saving and picking up are git
-  operations. In a folder without git the save helper reports "not a git
-  repository" and stops, and `/kerd:tend` stops and tells you to run `git init`.
+  operations. In a folder without git, `/kerd:switch in` says so and offers to
+  set it up, and does it only on your yes. Saving stops there, and `/kerd:tend`
+  stops and tells you to run `git init`.
   [Getting started](getting-started.md#if-your-work-isnt-in-git-yet) shows the
   steps. A remote such as GitHub is optional.
 - **Claude Code is the main path; Codex is early.** The Codex package has four
@@ -49,9 +50,13 @@ one, you may be the first, and what happens is worth reporting.
   approved the installation. If neither can run, it says the diagram is not
   drawn rather than sketching one by hand.
 - **Reviews go to the other provider by default.** When Claude builds, a review
-  goes by default to a fresh Codex reviewer. If Codex cannot start, the review
-  goes to a different Claude model and Kerd says so. If you name a reviewer, the
+  goes by default to a fresh Codex reviewer. If Codex can't start, it goes to
+  Gemini where you allow that, or to a different Claude model, and Kerd says so. A plan that
+  runs without you waits instead, unless another company can review. If you name a reviewer, the
   request goes to that partner and Kerd does not silently substitute another.
+- **Two projects that share one notes folder can disturb each other.** While a chat in one waits
+  to move to a fresh session, Switch In in the other can still update the shared notes, and the
+  waiting chat may then refuse to continue. Pick up the waiting chat first.
 - **Gemini asks once for each new folder.** Opening a finished Gemini worker to talk to it
   shows Gemini's own question about trusting that folder. The answer is yours.
 - **What Gemini's makers may do with what it reads depends on your account.** Kerd can't
