@@ -8,10 +8,12 @@ import io
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import stat
 import subprocess
 import sys
+from urllib.parse import unquote
 
 
 class HandoffError(Exception):
@@ -102,6 +104,87 @@ def config_bytes(root):
         raise HandoffError(f"Cannot read {config}: {exc.strerror or exc}")
 
 
+def common_folder(root):
+    """The Git folder every linked worktree of one repository shares."""
+    return (Path(root) / git(root, "rev-parse", "--git-common-dir")).resolve()
+
+
+def local_repository(path):
+    """One identity for a repository on this disk, however its folder is named."""
+    path = Path(os.path.abspath(path))
+    for folder in (path / ".git", path, path.with_name(path.name + ".git")):
+        try:
+            info = os.stat(folder)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        if stat.S_ISREG(info.st_mode):  # a linked worktree: its `.git` is a file naming the shared folder
+            info = os.stat(common_folder(path))
+        return "disk", (info.st_dev, info.st_ino)
+    return "path", re.sub(r"(?:/\.git|\.git)$", "", str(path))
+
+
+def repository_identity(address, root):
+    """(host, path) for a remote address, so every spelling of one repository compares equal.
+
+    User, password, port, a trailing slash and `.git` are dropped, and GitHub
+    paths ignore letter case. A local path is read from `root`, as Git does. A
+    form this does not know stands for itself.
+    """
+    url = re.match(r"(?i)^(?:https?|ssh|git|git\+ssh|ssh\+git)://(?:[^/]*@)?(\[[^\]/]*\]|[^/:]*)(?::\d*)?/(.*)$", address)
+    scp = None if "://" in address or "::" in address else re.match(r"^(?:[^/]*@)?(\[[^\]/]*\]|[^/:]+):(.*)$", address)
+    if not url and not scp:
+        if re.match(r"(?i)^file://", address):
+            return local_repository(unquote(re.sub(r"(?i)^file://[^/]*", "", address)))
+        if "://" in address or "::" in address:
+            return "other", address
+        return local_repository(Path(root) / address)
+    host, path = (url or scp).groups()
+    host = host.lower().rstrip(".")
+    if host in {"www.github.com", "ssh.github.com"}:
+        host = "github.com"
+    path = posixpath.normpath("/" + (unquote(path) if url else path)).strip("/")
+    if host == "github.com":
+        path = path.lower()
+    return host, re.sub(r"\.git$", "", path)
+
+
+def repository_identities(root):
+    """The repository itself and every address its remotes fetch from or push to, read without the network."""
+    found = {local_repository(common_folder(root))}
+    for line in git(root, "remote", "-v").splitlines():
+        match = re.match(r"^[^\t]*\t(.+) \((?:fetch|push)\)(?: \[.*\])?$", line)
+        if match:
+            found.add(repository_identity(match[1], root))
+        elif line.rstrip().count("\t"):  # a remote with no address prints its name alone
+            raise HandoffError("a remote address could not be read")
+    return found
+
+
+def separate_repository(root, repo):
+    """Refuse a notes repo that is the project under another folder: its notes would go where the project goes.
+
+    The same shared Git folder (a linked worktree), or any remote of one that is
+    the other or a remote of the other (a clone). A read that fails, or a host
+    nickname from the SSH settings with the same path, leaves it unknown, and
+    unknown refuses too.
+    """
+    unknown = (f"Cannot tell whether the notes folder {repo} is a separate repository from this project, "
+               "so private notes are not used: ")
+    try:
+        ours, theirs = repository_identities(root), repository_identities(repo)
+    except (HandoffError, OSError, ValueError) as exc:
+        raise HandoffError(f"{unknown}{exc}")
+    if ours & theirs:
+        raise HandoffError(f"The notes folder {repo} is another copy of this project, so private notes saved there "
+                           "could be published with it; use a separate repository for them")
+    kinds = {"disk", "path", "other"}
+    for host, path in ours:
+        for other, same in theirs:
+            if (host not in kinds and other not in kinds and str(path).lower() == str(same).lower()
+                    and not ("." in host and "." in other)):
+                raise HandoffError(f"{unknown}their remotes have the same path on {host} and {other}")
+
+
 def notes_location(root, raw=None):
     """(notes root, notes repo) when the project keeps work notes in the vault, else None.
 
@@ -112,7 +195,8 @@ def notes_location(root, raw=None):
     root is missing or outside a Git repo is an error naming the path, never a
     silent fall back to the project. The folder is a plain relative name, no
     part of <folder>/work may be a symlink, the resolved root must stay under
-    the resolved vault, and the notes repo cannot be the project's own repo.
+    the resolved vault, and the notes repo cannot be the project's own repo,
+    a linked worktree of it or a clone of it (see `separate_repository`).
     """
     config = root / "kivna" / "vault.json"
     raw = config_bytes(root) if raw is None else raw
@@ -153,6 +237,7 @@ def notes_location(root, raw=None):
         raise HandoffError(f"Notes root is not in a Git repo: {notes}")
     if repo == Path(root).resolve():
         raise HandoffError(f"The notes root is inside the project's own repo, so its notes would be public: {notes}")
+    separate_repository(root, repo)
     return notes, repo
 
 

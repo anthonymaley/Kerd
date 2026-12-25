@@ -1212,6 +1212,129 @@ class HandoffTests(unittest.TestCase):
         config.write_text(json.dumps(settings))
         self.assertIsNotNone(handoff.notes_location(self.dest))
 
+    PUBLIC = "https://github.com/Example/Project.git"
+
+    def point_at(self, folder):
+        """Name `folder` as the project's private notes; its notes folder exists."""
+        (folder / "proj" / "work").mkdir(parents=True, exist_ok=True)
+        (self.dest / "kivna").mkdir(exist_ok=True)
+        (self.dest / "kivna" / "vault.json").write_text(
+            json.dumps({"vault": str(folder), "folder": "proj", "work_notes": "vault"}))
+
+    def assertNotesRefused(self, pattern="another copy of this project"):
+        with self.assertRaisesRegex(handoff.HandoffError, pattern) as caught:
+            handoff.notes_location(self.dest)
+        return str(caught.exception)
+
+    def test_a_linked_worktree_of_the_project_is_refused_as_the_notes_folder(self):
+        self.git(self.dest, "remote", "remove", "origin")  # the shared Git folder alone decides
+        tree = self.folder / "tree"
+        self.git(self.dest, "worktree", "add", "-q", "-b", "notes", str(tree))
+        self.point_at(tree)
+        self.assertNotesRefused()
+        # The same when the project is the linked worktree and the notes folder is its main checkout.
+        self.dest, main = tree, self.dest
+        self.point_at(main)
+        self.assertNotesRefused()
+
+    def test_a_clone_with_the_projects_remote_in_any_spelling_is_refused(self):
+        self.git(self.dest, "remote", "set-url", "origin", self.PUBLIC)
+        clone = self.folder / "clone"
+        self.git(self.folder, "clone", "-q", str(self.remote), str(clone))
+        self.point_at(clone)
+        for address in ("https://github.com/example/project", "git@github.com:Example/Project.git",
+                        "ssh://git@github.com:22/example/project.git/", "ssh://git@ssh.github.com:443/Example/Project",
+                        "https://someone:s3cret@GitHub.com/Example/Project.git", "git://www.github.com/example//project"):
+            with self.subTest(address=address):
+                self.git(clone, "remote", "set-url", "origin", address)
+                self.assertNotIn("s3cret", self.assertNotesRefused())
+        with self.subTest("a second remote"):
+            self.git(clone, "remote", "set-url", "origin", "git@github.com:example/notes.git")
+            self.git(clone, "remote", "add", "public", self.PUBLIC)
+            self.assertNotesRefused()
+            self.git(clone, "remote", "remove", "public")
+        with self.subTest("a push address"):
+            self.git(clone, "remote", "set-url", "--push", "origin", self.PUBLIC)
+            self.assertNotesRefused()
+            self.git(clone, "config", "--unset", "remote.origin.pushurl")
+        with self.subTest("a shortened address"):
+            self.git(clone, "config", "url.https://github.com/.insteadOf", "hub:")
+            self.git(clone, "remote", "set-url", "origin", "hub:example/project")
+            self.assertNotesRefused()
+        with self.subTest("a host nickname from the SSH settings"):
+            self.git(clone, "remote", "set-url", "origin", "git@work-account:example/project.git")
+            self.assertNotesRefused("Cannot tell whether")
+
+    def test_a_clone_through_a_local_path_is_refused(self):
+        clone = self.folder / "clone"
+        self.git(self.folder, "clone", "-q", str(self.remote), str(clone))
+        self.point_at(clone)
+        tree = self.folder / "tree"
+        self.git(self.dest, "worktree", "add", "-q", "-b", "side", str(tree))
+        # The project's own remote, then the project itself: a push there lands in its branches.
+        for address in (str(self.remote), f"file://{self.remote}", "../remote.git", "../remote",
+                        str(self.dest), str(self.dest / ".git"), str(tree)):
+            with self.subTest(address=address):
+                self.git(clone, "remote", "set-url", "origin", address)
+                self.assertNotesRefused()
+
+    def test_every_use_of_a_refused_notes_folder_stops_and_nothing_is_saved(self):
+        clone = self.folder / "clone"
+        self.git(self.folder, "clone", "-q", "--branch", self.branch, str(self.remote), str(clone))
+        self.configure(clone)
+        self.point_at(clone)
+        (clone / "proj" / "work" / "plan.md").write_text("PRIVATE\n")
+        self.commit(self.dest, "settings")
+        self.git(self.dest, "push", "-q", "origin", self.branch)
+        saved = self.git(clone, "rev-parse", "HEAD")
+        for args in (["measure", "--record", "record.md", "--file", "notes:plan.md"],
+                     ["prepare", "--record", "record.md", "--file", "notes:plan.md", "--sync"],
+                     ["pickup", "--record", "notes:plan.md"], ["boundary"]):
+            with self.subTest(args=args[0]):
+                result = subprocess.run([sys.executable, str(SCRIPT), "--project", str(self.dest), *args],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertIn("another copy of this project", json.loads(result.stderr)["error"])
+                self.assertNotIn("PRIVATE", result.stdout + result.stderr)
+        self.assertEqual(self.git(clone, "rev-parse", "HEAD"), saved)
+        self.assertFalse((self.dest / "docs").exists(), "no fall back to the public notes folder")
+
+    def test_an_ordinary_separate_notes_repository_is_used_as_before(self):
+        vault = self.notes()
+        expected = ((vault / "proj" / "work").resolve(), vault.resolve())
+        self.assertEqual(handoff.notes_location(self.dest), expected)
+        self.git(self.dest, "remote", "set-url", "origin", self.PUBLIC)
+        for address in ("git@github.com:example/notes.git", "https://github.com/another/project.git",
+                        "https://gitlab.com/example/project.git", "git@work-account:example/notes.git",
+                        "helper::somewhere/else"):
+            with self.subTest(address=address):
+                self.git(vault, "remote", "set-url", "origin", address)
+                self.assertEqual(handoff.notes_location(self.dest), expected)
+
+    def test_no_remotes_on_either_side_is_a_separate_repository(self):
+        vault = self.notes()
+        self.git(vault, "remote", "remove", "origin")
+        self.assertIsNotNone(handoff.notes_location(self.dest))
+        self.git(self.dest, "remote", "remove", "origin")
+        self.assertIsNotNone(handoff.notes_location(self.dest))
+        for repo in (self.dest, vault):  # a setting with no address is not a remote either side shares
+            self.git(repo, "config", "remote.origin.prune", "true")
+        self.assertIsNotNone(handoff.notes_location(self.dest))
+
+    def test_a_failed_read_of_either_repository_is_not_known_never_fine(self):
+        vault = self.notes()
+        original = subprocess.run
+        for repo in (self.dest, vault):
+            for command in ("remote", "--git-common-dir"):
+                def broken(args, *rest, **kwargs):
+                    if args[2] == str(repo) and command in args:
+                        return subprocess.CompletedProcess(args, 128, "", "fatal: unreadable\n")
+                    return original(args, *rest, **kwargs)
+
+                with self.subTest(repo=repo.name, command=command):
+                    with patch.object(handoff.subprocess, "run", side_effect=broken):
+                        self.assertIn("fatal: unreadable", self.assertNotesRefused("Cannot tell whether"))
+
     def carry_file(self, text, mode=0o600):
         path = self.folder / "carry.txt"
         path.write_text(text)

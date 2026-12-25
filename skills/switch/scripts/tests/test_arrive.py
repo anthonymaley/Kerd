@@ -538,6 +538,15 @@ class NotesTests(Case):
         self.assertIn("PRIVATE-NOTE", result["text"])
         self.assertIn(self.notes_head, result["facts"]["Notes commit"])
 
+    def test_notes_in_another_copy_of_the_project_are_left_out_and_say_why(self):
+        self.noted(self.notes_head)
+        self.git(self.vault, "remote", "add", "origin", str(self.remote))
+        result = self.assemble(sync=True)
+        self.assertEqual(result["status"], "partial")
+        self.assertNotIn("PRIVATE-NOTE", result["text"])
+        self.assertIn("is another copy of this project", " ".join(result["reasons"]))
+        self.assertIn("Building the shopping list.", result["text"])
+
     def test_unsaved_notes_are_named_and_left_out(self):
         self.noted(self.notes_head)
         self.write("kerd/work/item/work.md", "PRIVATE-NOTE changed\n", root=self.vault)

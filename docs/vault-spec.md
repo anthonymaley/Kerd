@@ -23,6 +23,13 @@ the rest of the vault's content, not a repo of its own. Without that key,
 sketchbooks stay at `docs/work/<work>/` and are committed with the project as
 today.
 
+The vault's repo must be separate from the project's. Kerd refuses one that is the
+project itself, a linked worktree of it, or a clone: any remote the two share,
+however its address is written, or a remote that is the other repo on this disk. It
+compares settings only and uses no network. When it can't read them it refuses too.
+It says why in one sentence, uses no notes from that folder and never falls back to
+`docs/work/`.
+
 Conductor writes each piece of work's sketchbook (and its diagrams, evidence,
 drafts) to `<notes root>/<work>/work.md` when the key is set; a record that
 points at one uses the form `notes:<work>/work.md`. Switch Out saves and
