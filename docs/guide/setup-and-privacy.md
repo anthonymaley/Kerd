@@ -33,7 +33,7 @@ Everything else is optional.
 |---|---|---|
 | tmux | Opens the live view in its own window, and lets a long Conductor chat move itself into a fresh session | Kerd prints the command for you to run |
 | `gh`, GitHub's command | Claude uses it when your work needs GitHub, such as a pull request. Overtone uses it to ask whether a repository is private | You do those GitHub steps yourself. Overtone can't confirm that a repository is private, so its guard asks you more often |
-| Codex | Reviews of Claude's work, and building jobs | Reviews go to a different Claude model, and Kerd says so |
+| Codex | Reviews of Claude's work, and building jobs | Reviews go to Gemini if you use it, or to a different Claude model, and Kerd says so |
 | Gemini, through its command `agy` | Reviews and building jobs | Kerd uses the others |
 | diagram-design or Archify | Drawing diagrams. One is enough | Kerd offers to install one and asks first. With neither, it says the diagram is not drawn |
 | Obsidian | Reading the notes Kivna keeps | The notes are ordinary Markdown files, so any editor opens them |
@@ -44,8 +44,18 @@ piece is reviewed by a different company from the one that built it.
 ## What leaves your computer
 
 Kerd has no server. Work leaves your computer through the AI tools you are signed in to,
-through Git, and through one download from GitHub. What each AI company then does with it
-depends on your account there. Kerd can't see that.
+through Git, and through one download from GitHub. Four things to do:
+
+- **Keep passwords, keys and private data out of the project, its test output and the check
+  commands.** Kerd does not remove them.
+- **If the project is public, decide where your notes go before you start.** A push publishes
+  them. See [keep working notes private](#keep-working-notes-private).
+- **Say which companies you don't want.** "Don't use Codex on this project" is enough, but it is
+  an instruction Claude follows, not a lock. To be sure, sign out of that company's tool.
+- **Read the checks in a plan before you agree to it.** They run on your computer with your own
+  access, so they can use the network and change files anywhere you can.
+
+What each AI company does with your work depends on your account there. Kerd can't see that.
 
 ### Anthropic
 
@@ -61,11 +71,12 @@ Codex a building job inside work you have agreed. Kerd says which model is start
 what it may edit. That is a notice, not a question. When it shows you a plan to approve, the
 plan lists who does each part.
 
-The request holds the job and the names of the files to read, and sometimes the changes
+The request holds the job, the names of the files to read, and sometimes the changes
 themselves. Codex reads the rest from your project.
 
-If you have paired a Codex session with the project, Switch In also sends it a short notice
-that you have arrived.
+If you have paired another session with the project, Switch In sends it a short notice that you
+have arrived. The notice names the project's folder on your computer, your session's ID and
+role, and its previous ID if there was one. A paired Codex session passes that to OpenAI.
 
 ### Google, through Gemini
 
@@ -75,54 +86,59 @@ can go without a question.
 
 ### Plans that run without you
 
-You agree the plan first, including who builds and who reviews. After that it sends each
-piece to those companies with no further question. It refuses to use Gemini unless the
-piece says its material is public or approved by you. The program checks that the line is
-there. It can't check that it is true.
+You agree the plan first, including who builds and who reviews. After that it sends each piece
+to those companies with no further question. A reviewer gets the changes, the check commands and
+the last lines those checks printed. A builder trying again gets what went wrong before, which
+can include the same output.
 
-### What these limits don't do
+The program refuses to use Gemini unless the piece says its material is public or approved by
+you. It checks that the line is there, not that it is true.
 
-- Asking before Gemini, and leaving out a company you named, are instructions Claude
-  follows. No program enforces them outside an unattended plan. To be sure Kerd can't use
-  Codex or Gemini, sign out of that tool or don't install it.
-- Kerd limits where a building job may write. It does not limit what Claude or Codex
-  workers may read to your project folder.
-- Kerd does not remove passwords or keys from what a worker can see.
+### What a worker can read
 
-You can say "don't use Codex on this project" at any time.
+Kerd limits where a building job may write. It does not limit Claude or Codex workers to reading
+only your project folder.
 
-Before it hands out work, Conductor also asks each tool how much of your allowance is left.
-That request carries no project material.
+Before it hands out work, Conductor asks each tool how much of your allowance is left. That
+request carries no project material.
 
 ### GitHub and your Git remote
 
 - **Your saved work.** Switch Out commits `CONTEXT.md`, `TODO.md`, the session log in
   `kivna/sessions/`, the working notes in `docs/work/`, and older material it moves into
-  `docs/`. It may run by itself when the
-  agreed work is finished. It pushes only where you have allowed pushing, but any later
-  push of that branch sends those commits too. **In a public project, a push publishes
-  them.** They hold what you asked for, what was decided and why.
-- **Checking for newer work.** In a project with a `kivna/` folder, Kerd asks your Git
-  remote for changes each time a session starts. Switch In may fetch too.
+  `docs/`. They hold what you asked for, what was decided and why. **In a public project, a push
+  publishes them.** Out runs by itself when agreed work is finished. To stop that, say "keep this
+  session open". It pushes only where you have allowed pushing, but your own next push of that
+  branch sends those commits too.
+- **Work on Kerd's own branches.** Building jobs and unattended plans use branches whose names
+  start with `kerd-job/` and `kerd-run/`. A plan commits its finished pieces there. Kerd does not
+  push them, but `git push --all` does, and so does merging one and pushing. In a public project,
+  push one branch at a time, by name.
+- **Checking for newer work.** When a session starts in a project's main folder, Kerd asks your
+  Git remote whether there is newer work, if the project has a `kivna/` folder. Switch In may
+  fetch too.
 - **Conductor's model list.** Before a job, Conductor may download a short page of advice
   about the chosen model from Kerd's public repository on GitHub. GitHub sees the name of
   the page and your internet address, as with any download. No project material is sent.
-  Kerd keeps the page for seven days before asking again. To stop the download, set
+  Kerd asks again after seven days, and keeps the old page if that fails. To stop the download, set
   `KERD_CATALOGUE_OFFLINE=1` in the environment Claude Code runs in. Kerd then uses the
   copy it came with.
 - **Overtone.** If you installed it, its guard asks GitHub whether a repository is private,
   through `gh`.
+- **Drawings.** One in the Intersect theme may load its fonts from Google each time you open it.
+  Kerd's ordinary drawings use the fonts on your computer.
 
 ## Keep working notes private
 
 You can move the working notes out of the project and into a folder of your own. You don't
 need Obsidian for this.
 
-1. Choose a folder outside the project that has its own Git repository with at least one
-   commit. This example uses `~/notes`.
+1. Choose a folder outside the project with a Git repository of its own and at least one commit.
+   It must not be a second checkout of the same project: that shares the project's branches and
+   its public remote. This example uses `~/notes`.
 2. Make a folder for the project's notes: `mkdir -p ~/notes/my-project/work`
 3. In the project, create `kivna/vault.json`. If you already have one, add only the
-   `work_notes` line.
+   `work_notes` line, and check that its `vault` is a separate repository.
 
    ```json
    {
@@ -135,20 +151,22 @@ need Obsidian for this.
 
 4. Commit `kivna/vault.json`. Kerd won't pick up private notes while that file is unsaved.
 
-New working notes now go to `~/notes/my-project/work/`. Switch Out saves that repository
-too, and pushes it under the same rule as the project. If it has a remote, make that remote
-private. Kerd doesn't check.
+5. If work is already under way, ask Kerd to move its notes to the new folder and correct the
+   links. Until then Kerd keeps adding to the old ones in `docs/work/`.
 
-This has limits:
+New work now keeps its notes in `~/notes/my-project/work/`. Switch Out saves that repository too,
+and pushes it under the same rule as the project. If it has a remote, make that remote private.
+Kerd doesn't check.
 
-- `CONTEXT.md`, `TODO.md` and the session logs still go in the project. No setting moves
-  them. If those must stay private, keep the project's repository private.
-- `kivna/vault.json` is committed, so the folder path in it is visible.
-- Notes you committed before are not moved, and they stay in the project's Git history.
+**This does not make a public project private.** `CONTEXT.md`, `TODO.md` and the session logs
+still go in the project, and Kerd copies findings, decisions and links into them. If that must
+stay private, keep the project's repository private. The path in `kivna/vault.json` is visible
+too, and notes you committed before stay in the Git history.
 
 ## What stays on your computer
 
-Kerd keeps these outside your saved work. Git does not send them with a push.
+Kerd keeps these files outside your saved work, and a push does not send them. Commits on
+Kerd's own branches are different: [a push can send those](#github-and-your-git-remote).
 
 | Where | What it holds |
 |---|---|
@@ -156,16 +174,17 @@ Kerd keeps these outside your saved work. Git does not send them with a push.
 | `~/.cache/kerd/runs/` | A full copy for each unattended plan |
 | `~/.cache/kerd/catalogue/`, `~/.cache/kerd/projects.json` | Downloaded model advice, and a list of the projects where you ran jobs |
 | `~/.config/kerd/` | Settings you made: `capacity.json` and `chief-of-staff.json` |
-| `.git/kerd-jobs/`, `.git/kerd-runs/` | Records of jobs and plans, with each job's changes saved as a patch |
+| `.git/kerd-jobs/`, `.git/kerd-runs/` | Records of jobs and plans. A job that kept to its limits also has its changes here as a patch. One that didn't has them only in its copy |
 | `.git/kerd-agent/`, `.git/cross-llm/` | Pairings, and the full text of requests and replies |
-| `.git/roll/` | The saved place for moving a chat into a fresh session |
+| `.git/roll/` | The saved place of a chat moving into a fresh session, and the records of long runs |
 | `.git/kerd/`, `.git/kerd-conductor/` | Your open question for the status line, and notes on what had changed when a piece of work began |
-| `kerd-context` in your temporary folder | Small files that count a session's size |
+| `kerd-context` in your temporary folder | Small files with a session's size, its permission mode and the time |
 
-In a linked copy of a project, some of these sit under `.git/worktrees/<name>/` instead.
+Each linked copy of a project also has a Git folder of its own, with its own `cross-llm`,
+`kerd-agent` and `roll`.
 
-"Local" here means where the record is kept. The work inside it may already have gone to an
-AI company, as described above. Claude Code, Codex and Gemini also keep their own histories.
+These records are local, but the work in them may already have gone to an AI company, as
+described above. Claude Code, Codex and Gemini also keep their own histories.
 
 ## Update
 
@@ -226,8 +245,9 @@ status line.
 
 ## Remove Kerd
 
-First finish or stop any running job or plan. If you set up the status line, take that entry
-out of `~/.claude/settings.json`, because the script it points to is about to go.
+First ask Kerd what is still running or waiting, and finish or stop it. Asking for a stop is not
+enough: check that it has stopped. If you set up the status line, take that entry out of
+`~/.claude/settings.json`, because the script it points to is about to go. Then:
 
 ```
 claude plugin uninstall kerd@kerd-marketplace
@@ -235,9 +255,8 @@ claude plugin uninstall overtone@kerd-marketplace
 claude plugin marketplace remove kerd-marketplace
 ```
 
-Skip the second line if you never installed overtone. Restart any open sessions. Claude Code
-marks its downloaded copies as unused and may leave them in
-`~/.claude/plugins/cache/kerd-marketplace/` for a while.
+Skip the second line if you never installed overtone. Restart any open sessions. Claude Code may
+leave its downloaded copies in `~/.claude/plugins/cache/kerd-marketplace/` for a while.
 
 Codex is separate:
 
@@ -246,51 +265,58 @@ codex plugin remove kerd@kerd-core
 codex plugin marketplace remove kerd-core
 ```
 
-### Look before you delete what is left
+### What is left behind
 
-Your project keeps `CONTEXT.md`, `TODO.md`, `kivna/` and `docs/work/`. They are your files,
-and they read fine without Kerd.
+**You can stop here. Leaving everything in place does no harm.** It only takes up space. Your
+project keeps `CONTEXT.md`, `TODO.md`, `kivna/` and `docs/work/`, and they read fine without Kerd.
 
-The folders under [What stays on your computer](#what-stays-on-your-computer) are left too.
-**The copies in `jobs/` and `runs/` may hold work that exists nowhere else**: a failed job's
-edits, files Git ignores, or commits nobody merged. Look first.
+The copies in `~/.cache/kerd/jobs/` and `~/.cache/kerd/runs/` take the most space. **Any of them
+may hold the only copy of some work.** To clear them, go one copy at a time.
 
-```
-ls ~/.cache/kerd ~/.cache/kerd/jobs ~/.cache/kerd/runs ~/.config/kerd
-```
+1. **List them.** Kerd's copies are only the ones under `~/.cache/kerd/`. The first line is your
+   project itself. In each project where you used Kerd:
 
-"No such file or directory" means Kerd never made that folder.
+   ```
+   git worktree list
+   ```
 
-Then, in each project where you used Kerd:
+2. **Look in the copy.** This shows changed files, new files, and ignored ones marked `!!`:
 
-```
-git worktree list
-git branch --list 'kerd-job/*' 'kerd-run/*'
-ls "$(git rev-parse --git-common-dir)"
-```
+   ```
+   git -C /path/to/the/copy status --short --ignored
+   ```
 
-`git worktree list` shows each copy and its folder. Check one copy at a time:
+3. **Look in its own Git folder.** `cross-llm`, `kerd-agent` and `roll` there hold requests,
+   replies and run records:
 
-```
-git -C /path/to/the/copy status --short --ignored
-```
+   ```
+   ls "$(git -C /path/to/the/copy rev-parse --absolute-git-dir)"
+   ```
 
-Save anything you want to keep. Then remove that one copy, from inside the project:
+4. **Look for commits you have nowhere else.** Put your own branch's name in place of `main`. If
+   this prints nothing, `main` has them all:
 
-```
-git worktree remove /path/to/the/copy
-```
+   ```
+   git -C /path/to/the/copy log --oneline main..HEAD
+   ```
 
-Git refuses if the copy has changed or new files. Don't add `--force` to get past that. It does
-not refuse for ignored files, marked `!!` in the check above, so move those out first. To
-remove a branch, use `git branch -d` and its name. That refuses when the branch isn't merged.
+5. **Save what you want.** Copy files and records to a folder of your own. To keep commits, give
+   them a branch in your project:
 
-When no copy is left that you need, move the remaining Kerd folders to the Trash by hand:
-`~/.cache/kerd`, `~/.config/kerd`, and inside `.git` only the names in the table above.
-Never delete `.git` itself: it holds your project's history. Two of the folders deserve a
-second look. `.git/kerd-jobs/` may hold the only patch of a job you never applied, and
-removing `.git/kerd-agent/` forgets your Claude and Codex pairings.
+   ```
+   git -C /path/to/the/copy branch keep-this-work
+   ```
 
-If you asked Visuals for the Intersect theme, it also left
-`~/.diagram-design/profiles/intersect.md`, and possibly a `.diagram-design` file in the
-project.
+6. **Move that one copy to the Trash.** Don't delete it. Git clears that copy's own Git folder
+   later, usually after three months, so step 5 still matters.
+
+Leave the rest where it is unless you have a reason to remove it. If you do, look inside first
+and use the Trash again: `~/.cache/kerd`, `~/.config/kerd`, and inside `.git` only the names in
+[the table above](#what-stays-on-your-computer). `.git/kerd-jobs/` may hold the only patch of a
+job you never applied, `.git/roll/` may hold a run nobody finished, and without
+`.git/kerd-agent/` your pairings are forgotten. Never remove `.git` itself: it holds your
+project's history. Leave the `kerd-job/` and `kerd-run/` branches too, unless step 4 with the
+branch's name in place of `HEAD` prints nothing.
+
+If you chose the Intersect theme for a project or for this computer, ask Kerd to switch it back
+before you uninstall. It puts back the look you had, if that was saved.

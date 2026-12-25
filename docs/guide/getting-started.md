@@ -387,12 +387,12 @@ binary, and you can open all of it in an editor:
 - `docs/work/<slug>/work.md`, one record per piece of work. This is the
   sketchbook Conductor keeps.
 
-One file is deliberately not committed: `kivna/.active-modes`, which holds
-per-session mode state and is gitignored.
+One file is not meant to be committed: `kivna/.active-modes`, which exists only while
+Skriv's session mode is on. If you use that mode, add the file to `.gitignore`.
 
 **If your project is public, a push publishes these files.** You can [keep the working notes
-in a private folder](setup-and-privacy.md#keep-working-notes-private); the other three stay in
-the project.
+in a private folder](setup-and-privacy.md#keep-working-notes-private). The other three stay in
+the project, and Kerd copies findings and decisions into them.
 
 Switch Out is the part that commits those files. It names the files it is
 saving and commits those, and it pushes when pushing has been authorized (to *push* is to send your saved work to a remote copy, such as one on GitHub). Two
@@ -402,9 +402,12 @@ saved commit has not been pushed to it, Out warns you to push before switching
 devices and keeps the session open until you have; the closing box tells you which
 happened. Out saves only its own records; if other files are uncommitted, new ones included
 (your code, a generated export), it names them all in one question and asks which to
-include. One you leave out stays on your computer, unsaved; one you say should never
-be saved goes into `.gitignore`. Tend commits nothing at all. If none of that
-is what you want, do not run Out, and commit by hand.
+include. One you leave out stays on your computer, unsaved; a new one you say should
+never be saved goes into `.gitignore`, which has no effect on a file Git already tracks. Tend
+commits nothing at all.
+
+Out also runs by itself when agreed work is finished. If you don't want it to save, say "keep
+this session open" before then, and commit by hand.
 
 What it costs to run, rehearsal against a concert, is in the README under
 [What it costs](../../README.md#what-it-costs).

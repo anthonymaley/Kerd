@@ -149,12 +149,12 @@ Optional 6th, only if material clearly exists:
 
 ## Ownership
 
-- **`kivna scaffold`** creates the spine and runs the intake. kivna is the single owner of the knowledge layer — it is the only writer of vault files (see state-contract).
+- **`kivna scaffold`** creates the spine and runs the intake. kivna is the single owner of the knowledge layer — it is the only writer of these files (see state-contract). The private `work/` folder above is not part of it.
 - **`tend`** detects spine drift in existing projects (missing spine file, non-canonical slot name, a `sessions/` folder that belongs in the repo) and converges them.
 
-The vault is opt-in per project (v0.83.0): a project without a vault is not in violation, and `tend` flags drift only where a vault exists. `/kerd:kivna scaffold` is the opt-in; `/kerd:kivna save` is the deliberate writer, on demand — switch no longer writes the vault at the session boundary.
+The vault is opt-in per project (v0.83.0): a project without a vault is not in violation, and `tend` flags drift only where a vault exists. `/kerd:kivna scaffold` is the opt-in; `/kerd:kivna save` is the deliberate writer, on demand — switch does not write these knowledge files at the session boundary. With `work_notes` set, it does save the `work/` folder.
 
-*Rollout: complete. `kivna scaffold` builds the full spine (MOC + Status + Weekly) and runs the batched intake interview; `tend` (Category 3) detects spine drift in existing projects — missing spine file, vault-side session-history folder, non-canonical slot names — and points the fix back at `kivna scaffold`. Since v0.83.0 the vault is opt-in everywhere: an absent vault is reported by `tend` as one info line, never a warning, and the session boundary makes no automatic save.*
+*Rollout: complete. `kivna scaffold` builds the full spine (MOC + Status + Weekly) and runs the batched intake interview; `tend` (Category 3) detects spine drift in existing projects — missing spine file, vault-side session-history folder, non-canonical slot names — and points the fix back at `kivna scaffold`. Since v0.83.0 the vault is opt-in everywhere: an absent vault is reported by `tend` as one info line, never a warning, and the session boundary makes no automatic save of the knowledge files.*
 
 ## What NOT to Put in the Vault
 
@@ -220,7 +220,16 @@ It exists so a small team can decide what to build next.
 - [[Tally Status]]: where it stands and what is open
 - [[Tally Weekly]]: what shipped each week, and the risks
 - [[Tally Playbook]]: how to describe Tally
-- [[Northside Engagement]]: who is involved at Northside
+- [[Tally Company]]: who makes Tally, and its history
+- [[Tally Solution Overview]]: how it works, step by step
+- [[Tally Positioning Contract]]: the words we use, and the ones we don't
+
+Northside, our first client:
+
+- [[Northside Opportunity]]: why this deal matters
+- [[Northside Engagement]]: who is involved, and the timeline
+- [[Northside Workshop March 12]]: what was shown and what is still open
+- [[Northside Account Research]]: what we know from outside
 ```
 
 Spine (MOC + Status + Weekly) plus optional slots. Zero symlinks. Zero session dumps. All self-identifying names. Readable cold.

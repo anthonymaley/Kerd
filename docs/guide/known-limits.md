@@ -49,9 +49,13 @@ one, you may be the first, and what happens is worth reporting.
   approved the installation. If neither can run, it says the diagram is not
   drawn rather than sketching one by hand.
 - **Reviews go to the other provider by default.** When Claude builds, a review
-  goes by default to a fresh Codex reviewer. If Codex cannot start, the review
-  goes to a different Claude model and Kerd says so. If you name a reviewer, the
+  goes by default to a fresh Codex reviewer. If Codex can't start, it goes to
+  Gemini where you allow that, or to a different Claude model, and Kerd says so. A plan that
+  runs without you waits instead, unless another company can review. If you name a reviewer, the
   request goes to that partner and Kerd does not silently substitute another.
+- **Two projects that share one notes folder can disturb each other.** While a chat in one waits
+  to move to a fresh session, Switch In in the other can still update the shared notes, and the
+  waiting chat may then refuse to continue. Pick up the waiting chat first.
 - **Gemini asks once for each new folder.** Opening a finished Gemini worker to talk to it
   shows Gemini's own question about trusting that folder. The answer is yours.
 - **What Gemini's makers may do with what it reads depends on your account.** Kerd can't

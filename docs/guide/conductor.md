@@ -116,9 +116,9 @@ returned edit it reads the actual change set against a baseline taken before
 dispatch.
 
 Checkpoint, before-push and pull-request reviews go by default to a fresh
-reviewer from the other provider, started through Agent: a fresh Codex reviewer
-when Claude builds, a fresh Claude reviewer when Codex builds. When the other
-provider can't start, it uses a different model of the same provider, as a native
+reviewer from another provider, started through Agent: usually Codex when Claude
+builds, and Claude when Codex or Gemini builds. When no other provider can start,
+it uses a different model of the same provider, as a native
 subagent rather than through Agent, and says so. The reviewer is briefed with the records to read (the work's notes, the
 decisions, the diff) and asked by name for the problems that tend to hide past one
 round (an old claim left elsewhere, unsupported absolutes, checks that fail open
