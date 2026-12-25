@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """See Kerd workers in a project or see what needs you across all projects."""
 
+import sys
+
+if sys.version_info < (3, 10):  # before anything an older Python can't load
+    sys.exit("The live view needs Python 3.10 or newer; this is Python %d.%d.%d." % sys.version_info[:3])
+
 import argparse
 from contextlib import contextmanager
 from copy import copy
@@ -19,7 +24,6 @@ import select
 import shlex
 import signal
 import subprocess
-import sys
 import termios
 import threading
 import time

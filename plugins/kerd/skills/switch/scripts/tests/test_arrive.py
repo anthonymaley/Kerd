@@ -496,8 +496,8 @@ class TroubleTests(Case):
         self.write("CONTEXT.md", "Phase: here\n", root=plain)
         result = arrive.assemble(handoff, str(plain), today=TODAY, now=NOW)
         self.assertEqual(result["status"], "partial")
-        self.assertUnknown(result["facts"]["Branch"])
-        self.assertUnknown(result["facts"]["Roll"])
+        self.assertEqual(result["reasons"], [arrive.NO_GIT])
+        self.assertEqual(result["facts"]["Roll"], "none")
         self.assertIn("Phase: here", result["text"])
 
     def test_it_writes_nothing(self):
@@ -1377,9 +1377,7 @@ class RollTests(Case):
         self.assertIn("references/in-roll.md", result["opens"])
 
 
-class RollHoldsSyncTests(Case):
-    """Roll is read before anything moves: a recorded run, or one that cannot be read, holds every sync."""
-
+class BehindCase(Case):
     def behind(self):
         """A project behind its remote whose notes repo is behind the recorded notes commit."""
         self.vault = self.folder / "vault"
@@ -1410,12 +1408,16 @@ class RollHoldsSyncTests(Case):
         return [self.git(root, "rev-parse", name) for root in (self.root, self.vault)
                 for name in ("HEAD", "refs/remotes/origin/main")]
 
-    def assert_held(self):
+
+class RollHoldsSyncTests(BehindCase):
+    """Roll is read before anything moves: a recorded run, or one that cannot be read, holds every sync."""
+
+    def assert_held(self, reason="Roll"):
         before = self.positions()
         result = self.assemble(sync=True)
         self.assertEqual(self.positions(), before)
         self.assertTrue(result["facts"]["Sync"].startswith("not synced"), result["facts"]["Sync"])
-        self.assertIn("Roll", result["facts"]["Sync"])
+        self.assertIn(reason, result["facts"]["Sync"])
         self.assertIn("references/in-roll.md", result["opens"])
         self.assertNotIn("NEWER-NOTE", result["text"])
         self.assertIn("LOCAL", result["text"])
@@ -1424,12 +1426,12 @@ class RollHoldsSyncTests(Case):
     def test_a_recorded_run_holds_both_checkouts(self):
         self.behind()
         self.write(".git/roll/run.json", json.dumps({"status": "paused", "next_action": "resume it"}))
-        self.assertIn("resume it", self.assert_held()["facts"]["Roll"])
+        self.assertIn("resume it", self.assert_held("a Roll run is recorded")["facts"]["Roll"])
 
     def test_a_run_record_that_is_not_json_holds_both_checkouts(self):
         self.behind()
         self.write(".git/roll/run.json", "{broken")
-        self.assertUnknown(self.assert_held()["facts"]["Roll"])
+        self.assertUnknown(self.assert_held("the Roll state is unknown")["facts"]["Roll"])
 
     def test_an_unreadable_run_record_holds_both_checkouts(self):
         self.behind()
@@ -1459,7 +1461,7 @@ class RollHoldsSyncTests(Case):
         self.assertIn("NEWER-NOTE", result["text"])
 
     def test_an_unclaimed_chat_roll_is_shown_and_does_not_hold_the_sync(self):
-        # in.md: the marker is shown and never acted on; only a recorded or unknown run keeps the checkout.
+        # A readable marker with no `created_at` counts as expired, as pickup counts it; an expired one holds nothing.
         self.behind()
         self.write(".git/roll/chat.json", "{}")
         before = self.positions()
@@ -1467,6 +1469,150 @@ class RollHoldsSyncTests(Case):
         self.assertNotEqual(self.positions()[0], before[0])
         self.assertIn("unclaimed", result["facts"]["Chat roll"])
         self.assertIn("references/in-roll.md", result["opens"])
+
+    def test_a_chat_roll_holds_both_checkouts_through_the_pickup_window(self):
+        self.behind()
+        for minutes in (5, 30):
+            with self.subTest(minutes=minutes):
+                contents = json.dumps({"created_at": NOW - minutes * 60})
+                path = self.write(".git/roll/chat.json", contents)
+                result = self.assert_held("a chat roll is waiting")
+                self.assertEqual(result["facts"]["Roll"], "none")
+                self.assertIn("unclaimed", result["facts"]["Chat roll"])
+                self.assertEqual(path.read_text(encoding="utf-8"), contents)
+
+    def test_an_expired_chat_roll_is_shown_and_both_checkouts_sync(self):
+        self.behind()
+        contents = json.dumps({"created_at": NOW - 31 * 60})
+        path = self.write(".git/roll/chat.json", contents)
+        before = self.positions()
+        result = self.assemble(sync=True)
+        self.assertTrue(result["facts"]["Sync"].startswith("synced"), result["facts"]["Sync"])
+        for old, new in zip(before, self.positions()):
+            self.assertNotEqual(old, new)
+        self.assertIn("unclaimed", result["facts"]["Chat roll"])
+        self.assertEqual(path.read_text(encoding="utf-8"), contents)
+
+    def test_an_unreadable_chat_roll_holds_both_checkouts(self):
+        self.behind()
+        self.block(self.write(".git/roll/chat.json", "{}"))
+        self.assert_held("a chat roll is waiting")
+
+    def test_a_chat_roll_whose_age_cannot_be_checked_holds_both_checkouts(self):
+        self.behind()
+        for contents in ("{broken", '{"created_at": null}'):
+            with self.subTest(contents=contents):
+                self.write(".git/roll/chat.json", contents)
+                self.assert_held("a chat roll is waiting")
+
+    def test_a_chat_roll_whose_path_cannot_be_checked_holds_both_checkouts(self):
+        self.behind()
+        path = self.root / ".git/roll/chat.json"
+        path.parent.mkdir()
+        path.symlink_to("missing.json")
+        result = self.assert_held("the chat roll marker could not be checked")
+        self.assertUnknown(result["facts"]["Chat roll"])
+
+
+class RollAppearsDuringSyncTests(BehindCase):
+    """The marker and the run record are read again before each fetch and each move."""
+
+    CHAT = ("chat.json", json.dumps({"created_at": NOW - 60}), "a chat roll is waiting")
+    RUN = ("run.json", json.dumps({"status": "running", "next_action": "build it"}), "a Roll run is recorded")
+
+    def sync_when(self, step, number, appears, current=False):
+        """Sync with `appears` written right after the numbered git `step`, or while planning."""
+        name, contents, reason = appears
+        self.behind()
+        if current:
+            self.git(self.root, "pull", "-q", "--ff-only", "origin", "main")
+        before, calls = self.positions(), []
+        real_git, real_plan = handoff.git, arrive.make_plan
+
+        def git(root, *args, **kw):
+            result = real_git(root, *args, **kw)
+            if args[0] in ("fetch", "merge"):
+                calls.append(args[0])
+                if args[0] == step and calls.count(step) == number:
+                    self.write(f".git/roll/{name}", contents)
+            return result
+
+        def plan(*args, **kw):
+            if step == "plan":
+                self.write(f".git/roll/{name}", contents)
+            return real_plan(*args, **kw)
+
+        with patch.object(handoff, "git", git), patch.object(arrive, "make_plan", plan):
+            result = self.assemble(sync=True)
+        self.assertIn(reason, result["facts"]["Sync"])
+        self.assertFalse(result["facts"]["Sync"].startswith("synced"), result["facts"]["Sync"])
+        self.assertIn("references/in-roll.md", result["opens"])
+        self.assertNotEqual(result["facts"]["Chat roll" if name == "chat.json" else "Roll"], "none")
+        self.assertIn("LOCAL", result["text"])
+        changed = [old != new for old, new in zip(before, self.positions())]
+        return result, calls, changed  # project HEAD, project remote ref, notes HEAD, notes remote ref
+
+    def test_appearing_while_planning_stops_before_any_fetch(self):
+        result, calls, changed = self.sync_when("plan", 1, self.CHAT)
+        self.assertEqual((calls, changed), ([], [False] * 4))
+        self.assertIn("nothing was fetched or moved", result["facts"]["Sync"])
+
+    def test_a_run_appearing_while_planning_stops_before_any_fetch(self):
+        result, calls, changed = self.sync_when("plan", 1, self.RUN)
+        self.assertEqual((calls, changed), ([], [False] * 4))
+        self.assertIn("build it", result["facts"]["Roll"])
+
+    def test_appearing_during_the_project_fetch_stops_before_its_move(self):
+        result, calls, changed = self.sync_when("fetch", 1, self.CHAT)
+        self.assertEqual((calls, changed), (["fetch"], [False, True, False, False]))
+        self.assertIn("the project was fetched but not moved", result["facts"]["Sync"])
+
+    def test_appearing_after_the_project_moved_leaves_the_notes_alone(self):
+        result, calls, changed = self.sync_when("merge", 1, self.CHAT)
+        self.assertEqual((calls, changed), (["fetch", "merge"], [True, True, False, False]))
+        self.assertIn("the project was updated", result["facts"]["Sync"])
+        self.assertIn("not fetched or moved", result["facts"]["Notes sync"])
+        self.assertNotIn("NEWER-NOTE", result["text"])
+        self.assertEqual(result["status"], "partial")
+
+    def test_a_project_already_current_is_never_called_updated(self):
+        result, _, changed = self.sync_when("merge", 1, self.CHAT, current=True)
+        self.assertEqual(changed, [False] * 4)
+        self.assertIn("incomplete: the project was already current with", result["facts"]["Sync"])
+        self.assertNotIn("updated", result["facts"]["Sync"] + " ".join(result["reasons"]))
+
+    def test_a_run_appearing_in_a_sync_that_then_fails_is_shown(self):
+        self.behind()
+
+        def fails(*args, **kw):
+            self.write(".git/roll/run.json", self.RUN[1])
+            raise handoff.HandoffError("boom")
+
+        with patch.object(handoff, "fast_forward", fails):
+            result = self.assemble(sync=True)
+        self.assertIn("boom", " ".join(result["reasons"]))
+        self.assertIn("build it", result["facts"]["Roll"])
+        self.assertIn("references/in-roll.md", result["opens"])
+
+    def test_a_chat_appearing_after_the_last_move_is_shown(self):
+        self.project()
+        real = handoff.fast_forward
+
+        def moves(*args, **kw):
+            real(*args, **kw)
+            self.write(".git/roll/chat.json", self.CHAT[1])
+
+        with patch.object(handoff, "fast_forward", moves):
+            result = self.assemble(sync=True)
+        self.assertTrue(result["facts"]["Sync"].startswith("synced"), result["facts"]["Sync"])
+        self.assertIn("unclaimed", result["facts"]["Chat roll"])
+        self.assertIn("references/in-roll.md", result["opens"])
+
+    def test_appearing_during_the_notes_fetch_stops_before_their_move(self):
+        result, calls, changed = self.sync_when("fetch", 2, self.RUN)
+        self.assertEqual((calls, changed), (["fetch", "merge", "fetch"], [True, True, False, True]))
+        self.assertIn("fetched but not moved", result["facts"]["Notes sync"])
+        self.assertNotIn("NEWER-NOTE", result["text"])
 
 
 class TeamTests(Case):
@@ -1749,6 +1895,210 @@ class FirstArrivalTests(Case):
         folder.mkdir(parents=True)
         self.block(folder)
         self.assertUnknown(self.fact("First arrival"))
+
+
+class NotReadyTests(Case):
+    """A first arrival where Git isn't set up, has no commits or has no remote, beside the faults that look like it."""
+
+    def assertPlain(self, result):
+        for word in ("fatal", "not a git repository", "single revision"):
+            self.assertNotIn(word, result["text"])
+
+    def assertFault(self, result):
+        self.assertEqual(result["status"], "partial")
+        self.assertUnknown(result["facts"]["First arrival"])
+        self.assertNotIn(arrive.NO_GIT, result["text"])
+        self.assertNotIn(arrive.NO_COMMITS, result["text"])
+
+    def at(self, folder, **kw):
+        return arrive.assemble(handoff, str(folder), today=TODAY, now=NOW, **kw)
+
+    def test_a_folder_without_git_gets_one_plain_sentence(self):
+        plain = self.folder / "plain"
+        self.write("notes.txt", "x\n", root=plain)
+        for logs in (0, 3):
+            for day in range(1, logs + 1):
+                self.write(f"kivna/sessions/{days_ago(day)}.md", "x\n", root=plain)
+            for sync in (False, True):
+                with self.subTest(logs=logs, sync=sync):
+                    result = self.at(plain, sync=sync)
+                    self.assertPlain(result)
+                    self.assertEqual(result["reasons"][0], arrive.NO_GIT)
+                    self.assertEqual(len(result["reasons"]), 2 if logs else 1)  # a log Git doesn't hold is named
+                    self.assertEqual(result["text"].count("isn't tracked by Git yet"), 1)
+                    self.assertEqual(list(result["opens"]), ["references/in-blocked.md"])
+        self.assertFalse((plain / ".git").exists())
+
+    def test_without_commits_it_is_a_new_project(self):
+        for files in (False, True):
+            if files:
+                self.write("main.py", "x\n")
+            for sync in (False, True):
+                with self.subTest(files=files, sync=sync):
+                    result = self.assemble(sync=sync)
+                    self.assertPlain(result)
+                    self.assertEqual((result["status"], result["reasons"]), ("ok", []))
+                    self.assertTrue(result["facts"]["First arrival"].startswith("yes"))
+                    self.assertIn("\nNote: " + arrive.NO_COMMITS, result["text"])
+                    self.assertEqual("main.py" in result["note"], files)
+                    self.assertEqual(result["opens"], {})
+                    if sync:
+                        self.assertEqual(result["facts"]["Sync"], "not synced: nothing is committed here yet, so "
+                                         f"origin ({self.remote}) was not checked; this computer\u2019s copy")
+
+    def test_session_logs_without_a_commit_show_no_git_error(self):
+        for day in range(3):
+            self.write(f"kivna/sessions/{days_ago(day)}.md", "x\n")
+        self.assertPlain(self.assemble(sync=True))
+
+    def test_without_a_remote_the_ordinary_first_arrival_is_shown(self):
+        self.git(self.root, "remote", "remove", "origin")
+        for step in ("no commit", "committed", "unsaved"):
+            if step == "committed":
+                self.save("code", push=False)
+            if step == "unsaved":
+                self.write("draft.py", "x\n")
+            with self.subTest(step=step):
+                result = self.assemble(sync=True)
+                self.assertPlain(result)
+                self.assertEqual((result["status"], result["reasons"]), ("ok", []))
+                self.assertTrue(result["facts"]["First arrival"].startswith("yes"))
+                self.assertEqual(result["facts"]["Sync"], arrive.ONLY_HERE)
+                self.assertEqual(result["opens"], {})
+
+    def test_a_saved_project_without_a_remote_is_read_as_usual(self):
+        self.project()
+        self.git(self.root, "remote", "remove", "origin")
+        result = self.assemble(sync=True)
+        self.assertEqual(result["status"], "ok", result["reasons"])
+        self.assertEqual(result["facts"]["Sync"], arrive.ONLY_HERE)
+        self.assertIn("TODO-NOW-ITEM", result["text"])
+
+    def test_a_remote_that_cannot_be_used_is_still_reported(self):
+        self.project()
+        self.git(self.root, "remote", "rename", "origin", "elsewhere")
+        result = self.assemble(sync=True)
+        self.assertEqual(result["reasons"], ["The project cannot be synced: no remote named origin is set up"])
+        self.git(self.root, "remote", "rename", "elsewhere", "origin")
+        self.git(self.root, "remote", "set-url", "origin", str(self.folder / "missing.git"))
+        result = self.assemble(sync=True)
+        self.assertEqual(result["status"], "partial")
+        self.assertIn("Sync failed: ", result["text"])
+
+    def test_a_broken_repository_is_a_fault_not_a_new_project(self):
+        self.save("code")
+        ref, head = self.root / ".git/refs/heads/main", self.root / ".git/HEAD"
+        good, was = ref.read_bytes(), head.read_bytes()
+        remote_ref = self.root / ".git/refs/remotes/origin/main"
+        remote_ref.unlink()  # so nothing but the damage itself tells
+        for name, path, content in (("empty branch", ref, b""), ("lost branch", ref, None),
+                                    ("missing commit", ref, b"1" * 40 + b"\n"), ("broken HEAD", head, b"junk\n")):
+            with self.subTest(name):
+                path.unlink() if content is None else path.write_bytes(content)
+                for sync in (False, True):
+                    self.assertFault(self.assemble(sync=sync))
+                ref.write_bytes(good)
+                head.write_bytes(was)
+
+    def test_other_folders_git_cannot_read_are_faults(self):
+        broken = self.folder / "broken"
+        (broken / ".git").mkdir(parents=True)
+        inside = broken / "inside"
+        inside.mkdir()
+        for folder in (broken, inside, self.remote):
+            with self.subTest(folder=folder.name):
+                self.assertFault(self.at(folder, sync=True))
+        plain = self.folder / "plain"
+        plain.mkdir()
+        with patch.dict(os.environ, {"PATH": str(self.home)}):
+            self.assertFault(self.at(plain))
+
+    def test_a_first_commit_that_was_undone_is_a_new_project_again(self):
+        self.save("code", push=False)
+        self.git(self.root, "update-ref", "-d", "HEAD")
+        self.assertEqual(self.assemble()["status"], "ok")
+
+    def test_a_lost_branch_without_a_reflog_is_not_known_to_be_new(self):
+        self.save("first", push=False)
+        self.save("second", push=False)
+        ref, log = self.root / ".git/refs/heads/main", self.root / ".git/logs/HEAD"
+        was = log.read_text()
+        for packed in (False, True):
+            if packed:
+                self.git(self.root, "repack", "-adq")
+            good = ref.read_bytes() if ref.exists() else good
+            ref.unlink()
+            log.unlink()
+            with self.subTest(packed=packed):
+                for sync in (False, True):
+                    result = self.assemble(sync=sync)
+                    self.assertFault(result)
+                    self.assertIn("whether this is a new project is not known", result["text"])
+            ref.write_bytes(good)
+            log.write_text(was)
+
+    def test_undone_history_of_more_than_the_first_commit_is_not_known_to_be_new(self):
+        self.save("first", push=False)
+        self.save("second", push=False)
+        self.git(self.root, "update-ref", "-d", "HEAD")
+        self.assertFault(self.assemble())
+
+    def test_an_undone_first_commit_does_not_hide_another_lost_one(self):
+        self.save("first", push=False)
+        self.git(self.root, "commit-tree", "-m", "lost", "HEAD^{tree}")
+        self.git(self.root, "update-ref", "-d", "HEAD")
+        self.assertFault(self.assemble())
+
+    def test_staged_files_alone_are_still_a_new_project(self):
+        self.write("main.py", "x\n")
+        self.git(self.root, "add", "main.py")
+        result = self.assemble(sync=True)
+        self.assertEqual((result["status"], result["reasons"]), ("ok", []))
+
+    def test_a_failed_remote_lookup_leaves_the_records_shown_and_a_hold_first(self):
+        self.project()
+        real = handoff.git
+
+        def broken(root, *args):
+            if args == ("remote",):
+                raise handoff.HandoffError("the remotes could not be read")
+            return real(root, *args)
+
+        for held in (False, True):
+            with self.subTest(held=held), patch.object(handoff, "git", broken), \
+                    patch.object(handoff, "fast_forward") as fast_forward:
+                run = "a run is recorded" if held else "none"
+                with patch.object(arrive, "roll_state", return_value=(run, "none")):
+                    result = self.assemble(sync=True)
+                fast_forward.assert_not_called()
+                self.assertEqual(result["status"], "partial")
+                self.assertIn("The project cannot be synced: the remotes could not be read", result["text"])
+                self.assertIn("TODO-NOW-ITEM", result["text"])
+                self.assertTrue(result["facts"]["Sync"].startswith(
+                    "not synced: a Roll run is recorded" if held else "not synced: see STATUS"), result["facts"]["Sync"])
+
+    def test_a_missing_remote_claims_only_what_git_knows(self):
+        self.project()
+        self.git(self.root, "remote", "remove", "origin")
+        self.assertEqual(self.assemble(sync=True)["facts"]["Sync"],
+                         "not synced: this folder has no Git remote set up, so Kerd used the copy on this computer")
+        guide = " ".join((SCRIPTS.parent / "references/in.md").read_text(encoding="utf-8").split())
+        self.assertIn("So does a remote the records don't expect, or an expected one not set up. "
+                      "Otherwise “no Git remote set up” is no warning.", guide)
+
+    def test_earlier_work_on_another_branch_is_not_a_new_project(self):
+        self.save("code")
+        self.git(self.root, "checkout", "-q", "--orphan", "fresh")
+        result = self.assemble()
+        self.assertFault(result)
+        self.assertPlain(result)
+
+    def test_the_guide_offers_git_only_on_a_yes(self):
+        guide = " ".join((SCRIPTS.parent / "references/in-blocked.md").read_text(encoding="utf-8").split())
+        self.assertIn("**This folder isn't tracked by Git yet.** Give the `STATUS` sentence as printed. Only when the "
+                      "person started this arrival and named no handoff, show no arrival screen and ask", guide)
+        self.assertIn("Run `git -C <project> init` only on that yes", guide)
+        self.assertIn("a named handoff stops as below, and an automatic arrival asks nothing.", guide)
 
 
 class PartTests(Case):

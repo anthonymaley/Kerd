@@ -1287,5 +1287,22 @@ board.all_window()
         self.assertFalse((root / ".git/kerd-jobs").exists())
 
 
+class OldPythonTests(unittest.TestCase):
+    def test_an_older_python_gets_one_sentence_and_no_traceback(self):
+        script = str(ROOT / "board.py")
+        pretend = ("import runpy, sys; sys.version_info = (3, 9, 6, 'final', 0); "
+                   f"runpy.run_path({script!r}, run_name='__main__')")
+        commands = [[sys.executable, "-B", "-c", pretend]]
+        old = subprocess.run(["/usr/bin/python3", "-c", "import sys; print(sys.version_info < (3, 10))"],
+                             capture_output=True, text=True) if Path("/usr/bin/python3").exists() else None
+        if old and old.stdout.strip() == "True":
+            commands.append(["/usr/bin/python3", "-B", script, "--help"])
+        for command in commands:
+            with self.subTest(command=command[0]):
+                done = subprocess.run(command, capture_output=True, text=True, timeout=30)
+                self.assertEqual((done.returncode, done.stdout), (1, ""))
+                self.assertRegex(done.stderr, r"\AThe live view needs Python 3\.10 or newer; this is Python 3\.\d+\.\d+\.\n\Z")
+
+
 if __name__ == "__main__":
     unittest.main()

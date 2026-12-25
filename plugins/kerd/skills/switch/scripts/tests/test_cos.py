@@ -223,6 +223,15 @@ class ConfigTests(Base):
 # ---------------------------------------------------------------- matching
 
 class MatchingTests(Base):
+    def alternate_project_spelling(self):
+        return self.project.with_name(self.project.name.upper())
+
+    def case_insensitive_project(self):
+        alternate = self.alternate_project_spelling()
+        if not alternate.is_dir():
+            self.skipTest("filesystem is case-sensitive")
+        return alternate
+
     def test_listed_and_all(self):
         self.configure(projects=[str(self.project)])
         self.assertTrue(self.sig()["on"])
@@ -230,6 +239,87 @@ class MatchingTests(Base):
         self.assertTrue(self.sig()["on"])
         self.configure(projects=[str(self.cos_repo)])
         self.assertFalse(self.sig()["on"])
+
+    def test_projects_and_repo_match_another_case(self):
+        alternate = self.case_insensitive_project()
+        child = self.project / "child"
+        child.mkdir()
+        self.configure(projects=[str(alternate)], repo=alternate)
+        sig = self.sig()
+        self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, True))
+        sig = self.sig(child)
+        self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, False))
+
+    def test_skip_parent_matches_another_case(self):
+        alternate = self.case_insensitive_project()
+        child = self.project / "child"
+        child.mkdir()
+        self.configure(projects=[str(child)], skip=[str(alternate)])
+        sig = self.sig(child)
+        self.assertFalse(sig["on"])
+        self.assertTrue(sig["why"].startswith("skipped"), sig)
+
+    def test_scope_can_reenter_project_under_another_case(self):
+        alternate = self.case_insensitive_project()
+        child = self.project / "child"
+        child.mkdir()
+        self.configure(projects=[str(child)])
+        self.assertTrue(self.sig(scopes=[f"../{alternate.name}/child"])["on"])
+        sig = self.sig(scopes=[f"../{alternate.name}"])
+        self.assertEqual(sig["why"], "refused: the project root is not a scope")
+
+    def test_distinct_projects_whose_names_differ_only_by_case(self):
+        alternate = self.alternate_project_spelling()
+        if alternate.is_dir():
+            self.skipTest("filesystem is case-insensitive")
+        (alternate / "child").mkdir(parents=True)
+        self.configure(projects=[str(self.project)], repo=self.project)
+        self.assertFalse(self.sig(alternate)["on"])
+        self.configure(projects=[str(alternate)], skip=[str(self.project)], repo=self.project)
+        sig = self.sig(alternate)
+        self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, False))
+        sig = self.sig(scopes=[f"../{alternate.name}/child"])
+        self.assertIn("outside the project", sig["why"])
+
+    def test_missing_configured_folder_matches_by_spelling(self):
+        missing = self.project / "Missing"
+        different_case = missing.with_name("missing")
+        self.configure(projects=[str(missing)], repo=missing)
+        sig = self.sig(missing)
+        self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, True))
+        self.assertTrue(self.sig(missing / "child")["on"])
+        self.assertFalse(self.sig(different_case)["on"])
+
+        self.configure(skip=[str(missing)], repo=missing)
+        sig = self.sig(missing / "child")
+        self.assertTrue(sig["why"].startswith("skipped"), sig)
+        sig = self.sig(different_case)
+        self.assertEqual((sig["on"], sig["is_cos_repo"]), (True, False))
+
+    def test_a_skip_that_cannot_be_checked_counts_as_skipped(self):
+        real, blocked = os.path.samefile, str(self.base / "blocked")
+
+        def samefile(path, other, error=PermissionError(13, "Permission denied")):
+            if other == blocked:
+                raise error
+            return real(path, other)
+
+        for projects in ("all", [str(self.project)]):
+            self.configure(projects=projects, skip=[blocked])
+            with self.subTest(projects=projects), patch.object(cos.os.path, "samefile", samefile):
+                sig = self.sig()
+                self.assertFalse(sig["on"])
+                self.assertEqual(sig["why"], f"skipped: could not check whether this project is under {blocked} "
+                                             "(Permission denied)")
+        for missing in (FileNotFoundError(2, "gone"), NotADirectoryError(20, "not a folder")):
+            with self.subTest(missing=missing), patch.object(
+                    cos.os.path, "samefile", lambda path, other: samefile(path, other, missing)):
+                self.assertTrue(self.sig()["on"])
+
+    def test_an_unsettled_check_never_turns_a_listed_project_on(self):
+        self.configure(projects=[str(self.base / "blocked")])
+        with patch.object(cos.os.path, "samefile", side_effect=PermissionError(13, "Permission denied")):
+            self.assertEqual(self.sig()["why"], "not in projects")
 
     def test_skip_beats_list_and_all(self):
         for projects in ("all", [str(self.project)]):
@@ -313,6 +403,22 @@ class MatchingTests(Base):
         os.chmod(path, 0)
         self.addCleanup(os.chmod, path, 0o644)
         self.assertFalse(self.sig()["on"])
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores permissions")
+    def test_a_vault_file_that_cannot_be_looked_at_is_not_absent(self):
+        self.configure()
+        self.vault(self.project, {"chief_of_staff": False, "chief_of_staff_relay": "none"})
+        other = self.base / "other"
+        self.vault(other, {"chief_of_staff_relay": "decisions"})
+        folder = self.project / "kivna"
+        os.chmod(folder, 0)
+        self.addCleanup(os.chmod, folder, 0o755)
+        sig = self.sig()
+        self.assertFalse(sig["on"])
+        self.assertIn("unreadable (Permission denied)", sig["why"])
+        relay, warning = cos.relay_rule([str(other), str(self.project)])
+        self.assertEqual(relay, "none")
+        self.assertIn("could not be read", warning)
 
     def test_multiple_scopes_are_off(self):
         (self.project / "a").mkdir()
