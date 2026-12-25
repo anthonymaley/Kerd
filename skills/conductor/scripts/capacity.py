@@ -258,7 +258,10 @@ def gemini_windows(text: str) -> dict:
         left = re.fullmatch(r"(\d{1,3}(?:\.\d+)?)%", cells[2])
         if not left or kind in found:
             raise Unread("agy gave a usage row this script doesn't know")
-        used = 100.0 - percent(float(left[1]))
+        remaining = float(left[1])
+        if 100.0 < remaining <= 110.0:
+            remaining = 100.0
+        used = 100.0 - percent(remaining)
         if not cells[3] and used:
             raise Unread("agy gave a used window with no reset time")
         found[kind] = (used, moment(cells[3]) if cells[3] else None)
