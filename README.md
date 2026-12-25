@@ -470,9 +470,22 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.212.0)
+## What's New (v0.213.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.213.0
+
+**Kerd now says what leaves your computer, and four small faults are fixed.**
+
+- **One page for the questions a new user has.** [Setup, privacy, updating and removing](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/setup-and-privacy.md) says what goes to Anthropic, OpenAI and Google, what a push makes public, which tools are optional and what happens without them, and how to update Kerd or remove it completely. The README has the short version and a Help section.
+
+- **Gemini's room is read again.** Gemini can report more than 100% left, such as 101%, and Kerd then treated its allowance as unknown. It now reads that as full.
+- **A project is recognised however its folder's capitals are typed.** On a Mac, `kerd` and `Kerd` can be the same folder, but the shared task list treated them as two projects.
+- **Switch In no longer spoils a chat waiting to be continued.** When Conductor has saved its place for a fresh session, Switch In leaves the project and its notes where they are for the 30 minutes it can be picked up, and says so. Before, a sync in between could use up the saved place. If a chat saves its place while Switch In is syncing, the sync stops there; a gap of a moment remains.
+- **A finished long run can be cleared.** One left behind by a managed Conductor run held back Switch In's sync, and no command could clear it. `roll_retire.py --managed` now sets its record aside once you have checked the run. It refuses a run that is unfinished or still has a job waiting, and it deletes nothing. It also looks in the right place when run from a subfolder.
+
+Kerd's own guides now also say that Switch Out runs by itself when agreed work is finished.
 
 ### v0.212.0
 
