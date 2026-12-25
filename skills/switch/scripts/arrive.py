@@ -14,10 +14,12 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import time
@@ -492,7 +494,7 @@ def leave_out(plan, reported, left):
     plan.problems += [f"Not read: {', '.join(unique(paths))}: {why}" for why, paths in grouped.items()]
 
 
-def move(h, ctx):
+def move(h, ctx, now=None):
     """Fetch and fast-forward, only from a plan with no problem. What happened, as facts and problems."""
     root = ctx.root
 
@@ -501,9 +503,15 @@ def move(h, ctx):
         said = (value.strip()[:600].replace("'", "\u2019") for value in (*said, "", "", "", ""))
         return dict(zip(OUTCOME, said))
 
+    held = ctx.held
+    if not held and ctx.chat != "none":
+        if ctx.chat.startswith("unknown:"):
+            held = "the chat roll marker could not be checked"
+        elif chat_roll_holds(h, root, now):
+            held = "a chat roll is waiting"
     plan = make_plan(h, ctx, ("project", "notes"))
-    if ctx.held or plan.problems:
-        why = ctx.held or "see STATUS"
+    if held or plan.problems:
+        why = held or "see STATUS"
         return outcome(f"not synced: {why}, so nothing was fetched or moved; {LOCAL}", "", plan.stops)
     source = f"origin/{plan.branch} ({origin(h, root)})"
     try:
@@ -639,6 +647,40 @@ def roll_state(root):
         failed = unknown("roll_status.py printed no status")
         return failed, marker or failed
     return ("none" if rest == [NO_RUN_LINE] else "\n".join(rest)), marker or "none"
+
+
+def chat_roll_max_age():
+    """Load the pickup limit from the sibling script without writing bytecode."""
+    search_path, writes = sys.path[:], sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("kerd_arrive_tmux_roll",
+                                                      Path(__file__).resolve().with_name("tmux_roll.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.MAX_AGE
+    finally:
+        sys.path[:] = search_path  # tmux_roll adds its script directory for its imports
+        sys.dont_write_bytecode = writes
+
+
+def chat_roll_holds(h, root, now):
+    """A marker seen by roll_status holds sync unless it can be ruled out by age."""
+    try:
+        path = root / h.git(root, "rev-parse", "--git-path", "roll/chat.json")
+        if not stat.S_ISREG(path.stat().st_mode):
+            return True
+        marker = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(marker, dict):
+            return True
+        if "created_at" not in marker:
+            return False
+        created_at = marker["created_at"]
+        if type(created_at) not in (int, float) or not math.isfinite(created_at):
+            return True
+        return (time.time() if now is None else now) - created_at <= chat_roll_max_age()
+    except FAILURES:
+        return True  # the marker was seen, but its age could not be checked
 
 
 def weekly_review(h, root, base, today, plan):
@@ -870,7 +912,7 @@ def assemble(h, project, record=None, sync=False, scope=(), preserve=(), today=N
     try:
         ctx = context(h, project, record, scope, preserve)
         if sync and moved is None:
-            moved = move(h, ctx)
+            moved = move(h, ctx, now)
         plan = read_steady(h, ctx)
         result = compose(h, ctx, plan, moved, today or datetime.date.today(), time.time() if now is None else now)
         # Where both checkouts stood for that reading; None when it could not be read, which is not "no commit".

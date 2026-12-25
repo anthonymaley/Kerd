@@ -42,4 +42,6 @@ Unknown is never no run. Everything under “A run is recorded” holds, except 
 
 ## A chat roll is waiting
 
-An earlier Conductor chat saved its place for a fresh session and no one has picked it up. Show it in ATTENTION, with the way to pick it up: `/kerd:switch roll in`. It is never acted on by ordinary In; only `/kerd:switch roll in` claims it. Don't claim, cancel or delete it, and don't offer its work as an ordinary item. The rest of the arrival is unchanged. When the marker couldn't be checked, ATTENTION says that whether a chat roll is waiting is not known.
+An earlier Conductor chat saved its place for a fresh session and no one has picked it up. Show it in ATTENTION, with the way to pick it up: `/kerd:switch roll in`. It is never acted on by ordinary In; only `/kerd:switch roll in` claims it. Don't claim, cancel or delete it, and don't offer its work as an ordinary item. When the marker couldn't be checked, ATTENTION says that whether a chat roll is waiting is not known.
+
+In holds both the project and notes sync for the 30-minute pickup window or whenever the marker can't be checked or read. Pickup requires the project to stay at the commit where the chat saved its place.

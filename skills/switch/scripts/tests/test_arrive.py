@@ -1410,12 +1410,12 @@ class RollHoldsSyncTests(Case):
         return [self.git(root, "rev-parse", name) for root in (self.root, self.vault)
                 for name in ("HEAD", "refs/remotes/origin/main")]
 
-    def assert_held(self):
+    def assert_held(self, reason="Roll"):
         before = self.positions()
         result = self.assemble(sync=True)
         self.assertEqual(self.positions(), before)
         self.assertTrue(result["facts"]["Sync"].startswith("not synced"), result["facts"]["Sync"])
-        self.assertIn("Roll", result["facts"]["Sync"])
+        self.assertIn(reason, result["facts"]["Sync"])
         self.assertIn("references/in-roll.md", result["opens"])
         self.assertNotIn("NEWER-NOTE", result["text"])
         self.assertIn("LOCAL", result["text"])
@@ -1424,12 +1424,12 @@ class RollHoldsSyncTests(Case):
     def test_a_recorded_run_holds_both_checkouts(self):
         self.behind()
         self.write(".git/roll/run.json", json.dumps({"status": "paused", "next_action": "resume it"}))
-        self.assertIn("resume it", self.assert_held()["facts"]["Roll"])
+        self.assertIn("resume it", self.assert_held("a Roll run is recorded")["facts"]["Roll"])
 
     def test_a_run_record_that_is_not_json_holds_both_checkouts(self):
         self.behind()
         self.write(".git/roll/run.json", "{broken")
-        self.assertUnknown(self.assert_held()["facts"]["Roll"])
+        self.assertUnknown(self.assert_held("the Roll state is unknown")["facts"]["Roll"])
 
     def test_an_unreadable_run_record_holds_both_checkouts(self):
         self.behind()
@@ -1467,6 +1467,49 @@ class RollHoldsSyncTests(Case):
         self.assertNotEqual(self.positions()[0], before[0])
         self.assertIn("unclaimed", result["facts"]["Chat roll"])
         self.assertIn("references/in-roll.md", result["opens"])
+
+    def test_a_chat_roll_holds_both_checkouts_through_the_pickup_window(self):
+        self.behind()
+        for minutes in (5, 30):
+            with self.subTest(minutes=minutes):
+                contents = json.dumps({"created_at": NOW - minutes * 60})
+                path = self.write(".git/roll/chat.json", contents)
+                result = self.assert_held("a chat roll is waiting")
+                self.assertEqual(result["facts"]["Roll"], "none")
+                self.assertIn("unclaimed", result["facts"]["Chat roll"])
+                self.assertEqual(path.read_text(encoding="utf-8"), contents)
+
+    def test_an_expired_chat_roll_is_shown_and_both_checkouts_sync(self):
+        self.behind()
+        contents = json.dumps({"created_at": NOW - 31 * 60})
+        path = self.write(".git/roll/chat.json", contents)
+        before = self.positions()
+        result = self.assemble(sync=True)
+        self.assertTrue(result["facts"]["Sync"].startswith("synced"), result["facts"]["Sync"])
+        for old, new in zip(before, self.positions()):
+            self.assertNotEqual(old, new)
+        self.assertIn("unclaimed", result["facts"]["Chat roll"])
+        self.assertEqual(path.read_text(encoding="utf-8"), contents)
+
+    def test_an_unreadable_chat_roll_holds_both_checkouts(self):
+        self.behind()
+        self.block(self.write(".git/roll/chat.json", "{}"))
+        self.assert_held("a chat roll is waiting")
+
+    def test_a_chat_roll_whose_age_cannot_be_checked_holds_both_checkouts(self):
+        self.behind()
+        for contents in ("{broken", '{"created_at": null}'):
+            with self.subTest(contents=contents):
+                self.write(".git/roll/chat.json", contents)
+                self.assert_held("a chat roll is waiting")
+
+    def test_a_chat_roll_whose_path_cannot_be_checked_holds_both_checkouts(self):
+        self.behind()
+        path = self.root / ".git/roll/chat.json"
+        path.parent.mkdir()
+        path.symlink_to("missing.json")
+        result = self.assert_held("the chat roll marker could not be checked")
+        self.assertUnknown(result["facts"]["Chat roll"])
 
 
 class TeamTests(Case):
