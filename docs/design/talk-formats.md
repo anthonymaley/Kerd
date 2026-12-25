@@ -2,12 +2,10 @@
 
 Living design doc (undated by the naming rule; git history is the archive).
 Owner: **How we talk to each other** (function 19). Source: the nine A3
-story layouts in `Sensei Input/story layout visuals/`, extracted from the
-sensei skill per post-walk decision 1. The reference exemplar for any
-one-page decision document is the 2013 API Gateway proposal
-(`Sensei Input/example diagrams/API Gateway Proposal Paper.pdf`): current
-drawn · ideal drawn · numbered pains · target · scored evaluation · costs ·
-roadmap — one page.
+story layouts of the sensei skill, extracted per post-walk decision 1 (the
+source pictures are kept outside this repository). The pattern for any
+one-page decision document: current drawn · ideal drawn · numbered pains ·
+target · scored evaluation · costs · roadmap — one page.
 
 ## The tier rule
 
@@ -78,7 +76,7 @@ question stays singular for the whole message.
 | Educating the human on something new | **Illumination of the Unknown** (new territory) or **Educate to the Detail** (deep territory) |
 | A multi-topic report (e.g. a gate-close summary spanning areas) | **Education / Satisfaction** |
 | A problem that survived attempts | **Problem Solving A3**, via `/sensei:work` |
-| An idea brief / one-page proposal artifact | **Proposal**, held to the API Gateway exemplar's bar |
+| An idea brief / one-page proposal artifact | **Proposal**, held to the one-page pattern at the top of this page |
 | A STATUS moment — switch-in summary, conductor orient, task completion, "where are we" | **Status Report** — work item · stage · issue · resolution path · one final question, plain words without the repository open |
 
 ## Rendering rules
