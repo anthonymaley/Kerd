@@ -361,7 +361,9 @@ OPEN_WORK_KEYS = ("project", "phase", "where", "open_work", "recommendation", "l
 # Absent or anything but true: the screen is unchanged.
 # `decided`: the lines under CONTEXT.md's "Decided for you", ordinary choices the
 # person may not have seen. Absent, empty or not a list or string: no block.
-ARRIVAL_OPTIONAL_KEYS = ("role", "automatic", "decided")
+# `note`: the script's `Note:` on a first arrival, shown under the welcome line.
+# Absent, empty or not a string: no line.
+ARRIVAL_OPTIONAL_KEYS = ("role", "automatic", "decided", "note")
 # `first_arrival: true`, for a project with no Kerd records at all, replaces the
 # grid and its empty blocks with this one line; the question still ends the screen.
 FIRST_ARRIVAL = ("Kerd has nothing saved here yet. Tell me what you want to work on and "
@@ -845,13 +847,17 @@ def open_work_head(summary, width, color, markdown):
     if get("first_arrival") is True:
         # A project with no Kerd records: one line that says what to do,
         # instead of a grid of empty cells and a pairing nobody has set up.
+        note = get("note").strip() if isinstance(get("note"), str) else ""
         if markdown:
-            return [f"**{md(project.upper())} · {status}**", "", md(FIRST_ARRIVAL), ""]
+            return [f"**{md(project.upper())} · {status}**", "", md(FIRST_ARRIVAL), "",
+                    *((md(note), "") if note else ())]
         tone = "green" if restored == "yes" else "amber"
         lines = [ink(" " + line, "bold", "cyan", on=color) for line in wrap(project.upper(), width - 1)]
         lines += [ink(" " + line, tone, on=color) for line in wrap(status, width - 1)]
         lines += [ink("━" * width, "cyan", on=color), ""]
-        return lines + ["   " + line for line in wrap(FIRST_ARRIVAL, width - 3)] + [""]
+        for text in filter(None, (FIRST_ARRIVAL, note)):
+            lines += ["   " + line for line in wrap(text, width - 3)] + [""]
+        return lines
     blocks = (("Where things stand", get("where"), "not recorded"),
               ("Last session", get("last_session"), "no completed job is recorded"))
     decided = get("decided")

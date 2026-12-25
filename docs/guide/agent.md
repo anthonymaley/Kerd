@@ -53,9 +53,9 @@ another, because an independent read by a fresh worker and a conversation with a
 partner who knows the work are different jobs.
 
 Which route Kerd uses depends on the work. A review (a checkpoint, before a
-push, a pull request) goes by default to a fresh, record-briefed reviewer from the other
-provider that Kerd starts through Agent, read only: a Codex reviewer when Claude
-builds, a Claude reviewer when Codex builds. If the other provider can't start,
+push, a pull request) goes by default to a fresh, record-briefed reviewer from another
+provider that Kerd starts through Agent, read only: usually Codex when Claude
+builds, and Claude when Codex or Gemini builds. If no other provider can start,
 Kerd uses a different model of the same provider, as its own native subagent,
 and tells you so. If you name a reviewer, the request goes to that partner and Kerd does not silently substitute another. Its brief
 names the records to read (the work's notes, the decisions, the diff) and asks by name for
@@ -116,8 +116,11 @@ goes out, queued, unconfirmed, running and returned stay distinct, and useful wo
 continues while the answer is outstanding. Kerd owns the retrieval through to a
 complete reply or a stated blocker, because dispatching is not the same as
 getting an answer. What comes back is read and assessed, and the useful findings
-are recorded beside the work. Private session IDs and raw transport records stay
-local.
+are recorded beside the work. Pairing files and raw transport records
+stay out of your project's saved files. Session IDs do reach a paired partner: the notice
+Switch In sends names the project's folder, your session's ID and role, and its previous
+ID. That notice and each request go to the partner's AI company: [what leaves your
+computer](setup-and-privacy.md#what-leaves-your-computer).
 
 Sessions are reached through what already exists: native Claude sessions, the
 native Codex server, and a Codex terminal or Codex app thread you have open,

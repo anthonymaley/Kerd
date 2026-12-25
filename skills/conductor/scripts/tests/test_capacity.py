@@ -156,8 +156,9 @@ class Codex(unittest.TestCase):
 
     def test_unknown_or_malformed_windows_are_unread(self):
         for bad in (codex(None), codex(window(5, 300)), codex(window(), window()), codex(window(), window(1, 43200)),
-                    codex(window(minutes=True)), codex(window(minutes=float("inf"))), codex(window(used=140)),
-                    codex(window(used=True)), codex(window(used=float("nan"))), codex(window(used=10 ** 400)),
+                    codex(window(minutes=True)), codex(window(minutes=float("inf"))),
+                    codex(window(used=101)), codex(window(used=140)), codex(window(used=True)),
+                    codex(window(used=float("nan"))), codex(window(used=10 ** 400)),
                     codex(window(resets=float("inf"))), codex(window(resets=10 ** 18)), codex(window(resets=None)),
                     codex("x"), codex(window(), limitId="other"), {}, {"rateLimits": []}):
             with self.assertRaises(c.Unread, msg=str(bad)[:90]):
@@ -196,6 +197,18 @@ class Gemini(unittest.TestCase):
     def test_only_the_gemini_rows_count(self):
         found = c.read_gemini((sys.executable, "-c", f"print({self.ROWS!r})"))
         self.assertEqual((found["week"][0], found["short"][0]), (63.0, 5.0))
+
+    def test_weekly_remaining_through_110_percent_keeps_the_reset(self):
+        reset = dt.datetime(2026, 12, 28, 13, 25, 25, tzinfo=dt.timezone.utc)
+        for remaining, used in (("101", 0.0), ("110", 0.0), ("100", 0.0), ("37.5", 62.5), ("0", 100.0)):
+            with self.subTest(remaining=remaining):
+                found = c.gemini_windows(self.ROWS.replace("37%", f"{remaining}%"))
+                self.assertEqual(found["week"], (used, reset))
+
+    def test_remaining_above_110_percent_is_unread(self):
+        for remaining in ("110.1", "111", "250"):
+            with self.subTest(remaining=remaining), self.assertRaises(c.Unread):
+                c.gemini_windows(self.ROWS.replace("37%", f"{remaining}%"))
 
     def test_incomplete_changed_or_failed_output_is_unread(self):
         week, short, other = self.ROWS.splitlines()
@@ -365,6 +378,10 @@ class Claude(unittest.TestCase):
             with self.assertRaises(c.Unread):
                 c.given_claude(week, None)
         self.assertEqual(c.moment("2026-12-26T17:00:01.5Z").microsecond, 500000)
+
+    def test_usage_above_100_percent_is_unread(self):
+        with self.assertRaises(c.Unread):
+            c.claude_windows(self.USAGE.replace("65%", "101%"), NOW)
 
     def test_week_override_skips_the_reader_and_leaves_short_unknown_unless_given(self):
         reset = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=2)).isoformat()
