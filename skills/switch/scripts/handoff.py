@@ -153,22 +153,23 @@ def hosted_repository(host, port, path):
 def remote_repository(address, root):
     """What a remote address names, as a tuple that compares equal for every spelling of one repository.
 
-    A hosted one is ("host", host, port, path, the host as given when it is an SSH
-    address): user, password, usual ports, a trailing slash and `.git` are
+    A hosted one is ("host", host, port, path, (host, port, path) as given when it is
+    an SSH address): user, password, usual ports, a trailing slash and `.git` are
     dropped. A local path is read from `root`, as Git does. A form this does not
     know stands for itself.
     """
     url = re.match(r"(?i)^(https?|ssh|git|git\+ssh|ssh\+git)://(?:[^/]*@)?(\[[^\]/]*\]|[^/:]*)(?::(\d*))?/(.*)$", address)
     if url:
         scheme, host, port, path = url.groups()
-        return ("host", *hosted_repository(host, port, unquote(path)), host if "ssh" in scheme.lower() else None)
+        return ("host", *hosted_repository(host, port, unquote(path)),
+                (host, port, unquote(path)) if "ssh" in scheme.lower() else None)
     if re.match(r"(?i)^file://", address):
         return local_repository(unquote(re.sub(r"(?i)^file://[^/]*", "", address)))
     if "://" in address or re.match(r"[\w+.-]+::", address):
         return "other", address
     scp = re.match(r"^(?:[^/]*@)?(\[[^\]/]*\]|[^/:]+):(.*)$", address)
     if scp:
-        return ("host", *hosted_repository(scp[1], None, scp[2]), scp[1])
+        return ("host", *hosted_repository(scp[1], None, scp[2]), (scp[1], None, scp[2]))
     return local_repository(Path(root) / address)
 
 
@@ -210,7 +211,8 @@ def same_repository(one, other):
         return one == other
     if one[1:4] != other[1:4] and (one[4] or other[4]) and loose_path(one[3]) == loose_path(other[3]):
         # Only now can a nickname matter: ask what each SSH name stands for, then compare again.
-        one, other = (("host", *hosted_repository(ssh_host(each[4]), each[2], each[3])) if each[4] else each
+        # The address as given: the real host decides how its path is read.
+        one, other = (("host", *hosted_repository(ssh_host(each[4][0]), *each[4][1:])) if each[4] else each
                       for each in (one, other))
         if one[1] != other[1] and one[3].lower() == other[3].lower() and not ("." in one[1] and "." in other[1]):
             raise HandoffError(f"their remotes have the same path on {one[1]} and {other[1]}")
@@ -540,6 +542,9 @@ def publish(root, branch, files, message, push=False, verify_commit=None, preser
         raise HandoffError("Commit message must not be blank")
     if git(root, "diff", "--cached", "--name-only"):
         raise HandoffError("Index already contains staged work; preserve it and resolve the boundary first")
+    outside = [path for path in paths if not in_scope(path, scope)]
+    if outside:
+        raise HandoffError("These files are not this project's notes: " + ", ".join(outside))
     keep = acknowledged(root, preserve)
     if set(paths) & set(keep):
         raise HandoffError("A file cannot be both saved and preserved: " + ", ".join(sorted(set(paths) & set(keep))))
@@ -1274,7 +1279,7 @@ def main():
                       help="Exact untracked path this project keeps locally; never saved or touched")
     save.add_argument("--notes-for", metavar="PROJECT",
                       help="The project whose private notes this repo holds; refuses, saving nothing, unless they "
-                           "may be kept here. Another project's unsaved files elsewhere in the repo do not refuse")
+                           "may be kept here. Another project's unsaved files elsewhere in the repo do not refuse, unless they are staged")
     load = sub.add_parser("pickup")
     load.add_argument("--branch", help="Default: the checked-out branch")
     load.add_argument("--record", required=True)

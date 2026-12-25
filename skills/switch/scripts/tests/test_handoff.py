@@ -1320,6 +1320,12 @@ class HandoffTests(unittest.TestCase):
             look("git@work-account:example/project.git", "work-account")  # no settings for it here
         self.assertIsNotNone(look("git@gitlab.com:example/project.git", "gitlab.com"))
         self.assertEqual(len(asked), 1)
+        # Azure's address carries its form's version, which only its own host name explains.
+        self.git(self.dest, "remote", "set-url", "origin", "git@ssh.dev.azure.com:v3/acme/team/app")
+        for address in ("git@work:v3/acme/team/app", "git@ssh.dev.azure.com.work:v3/acme/team/app"):
+            with self.subTest(address=address), self.assertRaisesRegex(handoff.HandoffError, "another copy"):
+                look(address, "ssh.dev.azure.com")
+        self.git(self.dest, "remote", "set-url", "origin", self.PUBLIC)
         for address in ("git@github.com.work:example/notes.git", "https://gitlab.com/example/project.git"):
             self.assertIsNotNone(look(address, 255))
             self.assertEqual(asked, [], address)
@@ -1357,6 +1363,13 @@ class HandoffTests(unittest.TestCase):
         plan.write_text("newest\n")
         (plan.parent / "loose.md").write_text("undecided\n")
         self.assertIn("proj/work/loose.md", json.loads(self.save_notes(vault, "--notes-for", str(self.dest)).stderr)["error"])
+        (plan.parent / "loose.md").unlink()
+        before = self.git(vault, "rev-parse", "HEAD")
+        result = self.save_notes(vault, "--notes-for", str(self.dest), "--file", "other-project.md")
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("not this project's notes: other-project.md", json.loads(result.stderr)["error"])
+        self.assertEqual(self.git(vault, "rev-parse", "HEAD"), before)
+        self.assertEqual(self.git(vault, "diff", "--cached", "--name-only"), "")
         # The named project must keep its notes in this very repository.
         for project in (self.source, self.dest):
             with self.subTest(project=project.name):
