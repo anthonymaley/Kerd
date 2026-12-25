@@ -6,29 +6,20 @@
 
 | Rank | Task id | Task | Outcome | Status | ETA | Depends on |
 |---|---|---|---|---|---|---|
-| 1 | guard-0214 | [Release Kerd 0.214.0: the guard asks less](notes:guard-lasting-choice/work.md) | Fewer questions while saving, a stronger check when work goes out | blocked (live try by Anthony) | ~20 min after the try | — |
-| 2 | public-cleanup | [Clean-up of the public project and website](notes:stranger-ready/work.md) | Prepared change pushed and the site checked | blocked (yes from Anthony) | ~15 min after the yes | — |
-| 3 | site-newer-features | [Site: Capabilities section on the "Needs you" status line (0.205.0) and question bubbles with a picker (0.207.0)](TODO.md) | Draft shown to him before any push; his yes 2026-12-12 | queued | <1 sitting | — |
+| 1 | site-newer-features | [Site: Capabilities section on the "Needs you" status line (0.205.0) and question bubbles with a picker (0.207.0)](TODO.md) | Draft shown to him before any push; his yes 2026-12-12 | queued | <1 sitting | — |
 
-Updated: 2026-12-25T08:43:26-05:00
+Updated: 2026-12-25T18:15:39-05:00
 
-### Asks
-
-| Ask id | Question | Default | Why | Blocks | Kind | Asked | Answer where |
-|---|---|---|---|---|---|---|---|
-| cleanup-go | [Push the prepared clean-up of the public project and check the website?](notes:stranger-ready/work.md) | Hold: nothing is pushed, everything stays as it is | It changes what is public, so it is yours to decide | public-cleanup | operation | 2026-12-25T08:43:26-05:00 | this window |
-
-- **You: updates after 0.213.0 (2026-12-25).** Restart open Claude sessions to load it. Update Kerd in your Codex (last known 0.188.1). Run `claude auth login` in a real terminal tab before 28 December.
+- **You: updates after 0.214.0 (2026-12-25).** Restart open Claude sessions to load it. Update Kerd in your Codex (last known 0.188.1). Run `claude auth login` in a real terminal tab before 28 December.
 
 - **Recount the waits about 2027-01-06 (two weeks after 0.211.0).** Run `notes:ordinary-decisions/waits.py` again. Aim: under 3 ordinary choices waiting over an hour, nothing time-bound missed behind a question; count the choices he reversed. Also unseen so far: a real sitting where a question is open while a job runs. It waits for real use until then, so it is not a recommendation before that date.
 - **You: may a session save a project's own records to GitHub without asking? (not asked yet, 2026-12-23).** By Claude's count, 12 of the long waits were for pushing records only; 0.211.0 leaves every push with him.
 - **You: pass Euan the records-format page** (published 2026-12-24, format version 1): https://github.com/anthonymaley/Kerd/blob/f9a4298afe4351bf922fbc93b315cd28faab2d70/docs/records-format.md
-- **Kerd 0.214.0, the guard that asks less: released after Anthony's live try.** Steps in CONTEXT.md, "Selected continuation"; `notes:guard-lasting-choice/work.md`.
-- **You: the clean-up of the public project** (asked through Cosplay 2026-12-24). Prepared, not pushed; `notes:stranger-ready/work.md`, "Take-down".
+- **You, later, not urgent: one follow-up question on the public clean-up of 2026-12-25** (not asked yet). `notes:stranger-ready/work.md`.
 - **For a stranger, new behaviour that is Anthony's to decide (not asked yet, for Cosplay's daily list):** ask before the first Codex job in each project, as Gemini already does; an address for reporting a security fault; whether the README stays mostly release history. `notes:stranger-ready/work.md`.
-- **For a stranger, small and ours (2026-12-25, not started):** (1) a person's own "Who decides" section should win over Kerd's rule to end turns on questions and pickers. (2) `docs/state-contract.md` and `skills/kivna/SKILL.md` name the owner's own notes folder. (3) `invited.md` says to contact the owner by first name. (4) `ship` on a branch the remote lacks refuses existing work folders. (5) The guard misses one case: a `git pull` whose new version stops ignoring `.env`, then add and push in the same line.
+- **For a stranger, small and ours (2026-12-25, not started):** (1) a person's own "Who decides" section should win over Kerd's rule to end turns on questions and pickers. (2) `docs/state-contract.md` and `skills/kivna/SKILL.md` name the owner's own notes folder. (3) `invited.md` says to contact the owner by first name. (4) `ship` on a branch the remote lacks refuses existing work folders. (5) The guard misses one case: a `git pull` whose new version stops ignoring `.env`, then add and push in the same line. (6) `ship --plugin` updates Kerd on this computer but not overtone, so a guard fix wasn't installed until a second command (seen 2026-12-25).
 - **Runs without Anthony, still unseen:** a restart while a job is working, a whole night, Linux workers. The 24 December run went from 19:26 to 23:06, one job an hour, with one planned stop and resume. `notes:evening-run/work.md`.
-- **You: clear up after the all-models build (his go; nothing deleted).** The copies `~/development/product/Kerd-am-*` and `Kerd-all-models`, the job and run copies under `~/.cache/kerd/jobs` and `~/.cache/kerd/runs`, and the local `kerd-job/*`, `kerd-run/*` and `concert/all-models*` branches. Everything kept from them is on `main`. Since 2026-12-25 also the folders `Kerd-evening`, `Kerd-stranger`, `Kerd-notes` and `Kerd-usage`. Keep `Kerd-guard` and `Kerd-takedown` until their work is out.
+- **You: clear up after the all-models build (his go; nothing deleted).** The copies `~/development/product/Kerd-am-*` and `Kerd-all-models`, the job and run copies under `~/.cache/kerd/jobs` and `~/.cache/kerd/runs`, and the local `kerd-job/*`, `kerd-run/*` and `concert/all-models*` branches. Everything kept from them is on `main`. Since 2026-12-25 also the folders `Kerd-evening`, `Kerd-stranger`, `Kerd-notes` and `Kerd-usage`. Since the 0.214.0 release also `Kerd-guard`, `Kerd-guard-fix`, `Kerd-takedown` and `~/.local/state/kerd-guard-try`.
 - **When he uses the Claude reset:** compare the capacity readings before and after, and whether the reset date moves.
 - **SAM/Intersect: `pack` and `apply` (proposed, after the spec).** `pack`: the records as JSON from `prepare`, no guide text, no questions (their test: Switch In 540k-898k tokens vs ~120k for a plain read; their own pack ~3k). `apply`: validates structured changes (rows, session account, position) and writes files with no commit and no questions; Intersect's single writer queue calls it. Covers needs 1, 2, 4, 6. Needs 3 (tmux), 4's attribution line and 5 (read grants) are Intersect's own (SAM agreed). Nothing built.
 - **You: design talk with Euan on "one brain" (his to set up).** Euan's calls 4 and 5: the Conductor writes into a linked Kerd chief of staff as the same brain, and Intersect's built-in files are handed over when someone links one. Kerd has no model for that today (its chief of staff is a separate session reading each project's tables). Nobody builds it before you and Euan agree a design. Euan's notes: Intersect's `docs/work/conductor-cos/design.md`.
@@ -51,6 +42,8 @@ Updated: 2026-12-25T08:43:26-05:00
 
 
 ## Backlog
+
+- **Left from the guard's reviews of 2026-12-25 (proposed, none blocks 0.214.0):** pushes it misses beside a save it can't read (`FILE=.env` then `git add "$FILE"`, `python3 -m tools.release`, `ssh host "make release"`, `flock … --command`), and questions it could drop (`python3 tools/release.py check`, `npm run test:release`, `uv run git -C . status`, literal `W=/path` folders it could read). Two old or new edges: `git add -A` beside a rename in the working tree can take in `.env` unasked (older than this release), and an unrelated private file that appears while a question waits makes a yes refuse, with an inexact reason. A file listing cut short can hide a private name. Full list: the backlog tables in `review-9.json` and later, `notes:guard-lasting-choice/`.
 
 - **Waiting updates to the online model list are never shown to him** (found 2026-12-22, proposed): seven weekly PRs sat unmerged from 2026-11-12 to 2026-12-21, so Conductor on Claude Code read an old model list over the shipped one. Wanted: Switch In or the weekly review names a waiting update. `notes:gpt-6-3-astra/work.md`.
 - **Small leftovers in the model advice** (2026-12-22, proposed): `anthropic/opus-5-5.md` and `haiku-5-5.md` have clause blocks that are not strict YAML (an unquoted colon; they predate 0.209.0); closed PR #10 holds fuller cryptography-refusal wording for Opus 5.5 that was not carried over; Fable 5.1's revision note omits its narrowed bug-finding advice; one more test for Fable's account-availability fallback. Any fix goes to the online list too. `notes:gpt-6-3-astra/work.md`.
