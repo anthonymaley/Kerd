@@ -384,8 +384,8 @@ tools' short descriptions sit in every session's context. Nothing shows for work
 **The guard.** Before Claude stages, commits or pushes the private files it
 detects toward a public repo, overtone asks you first and names them. An add or
 commit it only can't read in full stays on your computer, so it runs without a
-question, unless the same command also pushes or runs a program the guard
-doesn't know. No answer within 5 minutes counts as no, and Claude is told so.
+question, unless the same command also pushes or runs something named for it,
+such as `./deploy.sh` or `make release`. No answer within 5 minutes counts as no, and Claude is told so.
 The question may stay on screen after that, but answering it then does nothing.
 
 A push asks when it carries a private file, and also when the guard can't read

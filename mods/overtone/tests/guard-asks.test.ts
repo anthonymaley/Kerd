@@ -81,8 +81,21 @@ describe('one it only could not read', () => {
   run('git add -A', { files: { [`${REPO}/kivna/vault.json`]: '{"priv' }, git: { status: [' M a.md\0', 0] } }, false)
   for (const next of [
     'git push origin main', 'git $VERB', '$CMD', 'eval "$NEXT"', 'git send-pack origin main', "git submodule foreach 'git push'",
-    'git rebase --exec "./x" main', 'git bisect run ./x', 'git mystery', './deploy.sh', 'make -s release', 'bash deploy.sh', 'python3 x.py',
+    'git rebase --exec "./x" main', 'git bisect run ./x', 'git mystery', './deploy.sh', 'make -s release', 'bash deploy.sh',
+    'npm publish', 'npm run release:beta', 'python3 tools/release.py ship', '"$BIN/publish"', 'watch git push',
   ]) run(`git add "$FILE" && ${next}`, unread, true)
+  // A program the guard does not know, whose words name no publishing (seen
+  // 22 to 25 December 2026: nearly every question was one of these).
+  for (const next of [
+    'python3 x.py', "python3 - <<'E'\nprint(1)\nE", './build.sh', 'bash scripts/ci/test-areas.sh', 'swift build -c release', 'xcodebuild -configuration Release build',
+    'xcrun simctl shutdown "$U"', 'ffmpeg -i a.png b.png', 'node --test', 'make -s test', 'nice -n 15 npx vitest run', 'pgrep -fl swift-test',
+  ]) run(`git add "$FILE" && ${next}`, unread, false)
+  // Quoted text with an expansion in it, handed to a program, is not a command.
+  for (const next of ['swiftc -I "$(dirname "$M")" a.swift', 'mytool "ok lines: $(grep -c ok a.log)"', 'mytool "$S/tree/$(dirname "$f")"']) run(`git add "$FILE" && ${next}`, unread, false)
+  run('git add "$FILE" && bash -c "$CMD x"', unread, true)
+  // The shape of those lines: folders in variables, a script, a save.
+  run('W=/Users/me/other; S=/tmp/s; python3 $S/fix.py; git -C $W add a.md && git -C $W commit -qm "x"; git -C $W status --short', unread, false)
+  run('W=/Users/me/other; python3 fix.py; cd $W && git add a.md && git commit -qm x && git push -q', unread, true)
   // Written, but nothing here saves and sends it.
   for (const command of ['echo KEY=1 > .env', 'touch .env && git push origin main', 'git add README.md && git commit -m x && echo KEY=1 > .env', 'cp ../.env /srv && git add README.md && git commit -m x && git push origin main']) run(command, unread, false)
 })

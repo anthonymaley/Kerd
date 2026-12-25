@@ -843,8 +843,8 @@ export type GitOp = {
   // guard.tsx asks.
   via?: string[]
   // The same line holds a git step the guard cannot call local (an unread
-  // alias, `git $X`, `git submodule foreach`) or a program it does not know:
-  // it may push, so this op's findings open the question as beside a push
+  // alias, `git $X`, `git submodule foreach`) or a program whose words name
+  // publishing (saysItPublishes): it may push, so this op's findings open the question as beside a push
   // (opensQuestion).
   mayPush?: true
 }
@@ -1001,13 +1001,23 @@ const INERT = new Set([
   'type', 'whatis', 'apropos', 'test', '[', '[[', 'true', 'false', ':', 'diff', 'tee', 'ls', 'pbcopy',
 ])
 // More that never push: files, folders and the shell's own words. Any program
-// in neither list may (`./deploy.sh`, `make release`).
+// in neither list may, when its words say it publishes (saysItPublishes).
 const PLAIN = new Set([
   'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'touch', 'ln', 'chmod', 'mktemp', 'stat', 'file', 'du', 'df', 'pwd', 'date', 'sleep',
   'basename', 'dirname', 'realpath', 'readlink', 'seq', 'cmp', 'comm', 'paste', 'tar', 'gzip', 'gunzip', 'zip', 'unzip',
   'set', 'unset', 'shift', 'read', 'wait', 'exit', 'return', 'break', 'continue', 'let', 'trap', 'ulimit', 'umask',
   'for', 'case', 'select', 'in', 'done', 'fi', 'esac', '}', 'function', 'gh',
 ])
+// Whether a program the guard does not know may push: only when its name, or one
+// of the first words it is given, names publishing (`./deploy.sh`, `make release`,
+// `python3 tools/release.py ship`). A build in release mode (`swift build -c
+// release`) does not. Counting every unknown program asked about nearly each
+// save that ran beside `python3` or `swift` (28 of 33 replayed, 25 December
+// 2026), so a script that pushes under another name is not seen.
+const PUBLISHES = /(?:^|[^a-z])(?:deploy|release|publish|push|ship)(?:$|[^a-z])/i
+const BUILD_MODE = /^--?(?:c|configuration)$/
+const saysItPublishes = (words: readonly string[]): boolean =>
+  words.filter((w, k) => !w.startsWith('-') && !BUILD_MODE.test(words[k - 1] ?? '')).slice(0, 4).some(w => !/\s/.test(w) && PUBLISHES.test(base(w)))
 // Those that write the paths they are given: the last word, or every one.
 const COPIES = new Set(['cp', 'mv'])
 const TOUCHES = new Set(['touch', 'tee'])
@@ -1997,7 +2007,7 @@ function readCommand(
       const mark = r.ops.length
       within(r, own, () => readLine(r, s, u.dir, depth + 1, false))
       if (wrapped) blindFrom(mark, wrapped)
-    } else r.mayPush = true // a script file, or commands from its input
+    } else if (saysItPublishes(rest)) r.mayPush = true // a script file
     return dir
   }
   if (name === 'eval') {
@@ -2010,7 +2020,8 @@ function readCommand(
   // a git verb anywhere among its arguments (after -C or -c too), it asks.
   if (hasExpansion(head)) {
     // Only when the program's own name is unread: `$DIR/build.sh` is not git.
-    if (hasExpansion(name)) r.mayPush = true
+    // Nor is quoted text handed to another program (`strict`).
+    if (hasExpansion(name) && !strict) r.mayPush = true
     const kind = rest
       .slice(1)
       .map(w => (w === 'subtree' ? 'push' : VERBS.get(w)))
@@ -2032,7 +2043,7 @@ function readCommand(
     }
   }
   if (INERT.has(name)) return dir
-  if (!PLAIN.has(name)) r.mayPush = true
+  if (!PLAIN.has(name) && saysItPublishes(rest)) r.mayPush = true
   // A command the reader does not know that runs git with a verb (`watch git
   // push`, `parallel git add ::: x`): it cannot tell what git gets.
   const why = `\`${name}\` runs git in a way the guard does not read`
