@@ -3314,7 +3314,9 @@ function sawPrivate(op: GitOp, facts: RepoFacts | null, home: string | undefined
   const vault = usableVault(facts.vault ?? NO_VAULT, facts.root, home)
   const slugs = facts.vaultWorkNotes && facts.knownWorkSlugs ? new Set(facts.knownWorkSlugs) : null
   const seen = [
-    ...parsePorcelainZ(facts.status ?? '').map(e => e.path),
+    // Every name in the status: a rename's old one too, which stands alone
+    // after its entry (`R  new\0old`).
+    ...(facts.status ?? '').split('\0').flatMap(e => (/^[ MTADRCU?!]{2} /.test(e) ? [e.slice(3)] : [e])),
     ...(facts.ignored ?? '').split('\0'),
     ...(op.written ?? []).map(s => rel(s.abs, facts.root) ?? normalize(s.raw)),
   ]
@@ -3323,7 +3325,7 @@ function sawPrivate(op: GitOp, facts: RepoFacts | null, home: string | undefined
       p !== '' &&
       (privateReason(p, slugs, cfg, vault.privatePaths) !== undefined ||
         inVault(`${facts.root}/${p}`, home, vault) ||
-        (facts.workBaseUnknown === true && workSlug(p, cfg) !== undefined)),
+        ((facts.workBaseUnknown === true || (facts.vaultWorkNotes === true && !slugs)) && workSlug(p, cfg) !== undefined)),
   )
 }
 
@@ -3561,8 +3563,10 @@ function would(findings: readonly Finding[]): string {
 // The dialog can outlive its time (LATE_NOTE), so its own words say what then.
 export function question(command: string, findings: readonly Finding[]): string {
   const note = findings.find(f => f.verdict === 'ask' && f.incomplete)?.incomplete
-  // Private files in sight, which the finding itself does not name.
-  const near = [...new Set(findings.flatMap(f => (foundPrivate([f]) ? [] : f.saw ?? [])))]
+  // Private files in sight of a step it could not tell about, less those the
+  // question already says go in.
+  const sure = new Set(findings.flatMap(f => f.hits.filter(h => !couldNotTell(h)).map(h => h.path)))
+  const near = [...new Set(findings.flatMap(f => (f.hits.some(couldNotTell) ? f.saw ?? [] : [])))].filter(p => !sure.has(p))
   return (
     `Claude wants to run \`${clip(scrub(command.trim()), 70)}\`. ` +
     would(findings) +

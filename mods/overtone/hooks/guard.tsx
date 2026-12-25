@@ -1024,9 +1024,9 @@ async function stillStands($: EngineInterface, command: string, own: string, key
   const answered = new Set(named(asked))
   const now = await observe($, command, own, key)
   // A step the guard only could not tell about, and did not ask about, is
-  // compared by where it goes alone.
+  // compared by where it goes, and by the private files it saw.
   const open = opening(now)
-  return named(now.findings.map(f => (open.some(o => o.op === f.op) ? f : { ...f, hits: [], saw: [] }))).every(h => answered.has(h))
+  return named(now.findings.map(f => (open.some(o => o.op === f.op) ? f : { ...f, hits: [] }))).every(h => answered.has(h))
 }
 
 export const register: Register = (on, options) => {

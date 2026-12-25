@@ -79,6 +79,8 @@ for (const [command, over] of [
   ['FILE=.env; git update-index --add "$FILE" && npm test', ENV],
   ['FILE=README.md; git add -n -f . && git commit -m wip --include "$FILE" && npm test', { git: { status: [' M README.md\0', 0], 'ls-files -z --others --ignored': ['.env\0', 0] } }],
   ['cp ../app.env .env && git add . "$FILE" && npm test', {}],
+  ['FILE=README.md; git commit --include -m config "$FILE" && npm test', { git: { status: ['R  .env.example\0.env\0 M README.md\0', 0] } }],
+  ['FILE=docs/work/new/note.md; git add "$FILE" && git commit -m initial && npm test', { files: { [`${REPO}/kivna/vault.json`]: '{"work_notes":"vault","vault":"~/notes"}' }, git: { status: ['?? docs/work/new/note.md\0', 0], 'rev-parse -q --verify HEAD': ['', 1] } }],
   ['FILE=docs/work/new/note.md; git update-index --add "$FILE" && npm test', { files: { [`${REPO}/kivna/vault.json`]: '{"work_notes":"vault","vault":"~/notes"}' }, git: { status: ['?? docs/work/new/note.md\0', 0], 'ls-tree -d': 'throw' } }],
   ['FILE=.env; git reset HEAD~1 -- .env && git add -u -- "$FILE" && npm test', ENV],
   ['FILE=.env; git restore --source=HEAD~1 --staged -- .env && git add -u -- "$FILE" && npm test', ENV],
@@ -223,6 +225,19 @@ test('beside a program, a second private file comes in sight while it waits: ref
   await go($ as never, s, 'git add "$FILE" && npm test')
   expect(s.w.asked).toHaveLength(1)
   expect(s.w.ran).toEqual([])
+})
+test('a private file comes in sight of a step that raised nothing, while it waits: refused', async ($, on) => {
+  const ignored = 'ls-files -z --others --ignored'
+  const s = world(on, { answer: RUN, git: { status: [' M README.md\0', 0], [ignored]: ['.playwright-mcp/a.png\0', 0] }, onAsk: w => void (w.git = { status: [' M README.md\0', 0], [ignored]: ['.env\0.playwright-mcp/a.png\0', 0] }) })
+  await go($ as never, s, 'git add -n -f . && git commit -m wip --include "$FILE" && npm test')
+  expect(s.w.asked).toHaveLength(1)
+  expect(s.w.asked[0]!.question).toContain('.playwright-mcp/a.png')
+  expect(s.w.ran).toEqual([])
+})
+test('a private file that surely goes in does not hide one that may', async ($, on) => {
+  const s = world(on, { git: { status: ['?? .env\0?? .playwright-mcp/a.png\0', 0] } })
+  await go($ as never, s, 'git update-index --add .playwright-mcp/a.png "$FILE" && npm test')
+  expect(s.w.asked[0]!.question).toContain('It may take in .env (private).')
 })
 test('beside a program, nothing new while it waits: a yes runs it', async ($, on) => {
   const s = world(on, { answer: RUN, git: { status: ['?? .env\0', 0] } })
