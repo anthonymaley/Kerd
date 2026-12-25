@@ -5,13 +5,16 @@ import argparse
 import contextlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import stat
 import subprocess
 import sys
+from urllib.parse import unquote
 
 
 class HandoffError(Exception):
@@ -102,6 +105,149 @@ def config_bytes(root):
         raise HandoffError(f"Cannot read {config}: {exc.strerror or exc}")
 
 
+def common_folder(root):
+    """The Git folder every linked worktree of one repository shares."""
+    return (Path(root) / git(root, "rev-parse", "--git-common-dir")).resolve()
+
+
+def local_repository(path):
+    """One identity for a repository on this disk, however its folder is named."""
+    path = Path(os.path.abspath(path))
+    for folder in (path / ".git", path, path.with_name(path.name + ".git")):
+        try:
+            info = os.stat(folder)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        if stat.S_ISREG(info.st_mode):  # a linked worktree: its `.git` is a file naming the shared folder
+            info = os.stat(common_folder(path))
+        return "disk", (info.st_dev, info.st_ino)
+    return "path", re.sub(r"(?:/\.git|\.git)$", "", str(path))
+
+
+DEFAULT_PORTS = {"22", "80", "443", "9418"}
+SSH_TIMEOUT = 5  # seconds; `ssh -G` reads local settings only, so a longer wait counts as no answer
+
+
+def hosted_repository(host, port, path):
+    """(host, port, path) with the spellings one Git service gives a repository made one."""
+    host = host.lower().rstrip(".")
+    port = None if port in DEFAULT_PORTS else port or None
+    if host in {"www.github.com", "ssh.github.com"}:
+        host = "github.com"
+    azure = host in {"dev.azure.com", "ssh.dev.azure.com"} or host.endswith(".visualstudio.com")
+    if azure:  # organisation/project/repository, however it is addressed
+        parts = [part for part in unquote(path).split("/") if part]
+        if host in {"ssh.dev.azure.com", "vs-ssh.visualstudio.com"}:
+            parts = parts[1:]  # the address form's version, "v3"
+        elif host != "dev.azure.com":
+            parts = [host.partition(".")[0]] + [part for part in parts if part.lower() != "defaultcollection"]
+        if len(parts) == 3 and parts[1] == "_git":  # a project's own repository may leave the project out
+            parts.insert(1, parts[2])
+        host, path = "dev.azure.com", "/".join(part for part in parts if part != "_git")
+    path = posixpath.normpath("/" + path).strip("/")
+    if host == "github.com" or azure:
+        port, path = None, path.lower()
+    return host, port, re.sub(r"\.git$", "", path)
+
+
+def remote_repository(address, root):
+    """What a remote address names, as a tuple that compares equal for every spelling of one repository.
+
+    A hosted one is ("host", host, port, path, (host, port, path) as given when it is
+    an SSH address): user, password, usual ports, a trailing slash and `.git` are
+    dropped. A local path is read from `root`, as Git does. A form this does not
+    know stands for itself.
+    """
+    url = re.match(r"(?i)^(https?|ssh|git|git\+ssh|ssh\+git)://(?:[^/]*@)?(\[[^\]/]*\]|[^/:]*)(?::(\d*))?/(.*)$", address)
+    if url:
+        scheme, host, port, path = url.groups()
+        return ("host", *hosted_repository(host, port, unquote(path)),
+                (host, port, unquote(path)) if "ssh" in scheme.lower() else None)
+    if re.match(r"(?i)^file://", address):
+        return local_repository(unquote(re.sub(r"(?i)^file://[^/]*", "", address)))
+    if "://" in address or re.match(r"[\w+.-]+::", address):
+        return "other", address
+    scp = re.match(r"^(?:[^/]*@)?(\[[^\]/]*\]|[^/:]+):(.*)$", address)
+    if scp:
+        return ("host", *hosted_repository(scp[1], None, scp[2]), (scp[1], None, scp[2]))
+    return local_repository(Path(root) / address)
+
+
+def repositories(root):
+    """The repository itself and every address its remotes fetch from or push to, read without the network."""
+    found = {local_repository(common_folder(root))}
+    for line in git(root, "remote", "-v").splitlines():
+        match = re.match(r"^[^\t]*\t(.+) \((?:fetch|push)\)(?: \[.*\])?$", line)
+        if match:
+            found.add(remote_repository(match[1], root))
+        elif line.rstrip().count("\t"):  # a remote with no address prints its name alone
+            raise HandoffError("a remote address could not be read")
+    return found
+
+
+def ssh_host(host):
+    """The host a name in an SSH address stands for in this computer's SSH settings; no network."""
+    if host.startswith("["):
+        return host
+    try:
+        found = subprocess.run(["ssh", "-G", "--", host], text=True, capture_output=True, stdin=subprocess.DEVNULL,
+                               timeout=SSH_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        found = None
+    name = found and found.returncode == 0 and re.search(r"(?m)^hostname (\S+)$", found.stdout)
+    if not name:
+        raise HandoffError(f"the SSH settings for {host} could not be read")
+    return name[1]
+
+
+def loose_path(path):
+    """A path as any service might spell it, to decide whether an SSH nickname is worth looking up."""
+    return [part for part in path.lower().split("/") if part not in {"v3", "_git"}]
+
+
+def same_repository(one, other):
+    """Whether two repositories are the same one; raises when that cannot be told."""
+    if one[0] != "host" or other[0] != "host":
+        return one == other
+    if one[1:4] != other[1:4] and (one[4] or other[4]) and loose_path(one[3]) == loose_path(other[3]):
+        # Only now can a nickname matter: ask what each SSH name stands for, then compare again.
+        # The address as given: the real host decides how its path is read.
+        one, other = (("host", *hosted_repository(ssh_host(each[4][0]), *each[4][1:])) if each[4] else each
+                      for each in (one, other))
+        if one[1] != other[1] and one[3].lower() == other[3].lower() and not ("." in one[1] and "." in other[1]):
+            raise HandoffError(f"their remotes have the same path on {one[1]} and {other[1]}")
+    if (one[1], one[3]) != (other[1], other[3]):
+        return False
+    if one[2] != other[2]:
+        raise HandoffError(f"their remotes on {one[1]} have the same path and only the port differs")
+    return True
+
+
+def separate_repository(root, repo):
+    """Refuse a notes repo that is the project under another folder: its notes would go where the project goes.
+
+    The same shared Git folder (a linked worktree), or any remote of one that is
+    the other or a remote of the other (a clone). A read that fails, or two
+    addresses that cannot be told apart, leaves it unknown, and unknown refuses too.
+    """
+    copy = doubt = None
+    try:
+        pairs = itertools.product(repositories(root), repositories(repo))
+    except (HandoffError, OSError, ValueError) as exc:
+        pairs, doubt = (), exc
+    for one, other in pairs:
+        try:
+            copy = copy or same_repository(one, other)
+        except HandoffError as exc:
+            doubt = exc  # another pair may still show it is a copy
+    if copy:
+        raise HandoffError(f"The notes folder {repo} is another copy of this project, so private notes saved there "
+                           "could be published with it; use a separate repository for them")
+    if doubt:
+        raise HandoffError(f"Cannot tell whether the notes folder {repo} is a separate repository from this project, "
+                           f"so private notes are not used: {doubt}")
+
+
 def notes_location(root, raw=None):
     """(notes root, notes repo) when the project keeps work notes in the vault, else None.
 
@@ -112,7 +258,8 @@ def notes_location(root, raw=None):
     root is missing or outside a Git repo is an error naming the path, never a
     silent fall back to the project. The folder is a plain relative name, no
     part of <folder>/work may be a symlink, the resolved root must stay under
-    the resolved vault, and the notes repo cannot be the project's own repo.
+    the resolved vault, and the notes repo cannot be the project's own repo,
+    a linked worktree of it or a clone of it (see `separate_repository`).
     """
     config = root / "kivna" / "vault.json"
     raw = config_bytes(root) if raw is None else raw
@@ -153,6 +300,7 @@ def notes_location(root, raw=None):
         raise HandoffError(f"Notes root is not in a Git repo: {notes}")
     if repo == Path(root).resolve():
         raise HandoffError(f"The notes root is inside the project's own repo, so its notes would be public: {notes}")
+    separate_repository(root, repo)
     return notes, repo
 
 
@@ -371,7 +519,21 @@ def acknowledged(root, paths):
     return kept
 
 
-def publish(root, branch, files, message, push=False, verify_commit=None, preserve=()):
+def publish(root, branch, files, message, push=False, verify_commit=None, preserve=(), notes_for=None):
+    """Commit exactly the named files, and push when asked.
+
+    `notes_for` names the project whose private notes this repo holds: the notes
+    are saved only when that project's own setting leads here and passes every
+    check in `notes_location`, and, as in `boundary`, only unsaved files inside
+    its notes root count as unassigned.
+    """
+    scope = []
+    if notes_for is not None:
+        project = root_for(notes_for)
+        location = notes_location(project)
+        if location is None or location[1] != Path(root).resolve():
+            raise HandoffError(f"The project {project} does not keep its private notes in {root}; nothing saved")
+        scope = notes_scope(location)
     require_branch(root, branch)
     paths = [relative_file(root, value) for value in files]
     if not paths or len(paths) != len(set(paths)):
@@ -380,10 +542,13 @@ def publish(root, branch, files, message, push=False, verify_commit=None, preser
         raise HandoffError("Commit message must not be blank")
     if git(root, "diff", "--cached", "--name-only"):
         raise HandoffError("Index already contains staged work; preserve it and resolve the boundary first")
+    outside = [path for path in paths if not in_scope(path, scope)]
+    if outside:
+        raise HandoffError("These files are not this project's notes: " + ", ".join(outside))
     keep = acknowledged(root, preserve)
     if set(paths) & set(keep):
         raise HandoffError("A file cannot be both saved and preserved: " + ", ".join(sorted(set(paths) & set(keep))))
-    unexpected = local_changes(root) - set(paths) - set(keep)
+    unexpected = local_changes(root, *scope) - set(paths) - set(keep)
     if unexpected:
         raise HandoffError("Unassigned changes need a decision: " + ", ".join(sorted(unexpected)))
     git(root, "add", "--", *paths)
@@ -1112,6 +1277,9 @@ def main():
     save.add_argument("--push", action="store_true")
     save.add_argument("--preserve", action="append", default=[],
                       help="Exact untracked path this project keeps locally; never saved or touched")
+    save.add_argument("--notes-for", metavar="PROJECT",
+                      help="The project whose private notes this repo holds; refuses, saving nothing, unless they "
+                           "may be kept here. Another project's unsaved files elsewhere in the repo do not refuse, unless they are staged")
     load = sub.add_parser("pickup")
     load.add_argument("--branch", help="Default: the checked-out branch")
     load.add_argument("--record", required=True)
@@ -1192,7 +1360,8 @@ def main():
             carry = [phrase for value in args.carry_file for phrase in carry_phrases(value)]
             result = measure(root, args.record, args.file, args.section, args.target, carry, args.scope, args.record_cap)
         elif args.action == "save":
-            result = publish(root, args.branch, args.file, args.message, args.push, preserve=args.preserve)
+            result = publish(root, args.branch, args.file, args.message, args.push, preserve=args.preserve,
+                             notes_for=args.notes_for)
         elif args.action == "prepare":
             result = with_chief_of_staff(
                 prepare(root, args.branch, args.record, args.file, args.section, args.sync,
