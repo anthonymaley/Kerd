@@ -137,11 +137,16 @@ the fresh coordinator re-derives that next job from the saved place and receipts
 
 Unknown/running/uncertain records must be inspected, never deleted to force a
 retry. Completed or blocked runs also require explicit inspection and retirement
-of their retained record before a new agreement/run. There is no automatic
-crash-recovery or record-retirement command in this first version; for a
+of their retained record before a new agreement/run. Inspect and reconcile first:
+retain receipts, verify no owned job remains, and reconcile the saved place. Then run
+`switch/scripts/roll_retire.py --project "$project" --managed`. Under the owner
+lock it moves `run.json` to a dated `retired-…json` beside it, only for a
+`complete` or `blocked` run with no pending job in its record or saved place. The
+option is your word that the run was inspected; the program does not judge its
+evidence. Never retire a run automatically, and never move or delete its record by
+hand. There is still no crash-recovery command; for a
 finished worker Roll record, see the retirement paragraph in
-`skills/switch/references/to-roll.md`. Retain receipts,
-verify no owned job remains, and reconcile the saved place; never replay an
+`skills/switch/references/to-roll.md`. Never replay an
 uncertain request under a fresh ID. Legacy worker Roll refuses this controller's
 record, and this controller refuses a legacy worker record.
 

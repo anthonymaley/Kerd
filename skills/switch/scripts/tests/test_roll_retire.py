@@ -1,4 +1,5 @@
-"""roll_retire.py: retires only a finished worker record, under the owner lock, by moving it."""
+"""roll_retire.py: retires only a finished record, under the owner lock, by moving it: a worker's by
+default, a managed Conductor run's only with the managed option."""
 from datetime import date
 import fcntl
 import json
@@ -52,9 +53,97 @@ class RetireTests(unittest.TestCase):
             self.assertTrue((self.local / "run.json").exists())
 
     def test_managed_conductor_record_is_refused(self):
-        self.record(kind="conductor")
-        with self.assertRaises(roll.RollError):
-            roll_retire.retire(self.root, today=DAY)
+        for status in ("review", "blocked", "complete"):
+            with self.subTest(status=status):
+                self.record(kind="conductor", status=status, pending=None)
+                self.refused("--managed")
+
+    def managed(self, **fields):
+        self.record(**{"kind": "conductor", "status": "complete", "pending": None, **fields})
+
+    def refused(self, words, **options):
+        """Refused with a reason that matches, and the record is byte for byte where it was."""
+        ledger = self.local / "run.json"
+        before = ledger.read_bytes()
+        with self.assertRaisesRegex(roll.RollError, words):
+            roll_retire.retire(self.root, today=DAY, **options)
+        self.assertEqual(ledger.read_bytes(), before)
+        self.assertEqual(list(self.local.glob("retired-*")), [])
+
+    def test_managed_finished_run_moves_unchanged(self):
+        for status in ("complete", "blocked"):
+            with self.subTest(status=status):
+                self.managed(status=status)
+                before = (self.local / "run.json").read_bytes()
+                target = roll_retire.retire(self.root, today=DAY, managed=True)
+                self.assertEqual(target, self.local / "retired-2026-09-24-managed-run.json")
+                self.assertEqual(target.read_bytes(), before)
+                self.assertFalse((self.local / "run.json").exists())
+                target.unlink()
+
+    def test_managed_never_overwrites_an_earlier_retirement(self):
+        earlier = self.local / "retired-2026-09-24-managed-run.json"
+        earlier.write_text("{}")
+        self.managed()
+        self.assertEqual(roll_retire.retire(self.root, today=DAY, managed=True).name,
+                         "retired-2026-09-24-managed-2-run.json")
+        self.assertEqual(earlier.read_text(), "{}")
+
+    def test_managed_unfinished_runs_are_refused(self):
+        for status in ("running", "paused", "uncertain", "review", "failed", None, ["complete"]):
+            with self.subTest(status=status):
+                self.managed(status=status)
+                self.refused("only complete or blocked", managed=True)
+
+    def test_managed_pending_job_in_the_record_is_refused(self):
+        for pending in ({"request_id": "x"}, {}, [], False, ""):
+            with self.subTest(pending=pending):
+                self.managed(pending=pending)
+                self.refused("pending", managed=True)
+        self.record(kind="conductor", status="complete")  # no pending field at all
+        self.refused("pending", managed=True)
+
+    def test_managed_saved_place_must_show_no_pending_job(self):
+        for place in ({"pending_jobs": [{"id": "x"}]}, {"pending_jobs": None}, {}, []):
+            with self.subTest(place=place):
+                (self.root / "place.json").write_text(json.dumps(place))
+                self.managed()
+                self.refused("pending", managed=True)
+        self.managed(place=None)
+        self.refused("no saved place", managed=True)
+        self.managed(place="gone.json")
+        self.refused("Missing work file", managed=True)
+
+    def test_managed_option_refuses_every_other_record(self):
+        for kind in ({}, {"kind": None}, {"kind": "worker"}):
+            for status in ("review", "blocked", "complete"):
+                with self.subTest(kind=kind, status=status):
+                    self.record(status=status, pending=None, **kind)
+                    self.refused("Not a managed Conductor record", managed=True)
+        (self.local / "run.json").write_text("[]")
+        self.refused("not a JSON object", managed=True)
+
+    def test_managed_held_owner_lock_refuses(self):
+        self.managed()
+        fd = os.open(self.local / "owner.lock", os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.refused("Owner lock is held", managed=True)
+        finally:
+            os.close(fd)
+
+    def test_command_line_managed_option(self):
+        tool = [sys.executable, "-B", roll_retire.__file__, "--project", str(self.root)]
+        self.managed()
+        plain = subprocess.run(tool, capture_output=True, text=True)
+        self.assertEqual(plain.returncode, 1)
+        self.assertIn("--managed", plain.stderr)
+        self.assertTrue((self.local / "run.json").exists())
+        done = subprocess.run([*tool, "--managed"], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        moved = list(self.local.glob("retired-*-managed-run.json"))
+        self.assertEqual(len(moved), 1)
+        self.assertEqual(done.stdout.strip(), f"Retired: {moved[0]}")
 
     def test_pending_jobs_block_retirement(self):
         (self.root / "place.json").write_text(json.dumps({"pending_jobs": [{"id": "x"}]}))

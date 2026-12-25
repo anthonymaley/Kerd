@@ -25,7 +25,7 @@ What the recorded state means for the next step:
 **A finished run nobody retired** still holds the sync, so say how it is cleared. Nothing is retired during In. When the person picks it:
 
 - a worker run in review or blocked, with no pending job: reconcile the result, then retire it as [Run the existing managed loop](to-roll.md#run-the-existing-managed-loop) says, with `roll_retire.py`;
-- a run headed “Managed Conductor status”: reconcile its evidence and retire its record as [Observe, stop, close](../../conductor/references/managed-conductor.md#observe-stop-close) says. No command retires one yet (`roll_retire.py` refuses it), so say the sync stays held until that is done. A paused one continues through `conductor_roll.py`, never `roll.py`;
+- a run headed “Managed Conductor status”: inspect it and reconcile its evidence first, then, if it is complete or blocked with no pending job, retire its record as [Observe, stop, close](../../conductor/references/managed-conductor.md#observe-stop-close) says. The command is `roll_retire.py` with `--managed`; it is never run automatically, so say the sync stays held until that is done. A paused one continues through `conductor_roll.py`, never `roll.py`;
 - running, uncertain or failed: [Recover an inspected failure](to-roll.md#recover-an-inspected-failure).
 
 Never delete or move a run record by hand. Once it is reconciled and retired, it needs no warning.
