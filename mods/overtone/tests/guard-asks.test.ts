@@ -1,0 +1,169 @@
+// When an add, a stage or a commit asks, and how long a question waits
+// (2026-12-25): a real private path always asks; one the guard only could not
+// read runs, unless the same line pushes or runs something that may.
+import { describe, expect, test } from 'claude-code/testing'
+
+import { EXPIRED_HEAD, GUARD, lostPush, parseGitOps, question, RUN, SAFE } from '../hooks/guard-logic'
+import { bash, go, REPO, type Reply, UNREAD, type W, world } from './guard-world'
+
+const ENV: Partial<W> = { git: { status: ['?? .env\0 M README.md\0', 0] } }
+const STAGED: Partial<W> = { git: { status: ['A  .env\0', 0] } }
+const HUSH: Partial<W> = { files: { [`${REPO}/kivna/vault.json`]: '{"private_paths":["hush.txt"]}' }, dirs: [REPO, `${REPO}/docs`] }
+
+describe('a real private path asks, pushed or not', () => {
+  for (const [command, over, names] of [
+    ['git add -A', ENV, '.env'],
+    ['git add .env', ENV, '.env'],
+    ['git commit -m wip', STAGED, '.env'],
+    ['git commit -am wip', STAGED, '.env'],
+    ['git add -A && git commit -q -m release && ./deploy.sh', ENV, '.env'],
+    ['git add -A && make -s release', ENV, '.env'],
+    // C7: a stopped step taken up again commits what is staged.
+    ...['rebase', 'merge', 'cherry-pick', 'revert', 'am'].map(s => [`git ${s} --continue`, STAGED, '.env'] as const),
+    ['GIT_EDITOR=true git rebase --continue && git push --force-with-lease', STAGED, '.env'],
+    ['git -c core.editor=true rebase --continue && git push -f origin main', STAGED, '.env'],
+    ['git rebase --continue; gh pr create --fill', STAGED, '.env'],
+    // C6: other steps that write the index, and files the line writes itself.
+    ['git mv draft.txt hush.txt', HUSH, 'hush.txt'],
+    ['git mv hush.txt docs && git commit -m x', { ...HUSH, files: { [`${REPO}/kivna/vault.json`]: '{"private_paths":["docs/hush.txt"]}' } }, 'docs/hush.txt'],
+    ['git update-index --add hush.txt', HUSH, 'hush.txt'],
+    [`git update-index --add --cacheinfo 100644,${'a'.repeat(40)},hush.txt`, HUSH, 'hush.txt'],
+    ...['echo KEY=1 > .env', 'echo KEY=1 >>.env', 'cat > .env <<EOF\nKEY=1\nEOF\n', 'cp ../env.backup .env', 'mv ../x .env', 'touch .env', 'cp ../.env .', 'cp -t . ../.env'].map(
+      w => [`${w}${w.endsWith('\n') ? '' : ' && '}git add -A && git commit -m cfg && git push origin main`, {}, '.env'] as const,
+    ),
+  ] as [string, Partial<W>, string][]) {
+    test(`\`${command}\``, async ($, on) => {
+      const s = world(on, over)
+      const r = await go($ as never, s, command)
+      expect(s.w.asked).toHaveLength(1)
+      expect(s.w.asked[0]!.header).toBe('Private path')
+      expect(s.w.asked[0]!.options).toEqual([SAFE, RUN])
+      expect(r.deny).toContain(names)
+      expect(s.w.ran).toEqual([])
+    })
+  }
+})
+
+describe('one it only could not read', () => {
+  const unread: Partial<W> = { git: { status: [' M README.md\0', 0] } }
+  const run = (command: string, over: Partial<W>, asks: boolean) =>
+    test(`\`${command}\` ${asks ? 'asks' : 'runs, no question'}`, async ($, on) => {
+      const s = world(on, over)
+      await go($ as never, s, command)
+      expect(s.w.asked.map(a => a.header)).toEqual(asks ? ["Can't tell"] : [])
+      expect(s.w.ran).toEqual(asks ? [] : [command])
+    })
+  for (const command of [
+    'cd "$DIR" && git add notes.md && git commit -m x',
+    'git -C "$REPO" add -A',
+    'git add "$FILE"',
+    'cd /work/typo && git add -A && git commit -m x',
+    'git ls-files -m | xargs git add',
+    'find . -name "*.md" -exec git add {} +',
+    'for f in *.md; do git add "$f"; done',
+    'mkdir -p docs && cp a.md docs && git add "$FILE" && git commit -m "$(date)"',
+    'git mv "$A" b.md',
+    'git update-index --assume-unchanged .env',
+    'git mv -n a.md .env',
+  ]) run(command, unread, false)
+  run('git add -A', { git: { status: 'throw' } }, false)
+  run('git add -A', { files: { [`${REPO}/kivna/vault.json`]: '{"priv' }, git: { status: [' M a.md\0', 0] } }, false)
+  for (const next of [
+    'git push origin main', 'git $VERB', '$CMD', 'eval "$NEXT"', 'git send-pack origin main', "git submodule foreach 'git push'",
+    'git rebase --exec "./x" main', 'git bisect run ./x', 'git mystery', './deploy.sh', 'make -s release', 'bash deploy.sh', 'python3 x.py',
+  ]) run(`git add "$FILE" && ${next}`, unread, true)
+  // Written, but nothing here saves and sends it.
+  for (const command of ['echo KEY=1 > .env', 'touch .env && git push origin main', 'git add README.md && git commit -m x && echo KEY=1 > .env', 'cp ../.env /srv && git add README.md && git commit -m x && git push origin main']) run(command, unread, false)
+})
+
+describe('C5: the branches a line moves between', () => {
+  const topic: Partial<W> = { git: {
+    status: ['?? hush.txt\0', 0], 'rev-parse -q --verify topic^{commit}': [`${'c'.repeat(40)}\n`, 0],
+    [`ls-tree --full-tree ${'c'.repeat(40)}`]: [`100644 blob ${'d'.repeat(40)}\tkivna/vault.json\n`, 0], [`show ${'c'.repeat(40)}:kivna/vault.json`]: ['{"private_paths":["hush.txt"]}', 0],
+  } }
+  for (const command of ['git switch topic && git add -A', 'git add -A && git switch topic && git commit -m work', 'git switch topic && git add -A && git commit -m work && git push origin HEAD']) {
+    test(`\`${command}\`: the other branch keeps it private`, async ($, on) => {
+      const s = world(on, topic)
+      expect((await go($ as never, s, command)).deny).toContain('hush.txt')
+    })
+  }
+})
+
+describe('C9: a check that fails before it reads anything', () => {
+  for (const [command, asks] of [
+    ['git push', true], ['git send-pack git@github.com:o/p.git main', true], ['git subtree push -P docs origin main', true], ['gh pr create --fill', true],
+    ['git publish', true], ['git $VERB', true], ['git push --dry-run', false], ['git add -A && git commit -m "git push"', false], ['ls', false],
+  ] as const) test(`\`${command}\` ${asks ? 'asks' : 'runs'}`, () => expect(lostPush(command) !== null).toBe(asks))
+  test('an alias it could not read may push: it asks', async ($, on) => {
+    const s = world(on, { git: { 'config --get alias.publish': 'throw' } })
+    await go($ as never, s, 'git publish')
+    expect(s.w.asked).toHaveLength(1)
+    expect(parseGitOps('git publish', REPO)[0]!.kind).toBe('push')
+  })
+  test('nor where no remote is public', async ($, on) => {
+    const s = world(on, { git: { 'config --get alias.publish': ['', 1] as Reply, 'remote -v': ['origin\t/srv/x.git (fetch)\norigin\t/srv/x.git (push)\n', 0] } })
+    await go($ as never, s, 'git publish')
+    expect(s.w.asked).toEqual([])
+  })
+})
+
+describe('the question waits five minutes', () => {
+  const band = ($: { ui: { mount: (m: never) => Promise<{ find: (q: never) => Promise<unknown>; unmount: () => Promise<void> }> } }) =>
+    $.ui.mount({
+      plugin: 'overtone', surface: 'terminal', component: 'AbovePrompt',
+      props: { hasSurvey: false, isWorking: true, maxRows: 20, bodyColumns: 200 },
+    } as never)
+  const shows = async ($: never) => {
+    const ui = await band($)
+    const hit = await ui.find({ type: 'Text', text: /Expired: press Esc/ } as never)
+    await ui.unmount()
+    return hit !== undefined && hit !== null
+  }
+
+  test('still waiting at 4:59, refused at 5:00; the band says it expired until the next prompt', async ($, on) => {
+    const s = world(on, { answer: 'never' })
+    let done = false
+    const call = ($.tool.call(bash(UNREAD)) as Promise<unknown>).then(r => {
+      done = true
+      return r as { deny?: string }
+    })
+    await s.clock.advance(299_000)
+    expect(done).toBe(false)
+    expect(await shows($ as never)).toBe(false)
+    await s.clock.advance(1_000)
+    expect((await call).deny).toContain('no answer in 5 min')
+    expect(GUARD.timeoutMs).toBe(300_000)
+    expect(EXPIRED_HEAD.startsWith('Expired: press Esc')).toBe(true)
+    expect(await shows($ as never)).toBe(true)
+    await $.prompt.submit({ text: 'next' } as never)
+    expect(await shows($ as never)).toBe(false)
+    expect(s.w.ran).toEqual([])
+  })
+
+  test('the next guard question replaces the notice', async ($, on) => {
+    const s = world(on, { answer: 'never' })
+    const call = $.tool.call(bash(UNREAD))
+    await s.clock.advance(300_000)
+    await call
+    expect(await shows($ as never)).toBe(true)
+    s.w.answer = SAFE
+    await go($ as never, s, UNREAD)
+    expect(await shows($ as never)).toBe(false)
+  })
+
+  test('the refusal reaches the session while the dialog is still open, and its own words say it is over', async ($, on) => {
+    // 'never': the dialog stays on screen and is never answered.
+    const s = world(on, { answer: 'never' })
+    const call = $.tool.call(bash(UNREAD) as never) as Promise<{ deny?: string }>
+    await s.clock.advance(300_000)
+    const r = await call
+    expect(r.deny).toContain('no answer in 5 min')
+    expect(r.deny).toContain('may still be open on screen')
+    expect(s.w.asked).toHaveLength(1)
+    expect(s.w.asked[0]!.question).toContain(
+      'No answer within 5 minutes counts as no. After that this question is over and answering it does nothing.',
+    )
+    expect(s.w.ran).toEqual([])
+  })
+  test('the question still ends by asking', () => expect(question('git push', []).endsWith('Run it?')).toBe(true))
+})

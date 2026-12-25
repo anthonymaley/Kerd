@@ -21,7 +21,7 @@ commits nothing and touches nothing outside the working tree.
 a tree with uncommitted tracked changes, a failing release check or (with
 `--codex`/`--plugin`) a branch other than `main`. It also refuses before its
 first push when any commit it would publish to the branch adds or changes a
-private path, even one a later commit removes: `.env`, `.playwright-mcp/`,
+private path, even one a later commit removes: `.env`, `.playwright-mcp/`, `notes:`,
 kivna/vault.json's `private_paths`, a vault inside the repository and, where
 `"work_notes": "vault"`, a new docs/work/ folder; a missing or unreadable list
 refuses too. The list is the remote's, the shipped commit's, the one on disk and
@@ -350,11 +350,13 @@ def remote_ref(root, destination, name):
 
 
 # ── private paths ───────────────────────────────────────────────────────
-# The rules of overtone's guard (mods/overtone/hooks/guard-logic.ts: GUARD,
-# plainRepoPath, readVault), which cannot see a push made in here.
+# The same private places as overtone's guard (mods/overtone/hooks/guard-logic.ts:
+# GUARD, readVault), which cannot see a push made in here. This check stands alone:
+# it reads one push of one branch, asks nobody, and refuses what it cannot read.
 
 VAULT_FILE = "kivna/vault.json"
 PRIVATE_PATHS = (".env", ".playwright-mcp/")
+NOTES_PREFIX = "notes:"  # a vault note, wherever it was written
 WORK_ROOT = "docs/work/"
 PUBLIC_WORK_FOLDERS = {"question-sets"}
 
@@ -494,7 +496,7 @@ def refuse_private(root, branch, sha, base, destination, packages=()):
         root, "ls-tree", "--full-tree", "-d", "--name-only", "-z", base, WORK_ROOT))} if base else set())
 
     def is_private(path):
-        if any(path == entry or path.startswith(entry + "/") for entry in private):
+        if path.startswith(NOTES_PREFIX) or any(path == entry or path.startswith(entry + "/") for entry in private):
             return True
         slug, slash, _rest = path[len(WORK_ROOT):].partition("/")
         return bool(notes_in_vault and path.startswith(WORK_ROOT) and slash and slug not in known)
@@ -750,6 +752,19 @@ def codex_sources(root, sha):
     return names
 
 
+def check_package(root, name, ref, remote):
+    """The same check for a publisher run by hand with --publish, before it builds
+    anything: nothing private in what the package carries, nor in any commit up to
+    `ref` that `remote`'s main lacks. Raises ValueError, the publishers' own refusal."""
+    try:
+        source = git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+        sources = {PLUGIN_BRANCH: plugin_sources, "codex": codex_sources}[name]
+        refuse_private(root, "main", source, remote_sha(root, "main", remote), remote,
+                       [(name, lambda: sources(root, source))])
+    except Refused as error:
+        raise ValueError(str(error))
+
+
 def ship(root, codex=False, plugin=False, deadline_seconds=900):
     root = Path(root)
     if not (isinstance(deadline_seconds, (int, float)) and 0 <= deadline_seconds < 86400):
@@ -923,7 +938,8 @@ def ship(root, codex=False, plugin=False, deadline_seconds=900):
                 return stop(4, f"ci: run {run_id} changed before the codex publish")
             refuse_if_moved(sha)
             # The publisher runs from a worktree at the checked commit, so its own code is what CI checked.
-            result = from_commit(root, sha, "tools/codex_release.py", "--ref", sha, "--publish", "{scratch}/build")
+            result = from_commit(root, sha, "tools/codex_release.py", "--ref", sha, "--remote", origin,
+                                 "--publish", "{scratch}/build")
             print(result.stdout.strip())
             if result.returncode != 0:
                 return stop(1, f"codex: publish FAILED (exit {result.returncode}): {result.stderr.strip()}")

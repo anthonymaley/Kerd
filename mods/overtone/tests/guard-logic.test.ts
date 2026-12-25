@@ -394,7 +394,6 @@ describe('push target', () => {
       kind: 'opaque',
       why: 'push.default=matching can send other branches the guard did not check',
       urls: ['git@github.com:alex/Kerd.git'],
-      look: { remote: 'origin', urls: ['git@github.com:alex/Kerd.git'], srcs: [], wide: true },
     })
     expect(plan('git push origin', 'origin', { remotePush: [], pushDefault: 'matching', mirror: false }).kind).toBe('opaque')
     // Any value the guard does not know is opaque too.
@@ -426,7 +425,6 @@ describe('push target', () => {
       kind: 'opaque',
       why: 'this remote is a mirror, so a bare push sends every branch',
       urls: ['git@github.com:alex/Kerd.git'],
-      look: { remote: 'origin', urls: ['git@github.com:alex/Kerd.git'], srcs: [], wide: true },
     })
     // Even with remote.<name>.push set: the mirror is checked first.
     const both = { remotePush: ['refs/heads/release'], pushDefault: null, mirror: true }
@@ -984,7 +982,7 @@ describe('decision', () => {
   })
 
   test('timeout, dismissal and error refuse', () => {
-    expect(decide({ kind: 'timeout' })).toEqual({ run: false, why: 'no answer in 5 min' })
+    expect(decide({ kind: 'timeout' })).toEqual({ run: false, why: 'no answer in 5 minutes' })
     expect(decide({ kind: 'dismissed' }).run).toBe(false)
     expect(decide({ kind: 'error' }).run).toBe(false)
   })
@@ -1284,7 +1282,7 @@ describe('git aliases', () => {
   test('an alias not yet read comes back for guard.tsx to read; unread, it asks only with a public remote', () => {
     const [op] = read('git st')
     expect(op!.alias).toBe('st')
-    expect(op!.specs[0]!.unreadable).toContain('git st')
+    expect(op!.push).toMatchObject({ maybe: true, opaque: expect.stringContaining('git st') })
     expect(judge('git st')[0]!.verdict).toBe('ask')
     expect(judge('git st', facts({ remotes: '' }))[0]!.verdict).toBe('pass')
   })
@@ -1303,7 +1301,7 @@ describe('git aliases', () => {
     // An alias of itself runs out of depth and asks.
     const self = read('git x', [['x', 'x']])
     expect(self.length).toBe(1)
-    expect(self[0]!.specs[0]!.unreadable).toBeTruthy()
+    expect(self[0]!.push!.maybe).toBe(true)
   })
 
   test('a shell alias is read but never whole: its ops ask', () => {
@@ -1316,7 +1314,7 @@ describe('git aliases', () => {
   test('not an alias: a git-<name> program on PATH, which asks', () => {
     const [op] = read('git frob', [['frob', null]])
     expect(op!.alias).toBeUndefined()
-    expect(op!.specs[0]!.unreadable).toContain('outside git')
+    expect(op!.push!.opaque).toContain('outside git')
     expect(judge('git lfs push origin main').some(f => f.verdict === 'ask')).toBe(true)
   })
 
@@ -1335,7 +1333,7 @@ describe('git aliases', () => {
       'sudo git st',
     ]) {
       const ops = read(command, [['st', 'status']])
-      expect([command, ops.length, ops[0]?.alias, ops[0]?.specs[0]?.unreadable !== undefined]).toEqual([command, 1, undefined, true])
+      expect([command, ops.length, ops[0]?.alias, ops[0]?.push?.maybe]).toEqual([command, 1, undefined, true])
     }
   })
 
@@ -1586,7 +1584,7 @@ describe('fail closed: forms that once read as nothing', () => {
     // all it runs is read-only git: `!git` with `status` is `git status`.
     const quiet = read('git proxy stash')
     expect(quiet.length).toBe(1)
-    expect(quiet[0]!.specs[0]!.unreadable).toContain('shell alias')
+    expect(quiet[0]!.push!.opaque).toContain('shell alias')
     expect(read('git proxy status')).toEqual([])
   })
 

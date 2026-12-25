@@ -193,7 +193,9 @@ function world(on: On, over: Partial<World> = {}) {
           .join(''),
       )
     }
+    if (a.startsWith('git for-each-ref --format=%(objectname) ')) return out(`${OID_TRACKED} commit  refs/heads/feature\n`)
     if (a.startsWith('git for-each-ref')) return out('origin\n')
+    if (a.startsWith('git rev-list')) return out(`${OID_TRACKED}\n`)
     if (a.startsWith('git status')) return out(w.status)
     if (argv[1] === 'repo' && argv[2] === 'view') {
       if (w.ghHangsAt.includes(argv[0]!)) {
@@ -208,7 +210,9 @@ function world(on: On, over: Partial<World> = {}) {
     if (a.startsWith('git ls-tree --full-tree ') && a.endsWith(' -- kivna/vault.json')) {
       const base = argv[3]!
       const text = typeof w.committed === 'function' ? w.committed(base) : w.committed
-      return out(text === null ? '' : `100644 blob ${'b'.repeat(40)}\tkivna/vault.json\n`)
+      // One id per distinct text, as git has.
+      const id = [...(text ?? '')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16).padStart(40, '0')
+      return out(text === null ? '' : `100644 blob ${id}\tkivna/vault.json\n`)
     }
     if (a.startsWith('git ls-tree')) {
       const b = argv.filter(x => !x.startsWith('-'))[2]!
@@ -258,7 +262,10 @@ function world(on: On, over: Partial<World> = {}) {
       })
       return out(lines.join(''))
     }
-    if (a.startsWith('git cat-file -e ')) return out('', w.commits.includes(argv[3]!.replace(/\^\{commit\}$/, '')) ? 0 : 1)
+    if (a === 'git cat-file --batch-check') {
+      const oids = ((e.init as { stdin?: string } | undefined)?.stdin ?? '').split('\n').filter(Boolean).map(o => o.replace(/\^\{commit\}$/, ''))
+      return out(oids.map(o => (w.commits.includes(o) ? `${o} commit 200\n` : `${o}^{commit} missing\n`)).join(''))
+    }
     if (a.startsWith('git config')) {
       const [stdout, code, cut] = w.config[argv[argv.length - 1]!] ?? ['', 1]
       return out(stdout, code, cut ?? false)
@@ -290,10 +297,10 @@ function world(on: On, over: Partial<World> = {}) {
 }
 
 const bash = (command: string) => ({ tool: 'Bash' as const, command })
-// An add or commit alone opens no question (guard-lasting.test.ts). Beside a
-// push it is judged as it always was, which is what these tests hold; a dry
-// run asks nothing and reads nothing of its own. A command that pushes stands
-// alone, exactly as it is.
+// An add or commit alone asks only about a private file it found
+// (guard-asks.test.ts). Beside a push it asks when it cannot tell, too, which
+// is what these tests hold; a dry run asks nothing and reads nothing of its
+// own. A command that pushes stands alone, exactly as it is.
 const beside = (command: string) => (/\bgit push\b/.test(command) ? command : `${command} && git push --dry-run`)
 
 describe('guard', () => {
@@ -360,7 +367,7 @@ describe('guard', () => {
   })
 
   test('detection failure fails open and logs to debug, no toast', async ($, on) => {
-    const { w } = world(on, { gitThrows: true })
+    const { w } = world(on, { throws: ['remote -v'] })
     await $.tool.call(bash('git add -A'))
     expect(w.ran).toEqual(['git add -A'])
     expect(w.asked).toEqual([])
@@ -415,7 +422,7 @@ describe('guard', () => {
     const r = (await call) as { deny?: string }
     expect(w.argv).toContainEqual(['git', 'config', '--get-all', 'remote.origin.push'])
     expect(w.argv).toContainEqual(['git', 'config', '--get', 'push.default'])
-    expect(w.argv.some(a => a[1] === 'log')).toBe(false)
+    expect(w.argv.some(a => a[1] === 'log' && !a.includes('--branches'))).toBe(false)
     expect(w.asked).toHaveLength(1)
     expect(w.ran).toEqual([])
     expect(r.deny).toContain('push.default=matching')
@@ -1001,7 +1008,7 @@ describe('guard', () => {
     // deletes kivna/vault.json and adds a new work folder.
     const committed = (base: string) => (base === 'refs/remotes/mirror/release' ? VAULT_TEXT : null)
     const log = () => 'docs/work/fresh/work.md\nkivna/vault.json\n'
-    const { w, clock } = world(on, { remotes: WITH_MIRROR, committed, files: {}, log, answer: "Don't run it" })
+    const { w, clock } = world(on, { remotes: WITH_MIRROR, committed, files: {}, log, tracking: { 'refs/remotes/mirror/release': OID_TRACKED }, answer: "Don't run it" })
     const call = $.tool.call(bash('git push mirror topic:release'))
     await clock.advance(5_000)
     const r = (await call) as { deny?: string }
@@ -1049,7 +1056,7 @@ describe('guard', () => {
     const again = $.tool.call(bash('git push origin main:HEAD'))
     await clock.advance(5_000)
     const r = (await again) as { deny?: string }
-    expect(w.argv.slice(before).some(a => a[1] === 'ls-tree')).toBe(false)
+    expect(w.argv.slice(before).some(a => a[1] === 'ls-tree' && a[2] === '-d')).toBe(false)
     expect(w.asked).toHaveLength(2)
     expect(r.deny).toContain('cannot tell whether this work folder is new')
   })
@@ -1066,7 +1073,7 @@ describe('guard', () => {
     const call = $.tool.call(bash('git push origin feature'))
     await clock.advance(5_000)
     const r = (await call) as { deny?: string }
-    expect(w.argv.some(a => a[1] === 'log')).toBe(false)
+    expect(w.argv.some(a => a[1] === 'log' && !a.includes('--branches'))).toBe(false)
     expect(w.asked).toHaveLength(1)
     expect(w.asked[0]).toContain('toward public github.com/someone/open:')
     expect(r.deny).toContain('not the repository it fetches from')
@@ -1134,7 +1141,7 @@ describe('guard', () => {
     const call = $.tool.call(bash('git push origin feature'))
     await clock.advance(5_000)
     const r = (await call) as { deny?: string }
-    expect(w.argv.some(a => a[1] === 'log')).toBe(false)
+    expect(w.argv.some(a => a[1] === 'log' && !a.includes('--branches'))).toBe(false)
     expect(w.asked).toHaveLength(1)
     expect(w.asked[0]).toContain('toward public github.com/alex/Kerd:')
     expect(r.deny).toContain('which this clone does not have')
@@ -1158,7 +1165,6 @@ describe('guard', () => {
   // A throw or timeout in the live reads or the log fails closed: a plain
   // push asks, never falls to the text-only pass.
   const thrown: [string, Partial<World>, string][] = [
-    ['rev-parse -q --verify refs/remotes/origin/feature^{commit}', {}, "could not read this clone's tracking ref"],
     ['rev-parse -q --verify feature^{commit}', {}, 'feature is not a commit the guard can read'],
     ['cat-file', { live: () => 'b'.repeat(40) }, 'could not check whether this clone has'],
     ['log', {}, 'could not list the files this push publishes'],
@@ -1239,7 +1245,7 @@ describe('guard', () => {
   // carries asks (even one the remote has). A thrown ls-tree leaves a push
   // without one passing; a thrown show leaves the base's kivna/vault.json
   // unreadable, so that push asks too.
-  for (const read of ['ls-tree', 'show']) {
+  for (const read of ['ls-tree -d', 'show']) {
     test(`a thrown git ${read} of the base on \`git push origin feature\`: unknown base, asks on a work folder`, async ($, on) => {
       const { w, clock } = world(on, { throws: [read], log: () => 'docs/work/jev-trial/plan.md\n', answer: "Don't run it" })
       const call = $.tool.call(bash('git push origin feature'))
@@ -1247,12 +1253,12 @@ describe('guard', () => {
       const r = (await call) as { deny?: string }
       expect(w.logs.some(l => l.includes('text only'))).toBe(false)
       expect(w.asked).toHaveLength(1)
-      expect(r.deny).toContain('cannot tell whether this work folder is new')
+      expect(r.deny).toContain(read === 'show' ? 'could not read where kivna/vault.json' : 'cannot tell whether this work folder is new')
       w.log = () => 'README.md\n'
       const again = $.tool.call(bash('git push origin feature'))
       await clock.advance(5_000)
       const r2 = (await again) as { deny?: string }
-      if (read === 'ls-tree') {
+      if (read === 'ls-tree -d') {
         expect(w.asked).toHaveLength(1)
         expect(w.ran).toEqual(['git push origin feature'])
       } else {
@@ -1263,10 +1269,10 @@ describe('guard', () => {
     })
   }
 
-  test('add and commit keep the text-only fallback when a base read throws', async ($, on) => {
+  test('an add whose base cannot be read runs: it stays on this computer', async ($, on) => {
     const { w } = world(on, { throws: ['ls-tree'] })
     await $.tool.call(bash('git add README.md'))
-    expect(w.logs.some(l => l.includes('text only'))).toBe(true)
+    expect(w.asked).toEqual([])
     expect(w.ran).toEqual(['git add README.md'])
   })
 
@@ -1286,7 +1292,7 @@ describe('guard', () => {
     const call = $.tool.call(bash('git push mirror tag v1.0'))
     await clock.advance(5_000)
     const r = (await call) as { deny?: string }
-    expect(w.argv.some(a => a[1] === 'ls-tree')).toBe(false)
+    expect(w.argv.some(a => a[1] === 'ls-tree' && a[2] === '-d')).toBe(false)
     expect(w.asked).toHaveLength(1)
     expect(r.deny).toContain('cannot tell whether this work folder is new')
   })
@@ -1539,11 +1545,13 @@ describe('guard: git however the command starts it', () => {
     expect(w.ran).toEqual([])
   })
 
-  test('text mode: an alias it cannot read is not asked about', async ($, on) => {
-    const { w } = world(on, { noProcess: true })
-    await $.tool.call(bash('git st'))
-    expect(w.asked).toEqual([])
-    expect(w.ran).toEqual(['git st'])
+  test('text mode: an alias it cannot read may push, so it asks', async ($, on) => {
+    const { w, clock } = world(on, { noProcess: true, answer: "Don't run it" })
+    const call = $.tool.call(bash('git st'))
+    await clock.advance(5_000)
+    await call
+    expect(w.asked).toHaveLength(1)
+    expect(w.ran).toEqual([])
   })
 })
 
@@ -1564,10 +1572,9 @@ describe("guard: a push reads HEAD's and each pushed revision's committed vault.
       const call = $.tool.call(bash('git push origin topic:newbranch'))
       await clock.advance(5_000)
       const r = (await call) as { deny?: string }
-      expect(w.argv).toContainEqual(['git', 'show', 'HEAD:kivna/vault.json'])
-      expect(w.argv).toContainEqual(['git', 'show', 'topic:kivna/vault.json'])
+      expect(w.argv).toContainEqual(['git', 'show', `${rev}:kivna/vault.json`])
       // Never a base: no work-folder tree is read from them.
-      expect(w.argv.some(a => a[1] === 'ls-tree' && (a[4] === 'HEAD' || a[4] === 'topic'))).toBe(false)
+      expect(w.argv.some(a => a[1] === 'ls-tree' && a[2] === '-d' && (a[5] === 'HEAD' || a[5] === 'topic'))).toBe(false)
       expect(r.deny).toContain('secret.txt (kept out of Git by instruction)')
       expect(w.ran).toEqual([])
     })
@@ -1584,7 +1591,7 @@ describe("guard: a push reads HEAD's and each pushed revision's committed vault.
     expect(w.asked).toEqual([])
     // HEAD's read throws: HEAD's policy is unknown, which could hide its
     // private paths, so it asks; the pushed revision's copy still adds its path.
-    w.throws = ['show HEAD:kivna/vault.json']
+    w.throws = ['ls-tree --full-tree HEAD']
     w.committed = base => (base === 'topic' ? SECRET : null)
     w.answer = "Don't run it"
     const call = $.tool.call(bash('git push origin topic:newbranch'))
@@ -1610,7 +1617,7 @@ describe('guard: a committed vault.json git will not show is absent only when it
   test('truly absent at HEAD: no vault rule, git add passes, as the tree says', async ($, on) => {
     const { w } = world(on, { files: {}, committed: null })
     await $.tool.call(bash('git add README.md'))
-    expect(w.argv).toContainEqual(['git', 'show', 'HEAD:kivna/vault.json'])
+    expect(w.argv.some(a => a[1] === 'show')).toBe(false)
     expect(w.argv).toContainEqual(['git', 'ls-tree', '--full-tree', 'HEAD', '--', 'kivna/vault.json'])
     expect(w.asked).toEqual([])
     expect(w.ran).toEqual(['git add README.md'])
@@ -1738,7 +1745,7 @@ describe('guard: a committed vault.json git will not show is absent only when it
     test(`${where}: git show throws: asks`, async ($, on) => {
       const { w, clock } = world(on, {
         files: {},
-        committed: null,
+        committed: base => (base === rev ? SECRET : null),
         throws: [`show ${rev}:kivna/vault.json`],
         log: () => 'README.md\n',
         answer: "Don't run it",
@@ -1795,13 +1802,15 @@ describe('guard: the reader decides, never a text match for "git"', () => {
   })
 })
 
-describe("guard: a ref-set push reads every pushed tip's committed vault.json", () => {
+describe('guard: a ref-set push reads every private list along what it sends', () => {
   const SECRET = JSON.stringify({ private_paths: ['secret.txt'] })
   const TIP_A = 'b'.repeat(40)
   const TIP_B = 'c'.repeat(40)
   const tips = (oids: string[]): Record<string, [string, number, boolean]> => ({
-    'for-each-ref --format=%(objectname)': [oids.map(o => `${o}\n`).join(''), 0, false],
+    'for-each-ref --format=%(objectname)': [oids.map(o => `${o} commit  refs/heads/feature\n`).join(''), 0, false],
   })
+  // Every list in force in what goes is the one just before it or a version
+  // its own commits make, so the tips themselves are not read one by one.
   for (const [command, pattern] of [
     ['git push --all origin', 'refs/heads/'],
     ['git push --branches origin', 'refs/heads/'],
@@ -1812,59 +1821,33 @@ describe("guard: a ref-set push reads every pushed tip's committed vault.json", 
       const { w, clock } = world(on, {
         files: {},
         committed: base => (base === TIP_B ? SECRET : null),
-        log: () => 'secret.txt\n',
+        log: a => (a.includes('%H') ? `${TIP_B}\n` : 'secret.txt\nkivna/vault.json\n'),
         answers: tips([TIP_A, TIP_B]),
         answer: "Don't run it",
       })
       const call = $.tool.call(bash(command))
       await clock.advance(5_000)
       const r = (await call) as { deny?: string }
-      expect(w.argv).toContainEqual(['git', 'for-each-ref', '--format=%(objectname) %(objecttype) %(*objecttype)', pattern])
+      expect(w.argv).toContainEqual(['git', 'for-each-ref', '--format=%(objectname) %(objecttype) %(*objecttype) %(refname)', pattern])
       expect(w.argv).toContainEqual(['git', 'show', `${TIP_B}:kivna/vault.json`])
       expect(r.deny).toContain('secret.txt (kept out of Git by instruction)')
       expect(w.ran).toEqual([])
     })
   }
 
-  test('add-only: no tip names the path, the push passes', async ($, on) => {
-    const { w } = world(on, { files: {}, committed: null, log: () => 'secret.txt\n', answers: tips([TIP_A, TIP_B]) })
+  test('add-only: no list names the path, the push passes, however many tips', async ($, on) => {
+    const many = Array.from({ length: 205 }, (_, i) => i.toString(16).padStart(40, '0'))
+    const { w } = world(on, { files: {}, committed: null, log: () => 'secret.txt\n', answers: tips(many) })
     await $.tool.call(bash('git push --all origin'))
     expect(w.asked).toEqual([])
     expect(w.ran).toEqual(['git push --all origin'])
-    // Absent, as the tip's own tree says: not a failed read.
-    expect(w.argv).toContainEqual(['git', 'ls-tree', '--full-tree', TIP_B, '--', 'kivna/vault.json'])
   })
 
   const FAILS: [string, Partial<World>, string][] = [
-    ['more tips than it reads', { answers: tips(Array.from({ length: 65 }, (_, i) => i.toString(16).padStart(40, '0'))) }, 'more than the 64'],
     ['a listing that fails', { answers: { 'for-each-ref --format=%(objectname)': ['', 128, false] } }, 'could not list the refs'],
     ['a cut listing', { answers: { 'for-each-ref --format=%(objectname)': [`${TIP_A}\n`, 0, true] } }, 'could not list the refs'],
     ['a listing that throws', { throws: ['for-each-ref --format=%(objectname)'] }, 'could not list the refs'],
-    ['a tip whose copy cannot be read', { answers: tips([TIP_A, TIP_B]), throws: [`show ${TIP_B}:kivna/vault.json`] }, 'at a ref this push sends'],
-    [
-      'a tip whose tree has the file but git will not show it',
-      {
-        committed: base => (base === TIP_B ? SECRET : null),
-        answers: { ...tips([TIP_A, TIP_B]), [`show ${TIP_B}:kivna/vault.json`]: ['', 128, false] },
-      },
-      'at a ref this push sends',
-    ],
-    [
-      'a tip whose copy will not show and whose tree cannot be listed',
-      {
-        answers: {
-          ...tips([TIP_A, TIP_B]),
-          [`show ${TIP_B}:kivna/vault.json`]: ['', 128, false],
-          [`ls-tree --full-tree ${TIP_B} -- kivna/vault.json`]: ['', 128, false],
-        },
-      },
-      'at a ref this push sends',
-    ],
-    [
-      'a tip whose tree listing throws',
-      { answers: tips([TIP_A, TIP_B]), throws: [`ls-tree --full-tree ${TIP_B}`] },
-      'at a ref this push sends',
-    ],
+    ['the commits just before cannot be listed', { throws: ['rev-list'] }, 'could not read every version'],
   ]
   for (const [what, over, why] of FAILS) {
     test(`${what}: asks`, async ($, on) => {
@@ -1913,7 +1896,7 @@ describe('guard: a ref-set push reads the remote live before it trusts the track
       expect(w.asked).toHaveLength(1)
       expect(w.asked[0]).toContain('toward public github.com/alex/Kerd:')
       expect(r.deny).toContain("the remote no longer has what this clone's tracking refs say for feature")
-      expect(w.argv.some(a => a[1] === 'log')).toBe(false)
+      expect(w.argv.some(a => a[1] === 'log' && !a.includes('--branches'))).toBe(false)
       expect(w.ran).toEqual([])
     })
   }
@@ -2008,10 +1991,10 @@ describe('guard: a ref-set push reads the remote live before it trusts the track
     expect(w.ran).toEqual(['git push --all origin'])
   })
 
-  test('no tracking refs: nothing is excluded, so no live read and the push passes', async ($, on) => {
+  test('no tracking refs: nothing is excluded, and only the destination is read live: passes', async ($, on) => {
     const { w } = world(on, { tracking: {} })
     await $.tool.call(bash('git push --all origin'))
-    expect(ls(w)).toEqual([])
+    expect(ls(w)).toEqual([['git', 'ls-remote', 'git@github.com:alex/Kerd.git', 'refs/heads/feature']])
     expect(w.asked).toEqual([])
     expect(w.ran).toEqual(['git push --all origin'])
   })
@@ -2146,7 +2129,7 @@ describe('guard: a tag pushed by refspec reads the remote live, as a ref set doe
       const r = (await call) as { deny?: string }
       expect(w.asked).toHaveLength(1)
       expect(r.deny).toContain("the remote no longer has what this clone's tracking refs say for feature")
-      expect(w.argv.some(a => a[1] === 'log')).toBe(false)
+      expect(w.argv.some(a => a[1] === 'log' && !a.includes('--branches'))).toBe(false)
       expect(w.ran).toEqual([])
     })
 

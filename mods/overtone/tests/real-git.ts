@@ -1,5 +1,5 @@
 // The guard against real git, in throwaway repositories under the system's
-// temporary folder. `claude plugin test` cannot run git, so this is a script:
+// temporary folder (TMPDIR names another). `claude plugin test` cannot run git, so this is a script:
 //
 //   node mods/overtone/tests/real-git.ts          run every case
 //   node mods/overtone/tests/real-git.ts --load   only load the guard, no git
@@ -21,7 +21,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const HOOKS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks')
 const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'overtone-guard-')))
 const RUN = 'Run it'
-const ALWAYS = 'Always allow for this project'
 const ENV = {
   PATH: process.env.PATH, HOME: ROOT, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
   GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@example.com',
@@ -105,11 +104,11 @@ async function ask(hook: Function, r: Repo, command: string, cwd = r.dir): Promi
       stat: async (p: string) => ({ kind: statSync(p).isDirectory() ? 'dir' : 'file', realPath: realpathSync(p) }),
     },
     process: {
-      run: async (argv: string[], init: { cwd?: string } = {}) => {
+      run: async (argv: string[], init: { cwd?: string; stdin?: string } = {}) => {
         const out = (stdout: string, exitCode: number) => ({ stdout, stderr: '', exitCode, isStdoutTruncated: false, isStderrTruncated: false })
         if (argv[0] !== 'git') return out(JSON.stringify({ isPrivate: false, url: `https://${argv[3]}` }), 0)
         const args = argv.slice(1).map(a => (argv.includes('ls-remote') && a.startsWith('git@github.com:') ? r.bare : a))
-        const done = spawnSync('git', args, { cwd: init.cwd ?? cwd, env: ENV, encoding: 'utf8' })
+        const done = spawnSync('git', args, { cwd: init.cwd ?? cwd, env: ENV, encoding: 'utf8', input: init.stdin })
         if (done.error) throw done.error
         return out(done.stdout, done.status ?? 1)
       },
@@ -132,12 +131,154 @@ async function ask(hook: Function, r: Repo, command: string, cwd = r.dir): Promi
   return said
 }
 
-type Case = [name: string, make: () => { r: Repo; command: string; cwd?: string }, want: 'runs' | 'asks' | '.env' | 'offers']
+type Case = [name: string, make: () => { r: Repo; command: string; cwd?: string }, want: string]
 const base = () => {
   const r = repo()
   r.commit('README.md')
   publish(r)
   return r
+}
+// A branch beside main, with one ordinary commit or .env on it.
+function aside(r: Repo, name: string, isSecret: boolean) {
+  r.git('switch', '-q', '-c', name)
+  if (isSecret) secret(r)
+  else r.commit(`${name}.md`)
+  r.git('switch', '-q', 'main')
+}
+// A step stopped on a conflict, now resolved and staged, with .env or not.
+function conflict(r: Repo, step: string, isSecret: boolean) {
+  r.git('switch', '-q', '-c', 'topic')
+  r.commit('same.md')
+  r.git('switch', '-q', 'main')
+  r.commit('same.md')
+  publish(r)
+  if (step === 'rebase') r.git('switch', '-q', 'topic')
+  spawnSync('git', step === 'rebase' ? ['rebase', 'main'] : [step, 'topic'], { cwd: r.dir, env: ENV })
+  r.write('same.md', 'both')
+  if (isSecret) r.write('.env')
+  r.git('add', '-A', '-f')
+}
+// kivna/vault.json, with these private paths.
+const policy = (r: Repo, ...paths: string[]) => {
+  r.write('kivna/vault.json', JSON.stringify({ private_paths: paths }))
+  r.git('add', '-A')
+  r.git('commit', '-q', '-m', `policy ${paths.join(' ')}`)
+}
+// Someone else's commit on a branch of the remote, not fetched here.
+function theirs(r: Repo, branch: string, put: (away: string) => void) {
+  const away = join(ROOT, `away${++made}`)
+  r.git('clone', '-q', r.bare, away)
+  r.git('-C', away, 'switch', '-q', branch)
+  put(away)
+  r.git('-C', away, 'add', '-A')
+  r.git('-C', away, 'commit', '-q', '-m', 'theirs')
+  r.git('-C', away, 'push', '-q', 'origin', branch)
+}
+// What an add or commit takes in, and what the same line goes on to do.
+function saves(): Case[] {
+  const plain = (command: string, want: string): Case => [command, () => { const r = base(); r.write('work.md'); return { r, command } }, want]
+  const env = (command: string, put?: (r: Repo) => void): Case => [command, () => { const r = base(); r.write('draft.txt'); r.git('add', '-A'); r.git('commit', '-q', '-m', 'draft'); policy(r, 'hush.txt'); publish(r); put?.(r); return { r, command } }, 'hush.txt']
+  return [
+    plain('git add "$FILE"', 'runs'),
+    plain('cd "$DIR" && git add work.md && git commit -m x', 'runs'),
+    plain('git add "$FILE" && git commit -m x && git push origin main', 'asks'),
+    plain('git add "$FILE" && ./deploy.sh', 'asks'),
+    plain('git add "$FILE" && make -s release', 'asks'),
+    env('git add -A', r => r.write('hush.txt')),
+    env('git mv draft.txt hush.txt && git commit -m work && git push'),
+    env('git update-index --add hush.txt && git commit -m work && git push', r => r.write('hush.txt')),
+    env('cp ../hush.txt . && git add -A && git commit -m work && git push'),
+    env('touch hush.txt && git add -A && git commit -m work && git push'),
+    ['a switch, then an add the other branch keeps private', () => {
+      const r = base()
+      r.git('switch', '-q', '-c', 'topic')
+      policy(r, 'hush.txt')
+      r.git('switch', '-q', 'main')
+      r.write('hush.txt')
+      return { r, command: 'git switch topic && git add -A && git commit -m work && git push origin HEAD' }
+    }, 'hush.txt'],
+    ['an add, then a switch to the branch that keeps it private', () => {
+      const r = base()
+      r.git('switch', '-q', '-c', 'topic')
+      policy(r, 'hush.txt')
+      r.git('switch', '-q', 'main')
+      r.write('hush.txt')
+      return { r, command: 'git add -A && git switch topic && git commit -m work && git push origin HEAD' }
+    }, 'hush.txt'],
+  ]
+}
+// Where the push goes and which rules hold there.
+function reach(): Case[] {
+  // .env only on a branch the line never names, and in the reflog.
+  const elsewhere = (command: string): Case => [`.env only on another branch: ${command}`, () => {
+    const r = base()
+    r.git('config', 'branch.main.remote', 'origin')
+    r.git('config', 'branch.main.merge', 'refs/heads/main')
+    aside(r, 'other', true)
+    aside(r, 'side', false)
+    return { r, command }
+  }, 'runs']
+  const unread = (command: string): Case => [`it cannot read \`${command}\`, and names what it found`, () => {
+    const r = base()
+    secret(r)
+    return { r, command }
+  }, '.env']
+  const many = (r: Repo, n: number) => {
+    policy(r, 'hush.txt')
+    publish(r)
+    const at = r.git('rev-parse', 'HEAD')
+    const refs = Array.from({ length: n }, (_, k) => k)
+    for (const [cwd, prefix] of [[r.bare, 'refs/heads/b'], [r.dir, 'refs/remotes/origin/b']] as const) {
+      spawnSync('git', ['update-ref', '--stdin'], { cwd, env: ENV, input: refs.map(k => `create ${prefix}${k} ${at}\n`).join('') })
+    }
+  }
+  return [
+    ...['git merge --ff-only side && git push', 'git switch side && git push', 'git switch -c x && git push -u origin HEAD', 'git tag v1 && git push origin v1'].map(elsewhere),
+    ...['git push origin "HEAD:$BRANCH"', 'git push origin "$(git branch --show-current)"', 'git push origin "$BRANCH"', 'sudo git push origin main'].map(unread),
+    ['a new branch that lost its rule', () => {
+      const r = base()
+      policy(r, 'hush.txt')
+      publish(r)
+      r.git('switch', '-q', '-c', 'topic')
+      r.git('rm', '-q', 'kivna/vault.json')
+      r.write('hush.txt')
+      r.git('add', '-A')
+      r.git('commit', '-q', '-m', 'work')
+      return { r, command: 'git push -u origin topic' }
+    }, 'hush.txt'],
+    ['a forced push over a commit that is not here', () => {
+      const r = base()
+      theirs(r, 'main', away => writeFileSync(join(away, 'theirs.md'), 'x'))
+      r.commit('mine.md')
+      return { r, command: 'git push --force origin main' }
+    }, 'asks'],
+    ['a configured source that is not there', () => {
+      const r = base()
+      r.git('config', 'remote.origin.push', 'FETCH_HEAD:refs/heads/recovery')
+      return { r, command: 'git push origin' }
+    }, 'asks'],
+    ['every branch, one of them on the remote and never fetched', () => {
+      const r = base()
+      r.git('push', '-q', r.bare, 'main:refs/heads/topic')
+      theirs(r, 'topic', away => { mkdirSync(join(away, 'kivna')); writeFileSync(join(away, 'kivna/vault.json'), '{"private_paths":["hush.txt"]}') })
+      r.git('switch', '-q', '-c', 'topic')
+      r.commit('hush.txt')
+      return { r, command: 'git push --all origin' }
+    }, 'asks'],
+    ['205 branches on the remote, a merge', () => { const r = base(); many(r, 205); aside(r, 'side', false); return { r, command: 'git merge side && git push origin main' } }, 'runs'],
+    ['205 branches on the remote, a tag', () => { const r = base(); many(r, 205); r.commit('a.md'); r.git('tag', 'v1'); return { r, command: 'git push origin v1' } }, 'runs'],
+    ['205 branches here', () => {
+      const r = base()
+      many(r, 205)
+      const at = r.commit('a.md')
+      spawnSync('git', ['update-ref', '--stdin'], { cwd: r.dir, env: ENV, input: Array.from({ length: 205 }, (_, k) => `create refs/heads/b${k} ${at}\n`).join('') })
+      return { r, command: 'git push --all origin' }
+    }, 'runs'],
+    ...['env GIT_DIR=/srv/other/.git bash -c \'git push origin main\'', 'sudo -u builder bash -c \'git push origin main\'', 'git publish'].map((command): Case => [
+      command, () => ({ r: base(), command }), 'asks',
+    ]),
+    ['git mystery, in a repository with no public remote', () => { const r = base(); r.git('remote', 'set-url', 'origin', '/srv/plain.git'); return { r, command: 'git mystery' } }, 'runs'],
+  ]
 }
 // Everyday lines, each twice: ordinary work, which runs with no question, and
 // the same line with .env in what it sends, which asks and names it.
@@ -151,8 +292,9 @@ function everyday(): Case[] {
     ['git switch -c x && git push -u origin x'],
     ['git checkout -b x && git push -u origin x'],
     ['git switch -c x origin/main && git push -u origin x', (r, s) => {
-      // The start is on the remote; with .env, it is on another branch here.
-      if (s) work(r, true)
+      // From the remote's commit, main's own .env does not go.
+      work(r, s)
+      if (s) return { command: 'git switch -c x main && git push -u origin x' }
     }],
     ['git branch x && git push origin x'],
     ['git tag v1 && git push origin v1'],
@@ -201,6 +343,38 @@ function everyday(): Case[] {
       r.git('switch', '-q', '-c', 'topic')
       work(r, s)
     }],
+    ['git merge --ff-only topic && git push', (r, s) => { upstream(r); aside(r, 'topic', s) }],
+    ['git switch topic && git push', (r, s) => { upstream(r); aside(r, 'topic', s) }],
+    ['git switch - && git push origin HEAD', (r, s) => { aside(r, 'topic', s) }],
+    ['git cherry-pick topic && git push', (r, s) => {
+      upstream(r)
+      aside(r, 'topic', s)
+      if (s) return { command: 'git cherry-pick topic~1 && git push' }
+    }],
+    ['git reset --hard topic && git push', (r, s) => { upstream(r); aside(r, 'topic', s) }],
+    ['git revert --no-edit HEAD && git push', (r, s) => { upstream(r); work(r, s) }],
+    ['git branch -M trunk && git push -u origin trunk'],
+    ['git stash && git pull --rebase && git stash pop && git push', (r, s) => { upstream(r); work(r, s) }],
+    ['GIT_SSH_COMMAND="ssh -i key" git push origin main'],
+    ['env -i git push origin main'],
+    ['git add . && git commit -m work', (r, s) => r.write(s ? '.env' : 'work.md')],
+    ['git commit -am work', (r, s) => { r.write(s ? '.env' : 'work.md'); r.git('add', '-A') }],
+    ['git add -A && git commit -q -m release && ./deploy.sh', (r, s) => r.write(s ? '.env' : 'work.md')],
+    ['git rebase --continue', (r, s) => conflict(r, 'rebase', s)],
+    ['git rebase --continue && git push --force-with-lease', (r, s) => conflict(r, 'rebase', s)],
+    ['GIT_EDITOR=true git rebase --continue; git push -f origin topic', (r, s) => conflict(r, 'rebase', s)],
+    ['git merge --continue && git push', (r, s) => conflict(r, 'merge', s)],
+    ['git cherry-pick --continue', (r, s) => conflict(r, 'cherry-pick', s)],
+    ['git mv README.md READ.md && git commit -m work && git push origin main', (r, s) => {
+      if (s) return { command: 'git mv README.md .env && git commit -m work && git push origin main' }
+    }],
+    ['echo x > notes.md && git add -A && git commit -m cfg && git push origin main', (r, s) => {
+      if (s) return { command: 'echo KEY=1 > .env && git add -A && git commit -m cfg && git push origin main' }
+    }],
+    ['cp README.md docs && git add . && git commit -m work && git push origin main', (r, s) => {
+      mkdirSync(join(r.dir, 'docs'))
+      if (s) return { command: 'cp ../.env . && git add . && git commit -m work && git push origin main' }
+    }],
   ]
   return lines.flatMap(([line, make]) => [false, true].map((isSecret): Case => [
     `${isSecret ? '.env: ' : ''}${line}`,
@@ -247,7 +421,7 @@ const cases: Case[] = [
     r.git('reflog', 'expire', '--expire=now', '--all')
     return { r, command: `git push origin ${oid}:refs/heads/recovery` }
   }, '.env'],
-  ['the same id in a variable: asks, with no lasting choice', () => {
+  ['the same id in a variable', () => {
     const r = base()
     secret(r)
     r.git('reset', '-q', '--hard', 'origin/main')
@@ -268,13 +442,13 @@ const cases: Case[] = [
     r.git('switch', '-q', 'main')
     return { r, command: 'git merge --ff-only side && git push origin main' }
   }, 'runs'],
-  ['only the reflog still holds it: no lasting choice', () => {
+  ['only the reflog still holds it', () => {
     const r = base()
     secret(r)
     r.git('reset', '-q', '--hard', 'origin/main')
     return { r, command: 'git push origin "HEAD:$BRANCH"' }
   }, 'asks'],
-  ['a push it cannot read, nothing private anywhere: the lasting choice', () => { const r = base(); r.commit('d.md'); return { r, command: 'git push origin "HEAD:$BRANCH"' } }, 'offers'],
+  ['a push it cannot read, nothing private anywhere', () => { const r = base(); r.commit('d.md'); return { r, command: 'git push origin "HEAD:$BRANCH"' } }, 'asks'],
   ['a tag of a file', () => {
     const r = base()
     r.git('tag', 'blob', r.git('rev-parse', 'HEAD:README.md'))
@@ -310,6 +484,8 @@ const cases: Case[] = [
     r.git('config', 'branch.main.merge', 'refs/heads/main')
     return { r, command: 'git pull && git push' }
   }, 'asks'],
+  ...saves(),
+  ...reach(),
   ['a bare repository', () => { const r = base(); return { r, command: 'git push origin main', cwd: r.bare } }, 'asks'],
 ]
 
@@ -336,7 +512,7 @@ async function time(hook: Function, from: string) {
       s = await ask(hook, r, command)
       took.push(Math.round(performance.now() - at))
     }
-    console.log(`${command}: ${took.join(', ')} ms; ${s!.ran ? 'ran' : `asked${s!.options.includes(ALWAYS) ? ', with the lasting choice' : ''}: ${s!.asked}`}`)
+    console.log(`${command}: ${took.join(', ')} ms; ${s!.ran ? 'ran' : `asked: ${s!.asked}`}`)
   }
 }
 
@@ -352,8 +528,7 @@ try {
       const s = await ask(hook, r, command, cwd)
       const ok =
         want === 'runs' ? s.ran && !s.asked
-        : want === 'offers' ? s.options.includes(ALWAYS)
-        : !s.ran && s.options.includes(RUN) && !s.options.includes(ALWAYS) && (want === 'asks' || s.asked.includes(want))
+        : !s.ran && s.options.length === 2 && s.options.includes(RUN) && (want === 'asks' || s.asked.includes(want))
       if (!ok) failed++
       console.log(`${ok ? 'pass' : 'FAIL'}  ${name}${ok ? '' : `\n      wanted ${want}; ${JSON.stringify(s)}`}`)
     }

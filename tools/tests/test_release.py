@@ -307,7 +307,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.remote_head(), sha)
         self.assertIn("ci: run 9 attempt 1 passed", out)
         called = self.codex_log.read_text()
-        self.assertIn(f"--ref {sha} --publish", called)
+        self.assertIn(f"--ref {sha} --remote {self.remote} --publish", called)  # the address ship checked
         self.assertNotIn(str(self.repo.resolve()) + " ", called)  # ran from a worktree at the commit, not the tree
         self.assertIn("plugin update kerd@kerd-marketplace", self.claude_log.read_text())
 
@@ -1082,7 +1082,59 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("codex package", out)
         self.assertEqual(self.remote_head(), before)
 
+    # the publishers run by hand, without ship
+
+    def by_hand(self, name, *args):
+        """The real publisher, run from the fixture's own tools/ folder."""
+        tools = Path(release.__file__).parent
+        for file in ("release.py", "codex_release.py", "plugin_release.py"):
+            (self.repo / "tools" / file).write_text((tools / file).read_text())
+        return subprocess.run([sys.executable, f"tools/{name}_release.py", str(self.repo.parent / "out"), *args],
+                              cwd=self.repo, capture_output=True, text=True)
+
+    def test_a_publisher_run_by_hand_refuses_a_private_source(self):
+        self.use_plugin_ref()
+        self.add_file("skills/agent/private.md")
+        self.vault(private_paths=["skills/agent/private.md"])
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        before = sh(self.repo, "git", "ls-remote", "origin")
+        for name in ("codex", "plugin"):
+            for remote in ((), ("--remote", str(self.remote))):
+                with self.subTest(name=name, remote=remote):
+                    result = self.by_hand(name, *remote, "--publish")
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertIn(f"private paths in the files the {name} package is built from", result.stderr)
+                    self.assertIn("skills/agent/private.md", result.stderr)
+                    self.assertFalse((self.repo.parent / "out").exists())
+                    self.assertEqual(sh(self.repo, "git", "ls-remote", "origin"), before)
+
+    def test_a_publisher_run_by_hand_refuses_a_list_it_cannot_read(self):
+        self.write("kivna/vault.json", "{ broken")
+        for name in ("codex", "plugin"):
+            with self.subTest(name):
+                result = self.by_hand(name, "--publish")
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("cannot read the private paths", result.stderr)
+
+    def test_a_clean_codex_package_is_published_by_hand_to_the_named_address(self):
+        self.write(CODEX_BUILD, CODEX_BUILD_STUB + "def build_marketplace(out):\n    out.mkdir()\n"
+                   "    (out / 'START.md').write_text('x')\n")
+        self.write(".claude-plugin/marketplace.json",
+                   json.dumps({"metadata": {"version": "1.2.3"}, "plugins": [{"name": "kerd", "version": "1.2.3"}]}))
+        sh(self.repo, "git", "commit", "-qam", "a builder")
+        sh(self.repo, "git", "push", "-q", "origin", "main")
+        sh(self.repo, "git", "remote", "set-url", "origin", str(self.repo.parent / "elsewhere.git"))
+        who = {f"GIT_{role}_{what}": "t@example.com" for role in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
+        with patch.dict(os.environ, who):
+            result = self.by_hand("codex", "--remote", str(self.remote), "--publish")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("refs/heads/codex", sh(self.repo, "git", "ls-remote", str(self.remote)))
+
     # names and settings are read exactly or refused
+
+    def test_a_path_that_starts_with_notes_is_a_vault_note(self):
+        self.add_file("notes:plan/work.md")
+        self.assert_ship_refuses("notes:plan/work.md")
 
     def test_a_private_name_holding_a_carriage_return_is_matched_exactly(self):
         self.vault(private_paths=["docs/odd\rname.md"])

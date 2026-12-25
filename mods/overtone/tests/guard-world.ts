@@ -1,30 +1,25 @@
 // One repository on `main`, one commit ahead of a public GitHub `origin`, with
-// git answered from memory: what the push and lasting-choice tests run in.
+// git answered from memory: what the push and question tests run in.
 import { mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { SAFE } from '../hooks/guard-logic'
 
 export const REPO = '/Users/alex/code/app'
-export const TODAY = '2026-12-24'
-export const NOW = Date.parse(`${TODAY}T12:00:00Z`)
+export const NOW = Date.parse('2026-12-24T12:00:00Z')
 export const URL = 'git@github.com:alex/lasting.git'
 export const A = 'a'.repeat(40)
 export const B = 'b'.repeat(40)
-export const KEY = `guard-always:${REPO}`
-export const TIPS = 'for-each-ref --format=%(objectname) %(objecttype) %(*objectname) %(*objecttype) %(refname)'
 export const LOG = 'log --root'
 // A push the guard cannot read, in a repository it can name.
 export const UNREAD = 'git push origin "HEAD:$BRANCH"'
 export const REMOTES = `origin\t${URL} (fetch)\norigin\t${URL} (push)\n`
-// A stored choice for the repository every test here has, unless it says else.
-export const CHOICE = { date: TODAY, repo: `${B} origin\t${URL} (fetch) origin\t${URL} (push)` }
-
 export type Reply = [string, number, boolean?] | 'throw'
 export type W = {
   ran: string[]
   asked: { question: string; options: string[]; header: string }[]
   argv: string[][]
+  cwds: string[]
   raw: string[][]
   logs: string[]
   answer: string | 'never'
@@ -37,38 +32,30 @@ export type W = {
   onAsk: ((w: W) => void) | null
   // How far the clock reads ahead of the timers it has fired (a late timer).
   skew: number
-  // What was put in the store.
-  kept: unknown[]
+  // The files a commit id brings to any `git log` that lists it.
+  holds: Record<string, string>
+  // Commits `git cat-file --batch-check` does not find here.
+  missing: string[]
   files: Record<string, string>
   dirs: string[]
   real: boolean
   top: Record<string, string>
 }
 
-export function world(on: On, over: Partial<W> = {}, store: Record<string, unknown> | null = {}) {
+export function world(on: On, over: Partial<W> = {}) {
   const w: W = {
-    ran: [], asked: [], argv: [], raw: [], logs: [], answer: SAFE, afterMs: 5_000, git: {}, files: {}, slow: {}, onAsk: null, skew: 0, kept: [],
+    ran: [], asked: [], argv: [], cwds: [], raw: [], logs: [], answer: SAFE, afterMs: 5_000, git: {}, files: {}, slow: {}, onAsk: null, skew: 0, holds: {}, missing: [],
     dirs: [REPO, '/Users/alex/code/two'], real: true, top: {}, ...over,
   }
-  // The mock's own clock and store, with the clock's reading ahead by `skew`
-  // and what is stored noted: a module may register each hook once.
+  // The mock's own clock, read ahead by `skew`: a module may register each
+  // hook once.
   const wrapped = ((name: string, ...rest: unknown[]) => {
-    const hook = rest[rest.length - 1] as (...a: unknown[]) => unknown
     if (name === 'clock.now') return (on as never as (n: string, f: unknown) => unknown)(name, () => ({ value: clock.now() + w.skew }))
-    if (name === 'store.set') {
-      return (on as never as (n: string, f: unknown) => unknown)(name, ($: unknown, e: { value: unknown }, next: unknown) => {
-        w.kept.push(e.value)
-        return hook($, e, next)
-      })
-    }
     return (on as never as (...a: unknown[]) => unknown)(name, ...rest)
   }) as never as On
   const clock = mock.clock(wrapped, { now: NOW })
   mock.env(on, { HOME: '/Users/alex' })
-  if (store) mock.store(wrapped, store)
-  else on('store.get', () => {
-    throw new Error('locked')
-  })
+  mock.store(on)
   on('session.cwd', () => ({ value: REPO }))
   on('fs.exists', ($, e) => ({ value: w.dirs.includes(e.path) }))
   on('fs.stat', ($, e) => {
@@ -82,12 +69,10 @@ export function world(on: On, over: Partial<W> = {}, store: Record<string, unkno
   })
   const defaults: Record<string, Reply> = {
     'remote -v': [REMOTES, 0],
-    'show-ref --head': [`${B} HEAD\n${B} refs/heads/main\n`, 0],
     'status': ['', 0],
     'symbolic-ref -q HEAD': ['refs/heads/main\n', 0],
     'for-each-ref --format=%(refname) %(objectname) %(symref)': [`refs/remotes/origin/main ${A} \n`, 0],
-    [TIPS]: [`${B} commit   refs/heads/main\n${A} commit   refs/remotes/origin/main\n`, 0],
-    'for-each-ref --format=%(objectname) %(objecttype) %(*objecttype)': [`${B} commit \n`, 0],
+    'for-each-ref --format=%(objectname) %(objecttype) %(*objecttype)': [`${B} commit  refs/heads/main\n`, 0],
     'ls-remote': [`${A}\trefs/heads/main\n`, 0],
     'rev-list': [`${B}\n`, 0],
     'ls-tree --full-tree': ['', 0],
@@ -105,6 +90,7 @@ export function world(on: On, over: Partial<W> = {}, store: Record<string, unkno
     w.raw.push([...e.argv])
     const argv = e.argv.filter(x => x !== '--no-replace-objects')
     w.argv.push(argv)
+    w.cwds.push(e.init?.cwd ?? '')
     const a = argv.slice(1).join(' ')
     const out = (stdout: string, exitCode: number, cut = false) =>
       ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: cut, isStderrTruncated: false } })
@@ -119,6 +105,12 @@ export function world(on: On, over: Partial<W> = {}, store: Record<string, unkno
     }
     const wait = Object.entries(w.slow).find(([k]) => a.startsWith(k))
     if (wait) await clock.sleep(wait[1])
+    const brings = a.startsWith('log --root --format= ') ? Object.keys(w.holds).find(oid => argv.includes(oid)) : undefined
+    if (brings) return out(w.holds[brings]!, 0)
+    if (a === 'cat-file --batch-check' && !w.git[a]) {
+      const oids = ((e.init as { stdin?: string } | undefined)?.stdin ?? '').split('\n').filter(Boolean)
+      return out(oids.map(o => (w.missing.some(m => o.startsWith(m)) ? `${o} missing\n` : `${o.slice(0, 40)} commit 200\n`)).join(''), 0)
+    }
     for (const table of [w.git, defaults]) {
       const hit = Object.entries(table).find(([k]) => a === k || a.startsWith(`${k} `))
       if (!hit) continue

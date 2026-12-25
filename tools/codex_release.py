@@ -59,10 +59,10 @@ def prepare(destination, ref="HEAD", repo=ROOT):
     return release
 
 
-def publish(destination, release, repo=ROOT):
-    """Append to the generated branch; a concurrent publisher makes push refuse."""
+def publish(destination, release, repo=ROOT, remote=None):
+    """Append to `remote`'s generated branch (default: origin); a concurrent publisher makes push refuse."""
     destination = Path(destination).absolute()
-    remote = git(repo, "remote", "get-url", "origin")
+    remote = remote or git(repo, "remote", "get-url", "origin")
     previous = git(repo, "ls-remote", "--heads", remote, "refs/heads/codex")
     git(destination, "init", "-q", "-b", "codex")
     # Fetched fresh into the package repo, so the source checkout stays untouched.
@@ -106,13 +106,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path, help="Fresh output directory; older builds are kept")
     parser.add_argument("--ref", default="HEAD", help="Exact committed release to package")
+    parser.add_argument("--remote", help="Repository whose codex branch to append to (default: origin's URL)")
     parser.add_argument("--publish", action="store_true", help="Push only origin's codex branch; needs publication approval")
     args = parser.parse_args()
     try:
+        remote = args.remote or git(ROOT, "remote", "get-url", "origin")
+        if args.publish:
+            from release import check_package  # beside this file
+            check_package(ROOT, "codex", args.ref, remote)
         release = prepare(args.destination, args.ref)
         print(f"Prepared Kerd {release['version']} from {release['source_commit']} in {args.destination}")
         if args.publish:
-            commit = publish(args.destination, release)
+            commit = publish(args.destination, release, remote=remote)
             print(f"Published codex branch: {commit}")
         else:
             print("Not published or installed. --publish requires a separate publication go.")

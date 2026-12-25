@@ -1,34 +1,29 @@
-// The push is the only check an add or commit meets, so it holds against what
-// the same line does before it, a remote that moved, and reads that fail. Each
+// What a push sends and where, against what the same line does before it, a remote that moved, and reads that fail. Each
 // group names the review finding it answers (2026-12-24).
 import { describe, expect, test } from 'claude-code/testing'
 
-import { ALWAYS, CHANGED, EXPIRED_NOTE, parseGitOps, RUN, SAFE } from '../hooks/guard-logic'
-import { A, B, bash, CHOICE, go, KEY, LOG, REPO, TIPS, TODAY, UNREAD, URL, world, type Reply, type W } from './guard-world'
+import { CHANGED, EXPIRED_NOTE, parseGitOps, RUN, SAFE } from '../hooks/guard-logic'
+import { A, B, bash, go, LOG, REPO, UNREAD, URL, world, type Reply, type W } from './guard-world'
 
 const TWO = '/Users/alex/code/two'
 const C = 'c'.repeat(40)
 const HIDDEN = 'git@github.com:alex/hidden.git'
 const remotes = (...r: [string, string][]): Reply => [r.map(([n, u]) => `${n}\t${u} (fetch)\n${n}\t${u} (push)\n`).join(''), 0]
-// The push alone lists nothing private; the wide look finds .env.
-const LOOK = 'log --root --format= --name-only -z --diff-merges=separate --all'
 const HELD: Reply = [`100644 blob ${'d'.repeat(40)}\tkivna/vault.json\n`, 0]
 
 type Case = [what: string, command: string, over: Partial<W>, says: string]
-// Each asks, runs nothing, and offers or uses no lasting choice.
+// Each asks and runs nothing.
 const asks = (name: string, cases: Case[]) =>
   describe(name, () => {
     for (const [what, command, over, says] of cases) {
-      for (const stored of [false, true]) {
-        test(`${what}: \`${command}\` asks${stored ? ', a stored choice or not' : ''}`, async ($, on) => {
-          const s = world(on, over, stored ? { [KEY]: CHOICE, [`guard-always:${TWO}`]: CHOICE } : {})
-          const r = await go($ as never, s, command)
-          expect(s.w.asked).toHaveLength(1)
-          expect(s.w.asked[0]!.options).toEqual([SAFE, RUN])
-          expect(r.deny).toContain(says)
-          expect(s.w.ran).toEqual([])
-        })
-      }
+      test(`${what}: \`${command}\` asks`, async ($, on) => {
+        const s = world(on, over)
+        const r = await go($ as never, s, command)
+        expect(s.w.asked).toHaveLength(1)
+        expect(s.w.asked[0]!.options).toEqual([SAFE, RUN])
+        expect(r.deny).toContain(says)
+        expect(s.w.ran).toEqual([])
+      })
     }
   })
 const quiet = (name: string, cases: [string, string, Partial<W>?][]) =>
@@ -67,17 +62,21 @@ const ABSENT = (name: string): Record<string, Reply> => ({
   [`rev-parse -q --verify ${name}`]: ['', 1], [`rev-parse -q --verify ${name}^{commit}`]: ['', 1],
   [`rev-parse --verify -q --symbolic-full-name ${name}`]: ['', 1], [`ls-tree --full-tree ${name}`]: ['', 128],
 })
-const SIDE: Partial<W> = { git: { [LOOK]: ['.env\0', 0] } }
+// `side`, `feature` and the stash hold .env; what is pushed now does not.
+const SIDE: Partial<W> = { holds: { [C]: '.env\0' }, git: Object.fromEntries(['side', 'feature', 'refs/stash'].map((n): [string, Reply] => [`rev-parse -q --verify ${n}^{commit}`, [`${C}\n`, 0]])) }
 asks('3: a step that moves what the push sends', [
   ...['git merge --ff-only side && git push origin main', 'git switch feature && git push origin HEAD', 'git reset --hard side && git push origin main',
     'git checkout side && git push origin main', 'git rebase side && git push origin main', 'git cherry-pick side && git push origin main',
     'git stash pop && git push origin main', 'git branch -f main side && git push origin main', 'git tag v9 side && git push origin main',
-    'git update-ref refs/heads/main side && git push origin main', 'git switch feature && git push',
+    'git switch feature && git push',
   ].map((c): Case => ['3', c, SIDE, '.env']),
-  ['3, the look fails', 'git merge side && git push origin main', { git: { [LOOK]: ['', 128] } }, 'could not list the files'],
+  ['3, the look fails', 'git merge side && git push origin main', { git: { [LOG]: ['', 128] } }, 'could not list the files'],
+  ['3, moved by hand', 'git update-ref refs/heads/main side && git push origin main', {}, 'cannot see before it runs'],
+  ['3, a name it cannot read', 'git merge gone && git push origin main', { git: ABSENT('gone') }, 'brings in `gone`, which the guard could not read'],
+  ['3, the rest of a series', 'git cherry-pick --continue && git push origin main', {}, 'cannot see before it runs'],
   ['3, made from something unread', 'git switch -c new gone && git push origin new', { git: { ...ABSENT('new'), ...ABSENT('gone') } }, 'could not read what it will be made from'],
   ['3, made by nothing here', 'git merge side && git push origin gone', { git: ABSENT('gone') }, 'could not read what it will be made from'],
-  ['3, made from a private one', 'git switch -c new && git push origin new', { git: { ...ABSENT('new'), [LOG]: ['.env\0', 0], [LOOK]: ['README.md\0', 0] } }, '.env'],
+  ['3, made from a private one', 'git switch -c new && git push origin new', { git: { ...ABSENT('new'), [LOG]: ['.env\0', 0] } }, '.env'],
   ['3, a branch two remotes have', 'git checkout topic && git push origin topic', { git: {
     ...ABSENT('topic'), 'for-each-ref --format=%(refname) refs/remotes/*/topic': ['refs/remotes/a/topic\nrefs/remotes/b/topic\n', 0],
   } }, 'could not read what it will be made from'],
@@ -117,10 +116,10 @@ quiet('3: everyday lines with nothing private in reach', [
   ['a chain of folders', `cd ${REPO} && git push origin main`],
   ['a chain of folders', `cd ${REPO} && git add README.md && git commit -m x && git push`],
 ])
-test('3: the look before a merge leaves out what the remote has and names a commit id it is given', async ($, on) => {
-  const s = world(on)
+test('3: a merge is judged with the commit it names, less what the remote has', async ($, on) => {
+  const s = world(on, { git: { [`rev-parse -q --verify ${C}^{commit}`]: [`${C}\n`, 0] } })
   await go($ as never, s, `git merge ${C} && git push origin main`)
-  expect(s.w.argv.find(a => a.join(' ').startsWith(`git ${LOOK}`))!.slice(7)).toEqual(['--all', '--reflog', 'HEAD', A, '--not', '--remotes=origin', '--'])
+  expect(s.w.argv.find(a => a.join(' ').startsWith(`git ${LOG}`))!.slice(7)).toEqual(['main', C, '--not', '--remotes=origin', '--'])
 })
 
 const UNSURE = 'may or may not have changed folder'
@@ -142,9 +141,9 @@ quiet('4, 5: one folder', [
 ])
 test('5: only git\'s own final newline is cut from the folder it names', async ($, on) => {
   const s = world(on, { top: { [REPO]: `${REPO} ` } })
-  await go($ as never, s, UNREAD)
-  // The folder with the space is not one the world has.
-  expect(s.w.asked[0]!.options).toEqual([SAFE, RUN])
+  await go($ as never, s, 'git push origin main')
+  const cwds = s.w.cwds.filter(d => d.startsWith(REPO))
+  expect(cwds).toContain(`${REPO} `)
 })
 
 const SUBS = 'config --get-regexp ^(push\\.recursesubmodules|submodule\\.(recurse|.*\\.(url|active)))$'
@@ -182,7 +181,7 @@ describe('9, 11: the reads', () => {
       const s = world(on)
       await go($ as never, s, command)
       const reads = s.w.raw.filter(a => a.some(x => ['log', 'show', 'ls-tree', 'rev-list', 'cat-file'].includes(x)) || (a.includes('rev-parse') && a.some(x => x.includes('^{commit}'))))
-      expect(reads.length).toBeGreaterThan(2)
+      expect(reads.length).toBeGreaterThan(1)
       expect(reads.filter(a => a[1] !== '--no-replace-objects')).toEqual([])
       // A first commit's files too, whatever log.showRoot says.
       expect(reads.filter(a => a.includes('log') && !a.includes('--root'))).toEqual([])
@@ -223,13 +222,17 @@ asks('13, 14, 15: remotes and settings', [
   ['14', 'git push origin main && git --git-dir=/x/.git push origin main', { git: { 'remote -v': remotes(['origin', HIDDEN]) } }, 'git'],
   ['15', 'sudo git push origin main', {}, 'another user or environment'],
   ['15', 'env -u HOME git push origin main', {}, '`HOME` is set'],
-  ['15', 'env -i git push origin main', {}, 'another user or environment'],
-  ['15', 'GIT_SSH_COMMAND="ssh -F x" git push origin main', {}, '`GIT_SSH_COMMAND` is set'],
+  ['15, a nested shell', "env GIT_DIR=/x/.git bash -c 'git push origin main'", {}, '`GIT_DIR` is set'],
+  ['15, a nested shell', "sudo -u builder bash -c 'git push origin main'", {}, 'another user or environment'],
+  ['15, a nested shell', "sudo sh <<'EOF'\ngit push origin main\nEOF", {}, 'another user or environment'],
+  ['15, through xargs', 'echo x | env HOME=/x xargs git push origin main', {}, '`HOME` is set'],
   ['15', 'export GIT_DIR=/x/.git; git push origin main', {}, '`GIT_DIR`'],
 ])
 quiet('15: a harmless setting', [
   ['no prompt', 'GIT_TERMINAL_PROMPT=0 git push origin main'],
   ['env', 'env LANG=C git push origin main'],
+  ['no environment', 'env -i git push origin main'],
+  ...['GIT_SSH_COMMAND="ssh -F x"', 'GIT_ASKPASS=/x', 'GIT_CURL_VERBOSE=1'].map((v): [string, string] => ['signing in', `${v} git push origin main`]),
 ])
 
 asks('16, 20-23, 26, 25, 27: a push survives failed reads, and hits stand', [
@@ -243,8 +246,8 @@ asks('16, 20-23, 26, 25, 27: a push survives failed reads, and hits stand', [
     'show refs/remotes/origin/main:kivna/vault.json': ['{"private_paths":["hush.txt"]}', 0], [LOG]: ['hush.txt\0', 0],
   } }, 'hush.txt'],
   ['22', 'git push --all origin', { git: {
-    [`ls-tree --full-tree ${A}`]: HELD, [`show ${A}:kivna/vault.json`]: ['{"private_paths":["hush.txt"]}', 0], [LOG]: ['hush.txt\0', 0],
-    'for-each-ref --format=%(objectname) %(objecttype) %(*objecttype)': [`${B} commit \n`, 0],
+    'ls-tree --full-tree refs/remotes/origin/main': HELD, 'show refs/remotes/origin/main:kivna/vault.json': ['{"private_paths":["hush.txt"]}', 0], [LOG]: ['hush.txt\0', 0],
+    'for-each-ref --format=%(objectname) %(objecttype) %(*objecttype)': [`${B} commit  refs/heads/main\n`, 0],
   } }, 'hush.txt'],
   ['23', 'git push origin main', { git: {
     'log --root --full-history --format=%H': [`${C}\n${B}\n`, 0], [LOG]: ['hush.txt\0kivna/vault.json\0', 0],
@@ -261,31 +264,28 @@ asks('16, 20-23, 26, 25, 27: a push survives failed reads, and hits stand', [
   ['18', 'git push origin "HEAD:$BRANCH"', { git: { 'ls-remote': ['', 128] } }, 'shell expansion'],
 ])
 
-test('17: the look lists every source the push names, an id included', async ($, on) => {
-  const s = world(on, { answer: ALWAYS })
-  await go($ as never, s, 'git push "$REMOTE" abcdef123:refs/heads/recovery')
-  expect(s.w.argv.find(a => a.join(' ').startsWith('git log --root'))!.slice(7)).toEqual(['--all', '--reflog', 'HEAD', 'abcdef123', '--'])
-})
-
-describe('19: the time a look may take', () => {
-  for (const [what, slow] of [['the listing', 'rev-list --all'], ['the last read', LOOK]] as const) {
-    test(`${what} ends after it: not clean, not offered`, async ($, on) => {
-      const s = world(on, { slow: { [slow]: 31_000 } })
-      await go($ as never, s, UNREAD, 40_000)
-      expect(s.w.asked[0]!.options).toEqual([SAFE, RUN])
+describe('F2: a push it cannot read names the private file waiting here', () => {
+  for (const command of [UNREAD, 'git push origin "$(git branch --show-current)"', 'git push origin "$BRANCH"', 'sudo git push origin main', 'git push "$REMOTE" main', 'echo main | xargs git push origin']) {
+    test(`\`${command}\``, async ($, on) => {
+      const s = world(on, { git: { [LOG]: ['.env\0', 0] } })
+      const r = await go($ as never, s, command)
+      expect(s.w.asked).toHaveLength(1)
+      expect(s.w.asked[0]!.header).toBe('Private path')
+      expect(s.w.asked[0]!.question).toContain('It could push a private path (.env)')
+      expect(r.deny).toContain('not pushed yet')
       expect(s.w.ran).toEqual([])
     })
   }
 })
 
 describe('a check that runs out of time', () => {
-  // These reads have a stricter way on, and the check still finishes: the refs
-  // to compare before a yes, the tracking refs and how they map (more commits are listed), and
-  // the remote's work folders (every one counts as new).
-  const harmless = /^(?:show-ref --head|config --get-all remote\.origin\.fetch|for-each-ref --format=%\(refname\) %\(objectname\) %\(symref\)|ls-tree -d)/
+  // These reads have a stricter way on, and the check still finishes: the
+  // tracking refs and how they map (more commits are listed), and the remote's
+  // work folders (every one counts as new).
+  const harmless = /^(?:config --get-all remote\.origin\.fetch|for-each-ref --format=%\(refname\) %\(objectname\) %\(symref\))/
   const NOTES = { [`${REPO}/kivna/vault.json`]: '{"vault":"~/v","work_notes":"vault"}' }
   for (const [read, listed, files] of [
-    ['show-ref --head', '.env', {}], ['for-each-ref --format=%(refname) %(objectname) %(symref)', '.env', {}],
+    ['for-each-ref --format=%(refname) %(objectname) %(symref)', '.env', {}],
     ['ls-tree -d', '.env', {}], ['ls-tree -d', 'docs/work/old/a.md', NOTES],
   ] as [string, string, Record<string, string>][]) {
     test(`\`${read}\` times out: ${listed} still asks`, async ($, on) => {
@@ -311,51 +311,85 @@ describe('a check that runs out of time', () => {
       }
     })
   }
-  for (const slow of ['rev-list --all', LOOK]) {
-    test(`the look before a merge past its time (${slow.slice(0, 8)}): asks, never runs`, async ($, on) => {
+  for (const slow of ['remote -v', 'ls-remote', 'log --root', 'rev-list --boundary', 'ls-tree --full-tree']) {
+    test(`\`${slow}\` past the one deadline: asks, and nothing more is read`, async ($, on) => {
       const s = world(on, { slow: { [slow]: 31_000 } })
-      const r = await go($ as never, s, 'git merge side && git push origin main', 40_000)
+      await go($ as never, s, 'git merge side && git push origin main', 40_000)
       expect(s.w.asked).toHaveLength(1)
-      expect(r.deny).toContain('moves what this push sends')
       expect(s.w.ran).toEqual([])
+      expect(s.w.argv.slice(s.w.argv.findIndex(a => a.slice(1).join(' ').startsWith(slow)) + 1)).toEqual([])
     })
   }
+  test('many slow reads share the deadline: no read is given time past it', async ($, on) => {
+    const s = world(on, { slow: { 'ls-tree': 9_000, 'rev-parse': 9_000, 'config': 9_000 } })
+    await go($ as never, s, 'git push origin main', 60_000)
+    expect(s.w.asked).toHaveLength(1)
+    expect(s.w.argv.length).toBeLessThan(12)
+  })
 })
 
-describe('28, 29: the choice is for one repository, as it was checked', () => {
-  test('another repository in the same folder: the choice is dropped, and it asks', async ($, on) => {
-    const s = world(on, { git: { 'rev-list --max-parents=0': [`${C}\n`, 0] } }, { [KEY]: CHOICE })
-    await go($ as never, s, UNREAD)
-    expect(s.w.asked).toHaveLength(1)
-    // Back in the first repository, it is gone.
-    delete s.w.git['rev-list --max-parents=0']
-    await go($ as never, s, UNREAD)
-    expect(s.w.asked).toHaveLength(2)
-    expect(s.w.ran).toEqual([])
+describe('C2, C4, C12: the branches the remote has now', () => {
+  const both = (oid: string): Partial<W> => ({ git: { 'ls-remote': [`${A}\trefs/heads/main\n${oid}\trefs/heads/topic\n`, 0], [LOG]: ['hush.txt\0', 0],
+    'for-each-ref --format=%(objectname) %(objecttype) %(*objecttype)': [`${B} commit  refs/heads/main\n${B} commit  refs/heads/topic\n`, 0] } })
+  test('--all, a branch here that the remote moved on and nobody fetched: asks', async ($, on) => {
+    const s = world(on, { ...both(C), missing: [C] })
+    expect((await go($ as never, s, 'git push --all origin')).deny).toContain('which this clone does not have')
   })
-  test('no first commit to tell it by: nothing is offered', async ($, on) => {
-    const s = world(on, { git: { 'rev-list --max-parents=0': ['', 128] } })
-    await go($ as never, s, UNREAD)
-    expect(s.w.asked[0]!.options).toEqual([SAFE, RUN])
+  test('--all, its commit here: its own private list holds, untracked or not', async ($, on) => {
+    const over = both(C)
+    const s = world(on, { git: { ...over.git, [`ls-tree --full-tree ${C}`]: HELD, [`show ${C}:kivna/vault.json`]: ['{"private_paths":["hush.txt"]}', 0] } })
+    expect((await go($ as never, s, 'git push --all origin')).deny).toContain('hush.txt')
   })
-  const move = (w: W, log: Reply) => {
-    w.git['show-ref --head'] = [`${C} HEAD\n`, 0]
-    w.git[LOG] = log
-  }
-  for (const answer of [RUN, ALWAYS]) {
-    test(`"${answer}", and a private commit came in while the question waited: refused, nothing kept`, async ($, on) => {
-      const s = world(on, { answer, onAsk: w => move(w, ['.env\0', 0]) })
-      expect((await go($ as never, s, UNREAD)).deny).toBe(CHANGED)
+  test('a forced push over a commit that is not here: asks', async ($, on) => {
+    const s = world(on, { git: { 'ls-remote': [`${C}\trefs/heads/main\n`, 0] }, missing: [C] })
+    expect((await go($ as never, s, 'git push --force origin main')).deny).toContain('which this clone does not have')
+  })
+  test('the commits it asks about go in one read', async ($, on) => {
+    const s = world(on, { git: { 'ls-remote': [`${C}\trefs/heads/main\n${'e'.repeat(40)}\trefs/heads/old\n`, 0],
+      'for-each-ref --format=%(refname) %(objectname) %(symref)': [`refs/remotes/origin/main ${A} \nrefs/remotes/origin/old ${A} \n`, 0] } })
+    await go($ as never, s, 'git push origin main')
+    expect(s.w.argv.filter(a => a[1] === 'cat-file')).toHaveLength(1)
+  })
+})
+
+describe('C1: the private lists along the way', () => {
+  const list = (rev: string): Record<string, Reply> => ({ [`ls-tree --full-tree ${rev}`]: HELD, [`show ${rev}:kivna/vault.json`]: ['{"private_paths":["hush.txt"]}', 0], [LOG]: ['hush.txt\0', 0] })
+  test('the commit just before the ones it sends', async ($, on) => {
+    const s = world(on, { git: { ...list(C), 'rev-list': [`${B}\n-${C}\n`, 0] } })
+    expect((await go($ as never, s, 'git push -u origin topic')).deny).toContain('hush.txt')
+  })
+  test("the remote's default branch", async ($, on) => {
+    const s = world(on, { git: { ...list('refs/remotes/origin/main'), 'ls-remote': [`${A}\trefs/heads/main\n`, 0] } })
+    expect((await go($ as never, s, 'git push origin HEAD:refs/heads/topic')).deny).toContain('hush.txt')
+  })
+  test('one file in many revisions is read once', async ($, on) => {
+    const s = world(on, { git: { 'ls-tree --full-tree': HELD, show: ['{}', 0], 'rev-list': [Array.from({ length: 205 }, (_, k) => `-${k.toString(16).padStart(40, '0')}\n`).join(''), 0] } })
+    await go($ as never, s, 'git push origin main')
+    expect(s.w.asked).toEqual([])
+    expect(s.w.argv.filter(a => a[1] === 'show')).toHaveLength(1)
+  })
+})
+
+describe('C10: a yes is for what was checked', () => {
+  for (const [what, change] of [
+    ['a private commit came in', (w: W) => void (w.git[LOG] = ['.env\0', 0])],
+    ['the push setting now sends every branch', (w: W) => void (w.git['config --get-all remote.origin.push'] = ['refs/heads/*:refs/heads/*\n', 0])],
+    ['the working copy keeps another path private', (w: W) => void (w.files[`${REPO}/kivna/vault.json`] = '{"private_paths":["README.md"]}')],
+    ['it cannot be read again', (w: W) => void (w.git['remote -v'] = 'throw')],
+  ] as [string, (w: W) => void][]) {
+    test(`${what} while the question waited: refused`, async ($, on) => {
+      const s = world(on, { answer: RUN, git: { 'ls-remote': [`${C}\trefs/heads/main\n`, 0] }, missing: [C], onAsk: change })
+      expect((await go($ as never, s, 'git push origin')).deny).toBe(CHANGED)
+      expect(s.w.asked).toHaveLength(1)
       expect(s.w.ran).toEqual([])
-      s.w.onAsk = null
-      s.w.git = {}
-      s.w.answer = SAFE
-      await go($ as never, s, UNREAD)
-      expect(s.w.asked).toHaveLength(2)
     })
   }
+  test('an add too: a private file appears while it waits', async ($, on) => {
+    const s = world(on, { answer: RUN, git: { status: ['?? .env\0', 0] }, onAsk: w => void (w.git.status = ['?? .env\0?? .env/x\0', 0]) })
+    expect((await go($ as never, s, 'git add -A')).deny).toBe(CHANGED)
+  })
   test('something ordinary came in: checked again, and it runs', async ($, on) => {
-    const s = world(on, { answer: RUN, onAsk: w => move(w, ['README.md\0', 0]) })
+    const s = world(on, { answer: RUN, onAsk: w => void (w.git[LOG] = ['a.md\0', 0]) })
     await go($ as never, s, UNREAD)
     expect(s.w.ran).toEqual([UNREAD])
   })
@@ -372,18 +406,11 @@ describe('36, 37, 39, 47: the question', () => {
     await ui.unmount()
     return hit !== undefined && hit !== null
   }
-  for (const answer of [RUN, ALWAYS]) {
-    test(`"${answer}" at 301 s, before a late timer: refused, nothing kept`, async ($, on) => {
-      const s = world(on, { answer, onAsk: w => (w.skew = 301_000) })
-      const r = await go($ as never, s, UNREAD)
-      expect(r.deny).toContain('no answer in 5 min')
-      expect(s.w.ran).toEqual([])
-      s.w.onAsk = null
-      s.w.answer = SAFE
-      await go($ as never, s, UNREAD)
-      expect(s.w.asked).toHaveLength(2)
-    })
-  }
+  test('"Run it" at 301 s, before a late timer: refused', async ($, on) => {
+    const s = world(on, { answer: RUN, onAsk: w => void (w.skew = 301_000) })
+    expect((await go($ as never, s, UNREAD)).deny).toContain('no answer in 5 min')
+    expect(s.w.ran).toEqual([])
+  })
   test('two at once: each keeps its own evidence and its own expiry', async ($, on) => {
     const s = world(on, { answer: 'never', git: { [LOG]: ['.env\0', 0] } })
     const one = $.tool.call(bash('git push origin main') as never) as Promise<{ deny?: string }>
@@ -408,12 +435,6 @@ describe('36, 37, 39, 47: the question', () => {
 })
 
 describe('38, 40, 41, 48: the words', () => {
-  test('the question names the real folder the lasting choice is for', async ($, on) => {
-    const s = world(on)
-    await go($ as never, s, `git push origin main; git -C ${TWO} push origin "HEAD:$B"`)
-    expect(s.w.asked[0]!.options).toContain(ALWAYS)
-    expect(s.w.asked[0]!.question).toContain(`"${ALWAYS}" is for ${TWO}`)
-  })
   test('a push it could not read is never called a private path', async ($, on) => {
     const s = world(on)
     const r = await go($ as never, s, UNREAD)
@@ -425,53 +446,32 @@ describe('38, 40, 41, 48: the words', () => {
     expect(s.w.asked[1]!.question).toContain('a private path (.env)')
     expect(s.w.asked[1]!.header).toBe('Private path')
   })
-  for (const date of ['2026-99-99', '2026-02-30', '2026-12-24 ']) {
-    test(`a choice dated "${date}" is no choice: not listed, not matched, not used`, async ($, on) => {
-      const s = world(on, {}, { [KEY]: { ...CHOICE, date } })
-      const run = async (args: string) =>
-        (await $.command.run({ command: 'overtone', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } } as never) as { text: string }).text
-      expect(await run('guard')).toContain('No project')
-      expect(await run('guard forget app')).toContain('nothing withdrawn')
-      await go($ as never, s, UNREAD)
-      expect(s.w.asked).toHaveLength(1)
-    })
-  }
-  test('a user or password in a URL is never shown, logged or kept', async ($, on) => {
+  test('a user or password in a URL is never shown or logged', async ($, on) => {
     const url = 'https://alex:hunter2@github.com/alex/lasting.git'
-    const s = world(on, { answer: ALWAYS, git: { 'remote -v': remotes(['origin', url]), status: ['?? .env\0', 0] } })
+    const s = world(on, { git: { 'remote -v': remotes(['origin', url]), status: ['?? .env\0', 0] } })
     await go($ as never, s, 'git add -A')
-    s.w.answer = SAFE
     const no = await go($ as never, s, 'git push https://alex:hunter2@github.com/o/p.git main:x')
-    s.w.answer = ALWAYS
     const r = await go($ as never, s, UNREAD)
-    expect(JSON.stringify([s.w.logs, s.w.asked, s.w.kept, r, no])).not.toContain('hunter2')
+    expect(JSON.stringify([s.w.logs, s.w.asked, r, no])).not.toContain('hunter2')
     expect(s.w.asked.length).toBeGreaterThan(1)
-    expect(s.w.kept).toHaveLength(1)
   })
-  test('today is a real date', () => expect(TODAY).toBe('2026-12-24'))
 })
 
 describe('42, 43: literal pushes beside the ones it cannot read', () => {
   for (const push of ['git push origin main', 'git push origin HEAD', 'git push', 'git push origin "$BRANCH"', 'git push origin "HEAD:$BRANCH"']) {
-    test(`\`${push}\` with .env in it asks alone, and with a stored choice`, async ($, on) => {
-      const s = world(on, { git: { [LOG]: ['.env\0', 0] } }, { [KEY]: CHOICE })
+    test(`\`${push}\` with .env in it asks`, async ($, on) => {
+      const s = world(on, { git: { [LOG]: ['.env\0', 0] } })
       await go($ as never, s, push)
       expect(s.w.asked).toHaveLength(1)
       expect(s.w.asked[0]!.options).toEqual([SAFE, RUN])
       expect(s.w.ran).toEqual([])
     })
   }
-  test('a source the shell fills in may be any id: no lasting choice; a branch by its full name may have one', async ($, on) => {
-    const s = world(on)
-    await go($ as never, s, 'git push origin "$BRANCH"')
-    await go($ as never, s, 'git push origin "refs/heads/$BRANCH"')
-    expect(s.w.asked.map(a => a.options.includes(ALWAYS))).toEqual([false, true])
-  })
   test('what the reader notes of the steps before a push', () => {
     const last = (c: string) => parseGitOps(c, REPO, '/Users/alex').pop()!.before
     expect(last('git push')).toEqual({ named: [], from: [] })
     expect(last('git pull --rebase up main && git push')).toEqual({ named: [], from: [{ remote: 'up', merged: true }] })
-    expect(last(`git cherry-pick -m 1 ${C} && git push`)).toEqual({ named: [C], from: [], shift: 'git cherry-pick' })
+    expect(last(`git cherry-pick -m 1 ${C} && git push`)).toEqual({ named: [{ name: C }], from: [], shift: 'git cherry-pick' })
     expect(last('git commit -m "git merge x" && git push')).toEqual({ named: [], from: [] })
   })
 })
