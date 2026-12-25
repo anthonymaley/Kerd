@@ -80,6 +80,7 @@ for (const [command, over] of [
   ['FILE=README.md; git add -n -f . && git commit -m wip --include "$FILE" && npm test', { git: { status: [' M README.md\0', 0], 'ls-files -z --others --ignored': ['.env\0', 0] } }],
   ['cp ../app.env .env && git add . "$FILE" && npm test', {}],
   ['FILE=README.md; git commit --include -m config "$FILE" && npm test', { git: { status: ['R  .env.example\0.env\0 M README.md\0', 0] } }],
+  ['FILE=README.md; git commit --include -m x "$FILE" && npm test', { files: { [`${REPO}/kivna/vault.json`]: '{"private_paths":["AM report.txt"]}' }, git: { status: ['R  A-public.txt\0AM report.txt\0 M README.md\0', 0] } }],
   ['FILE=docs/work/new/note.md; git add "$FILE" && git commit -m initial && npm test', { files: { [`${REPO}/kivna/vault.json`]: '{"work_notes":"vault","vault":"~/notes"}' }, git: { status: ['?? docs/work/new/note.md\0', 0], 'rev-parse -q --verify HEAD': ['', 1] } }],
   ['FILE=docs/work/new/note.md; git update-index --add "$FILE" && npm test', { files: { [`${REPO}/kivna/vault.json`]: '{"work_notes":"vault","vault":"~/notes"}' }, git: { status: ['?? docs/work/new/note.md\0', 0], 'ls-tree -d': 'throw' } }],
   ['FILE=.env; git reset HEAD~1 -- .env && git add -u -- "$FILE" && npm test', ENV],
@@ -233,6 +234,22 @@ test('a private file comes in sight of a step that raised nothing, while it wait
   expect(s.w.asked).toHaveLength(1)
   expect(s.w.asked[0]!.question).toContain('.playwright-mcp/a.png')
   expect(s.w.ran).toEqual([])
+})
+for (const [command, listing] of [['git add -A && git commit -m save && npm test', 'status'], ['git add -f . && npm test', 'ls-files -z --others --ignored']] as const) {
+  test(`\`${command}\`: a yes, then the ${listing === 'status' ? 'status' : 'ignored listing'} cannot be read again: refused`, async ($, on) => {
+    const first = { status: ['?? .env\0', 0] as Reply, 'ls-files -z --others --ignored': ['.playwright-mcp/a.png\0', 0] as Reply }
+    const s = world(on, { answer: RUN, git: first, onAsk: w => void (w.git = { ...first, [listing]: 'throw' }) })
+    await go($ as never, s, command)
+    expect(s.w.asked).toHaveLength(1)
+    expect(s.w.ran).toEqual([])
+  })
+}
+test('the question also names a commit it cannot read beside a private file that goes in', async ($, on) => {
+  const s = world(on, { git: { status: [' M docs/a.md\0', 0] } })
+  await go($ as never, s, 'git update-index --add .env && git commit --include -m config "$FILE" && npm test')
+  expect(s.w.asked).toHaveLength(1)
+  expect(s.w.asked[0]!.question).toContain('commit')
+  expect(s.w.asked[0]!.question).toContain('could not read')
 })
 test('a private file that surely goes in does not hide one that may', async ($, on) => {
   const s = world(on, { git: { status: ['?? .env\0?? .playwright-mcp/a.png\0', 0] } })

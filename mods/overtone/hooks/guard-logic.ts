@@ -3156,7 +3156,8 @@ export type RepoFacts = {
   pushPlan?: PushPlan | null
 }
 
-export type StatusEntry = { x: string; y: string; path: string }
+// `from`: the old name of a rename or copy.
+export type StatusEntry = { x: string; y: string; path: string; from?: string }
 
 export function parsePorcelainZ(out: string): StatusEntry[] {
   const parts = out.split('\0')
@@ -3166,8 +3167,8 @@ export function parsePorcelainZ(out: string): StatusEntry[] {
     if (e.length < 4) continue
     const x = e.charAt(0)
     const y = e.charAt(1)
-    entries.push({ x, y, path: e.slice(3) })
-    if (x === 'R' || x === 'C') i++ // the original path follows
+    const from = x === 'R' || x === 'C' ? parts[++i] : undefined // the original path follows
+    entries.push({ x, y, path: e.slice(3), ...(from ? { from } : {}) })
   }
   return entries
 }
@@ -3314,9 +3315,7 @@ function sawPrivate(op: GitOp, facts: RepoFacts | null, home: string | undefined
   const vault = usableVault(facts.vault ?? NO_VAULT, facts.root, home)
   const slugs = facts.vaultWorkNotes && facts.knownWorkSlugs ? new Set(facts.knownWorkSlugs) : null
   const seen = [
-    // Every name in the status: a rename's old one too, which stands alone
-    // after its entry (`R  new\0old`).
-    ...(facts.status ?? '').split('\0').flatMap(e => (/^[ MTADRCU?!]{2} /.test(e) ? [e.slice(3)] : [e])),
+    ...parsePorcelainZ(facts.status ?? '').flatMap(e => [e.path, e.from ?? '']),
     ...(facts.ignored ?? '').split('\0'),
     ...(op.written ?? []).map(s => rel(s.abs, facts.root) ?? normalize(s.raw)),
   ]
@@ -3463,11 +3462,11 @@ const couldNotTell = (h: Hit): boolean =>
 // stays on this computer and does not, unless the same line (`ops`: all of its
 // git steps) also pushes, or runs something that may, or runs a program the
 // guard does not know and any step of it (`all`: every finding of the line)
-// saw a private file.
+// saw a private file, or takes one in.
 export const opensQuestion = (f: Finding, ops: readonly GitOp[], all: readonly Finding[]): boolean =>
   f.verdict === 'ask' &&
   (f.op.kind === 'push' || f.op.mayPush === true || ops.some(o => o.kind === 'push') || f.hits.some(h => !couldNotTell(h)) ||
-    (f.op.beside === true && all.some(o => o.saw !== undefined)))
+    (f.op.beside === true && all.some(o => o.saw !== undefined || o.hits.some(h => !couldNotTell(h)))))
 
 // The findings that open the question, each with the private files the whole
 // line saw.
