@@ -802,6 +802,8 @@ export type GitOp = {
   moved?: { from: string[]; to: string }
   // Paths the line writes before this add or commit, which it can take in.
   wrote?: Spec[]
+  // Every path the line writes before it, taken in or not (sawPrivate).
+  written?: Spec[]
   // `-C` (or `env -C`) as written, when it holds a `..`: the file system may
   // land it elsewhere than the name reads (a link). guard.tsx asks git.
   rawCwd?: string
@@ -1463,7 +1465,9 @@ export function parseGitOps(
     if (!op.push) {
       if (op.kind === 'add' && (r.mayPush || r.beside || r.ops.some(o => o.push && !o.dryRun))) op.trees = op.before?.trees
       op.before = r.steps
-      op.wrote = r.wrote.filter(w => w.at <= n).flatMap(w => w.specs).filter(s => takesIn(op, s.abs))
+      const written = r.wrote.filter(w => w.at <= n).flatMap(w => w.specs)
+      op.wrote = written.filter(s => takesIn(op, s.abs))
+      if (written.length) op.written = written
     }
     // A private path the line writes, then saves, then pushes: no status shows
     // it yet, so the push names it.
@@ -1478,7 +1482,7 @@ export function parseGitOps(
 // Whether an add or commit can take in a file at `abs` that is not there yet.
 function takesIn(op: GitOp, abs: string): boolean {
   if (!op.all && !op.update && !op.specs.length && !op.isOpaque) return false
-  if (op.specs.some(s => s.unreadable)) return true // it may: textHits says so
+  if (op.specs.some(s => s.unreadable)) return false
   return op.isOpaque || !op.specs.length || op.specs.some(s => isInside(abs, s.abs))
 }
 
@@ -3184,9 +3188,7 @@ export function publicRemotes(remotes: string, seen: Visibility = UNCONFIRMED): 
 // ---------------------------------------------------------------------------
 
 // `unsure`: the guard could not tell, rather than found a private path.
-// `named`: unsure only whether the op takes it in; the guard has seen the
-// private file, or the command names it.
-export type Hit = { path: string; reason: string; unsure?: true; named?: true }
+export type Hit = { path: string; reason: string; unsure?: true }
 
 export type Finding = {
   op: GitOp
@@ -3202,6 +3204,9 @@ export type Finding = {
   where?: string
   // How many paths the op would stage, commit or push (git mode).
   touched: number
+  // Private files seen while judging an add or commit, whether or not it takes
+  // them in (sawPrivate).
+  saw?: string[]
   remote?: string
   // GitHub did not say `remote` is public (the guard could not ask): the
   // words say so, not "public".
@@ -3232,19 +3237,17 @@ function textHits(
   // A push target the reader cannot read: ask, never pass unread.
   const unreadPush = op.push?.opaque ?? op.push?.blind
   if (unreadPush) hits.push({ path: op.text, reason: unreadPush, unsure: true })
-  const blind = op.kind !== 'push' && op.specs.some(s => s.unreadable) ? { unsure: true as const, named: true as const } : {}
   for (const s of [...op.specs, ...(op.wrote ?? [])]) {
-    const maybe = op.wrote?.includes(s) ? blind : {}
     if (s.unreadable) {
       hits.push({ path: s.raw, reason: s.unreadable, unsure: true })
       continue
     }
     if (s.raw.startsWith(cfg.notesPrefix)) {
-      hits.push({ path: s.raw, reason: 'a vault note (notes:)', ...maybe })
+      hits.push({ path: s.raw, reason: 'a vault note (notes:)' })
       continue
     }
     if (inVault(s.abs, home, vault) || (s.real !== undefined && inVault(s.real, home, vault))) {
-      hits.push({ path: s.raw, reason: 'inside the private vault', ...maybe })
+      hits.push({ path: s.raw, reason: 'inside the private vault' })
       continue
     }
     const r = root === null ? null : rel(s.abs, root)
@@ -3252,7 +3255,7 @@ function textHits(
     const candidate = r ?? (s.raw.startsWith('/') || s.raw.startsWith('~') ? null : normalize(s.raw))
     if (candidate) {
       const why = privateReason(candidate, slugs, cfg, vault.privatePaths)
-      if (why) hits.push({ path: candidate, reason: why, ...maybe })
+      if (why) hits.push({ path: candidate, reason: why })
     }
   }
   return hits
@@ -3300,8 +3303,31 @@ export function touchedPaths(op: GitOp, facts: RepoFacts): string[] | null {
 
 const notesOf = (vault: VaultFacts): Pick<Finding, 'notes'> => (vault.notes ? { notes: vault.notes } : {})
 
-// Judges one op. `facts` null: no process access (or git failed): text mode,
-// with `textVault` as the session project's kivna/vault.json says.
+// Every private file in sight of an add or commit: in the status, in the
+// ignored listing, written earlier in the line, or named by the command in a
+// repository the guard cannot name. It does not argue which of them the op
+// leaves out (a link, another index, a patch, letter case).
+function sawPrivate(op: GitOp, facts: RepoFacts | null, home: string | undefined, cfg: GuardConfig): string[] {
+  if (op.kind === 'push') return []
+  if (op.unknownRepo || !facts) return op.specs.map(s => s.raw).filter(p => privateReason(p, null, cfg) !== undefined)
+  if (!publicRemotes(facts.remotes, facts.visibility).length) return []
+  const vault = usableVault(facts.vault ?? NO_VAULT, facts.root, home)
+  const slugs = facts.vaultWorkNotes && facts.knownWorkSlugs ? new Set(facts.knownWorkSlugs) : null
+  const seen = [
+    ...parsePorcelainZ(facts.status ?? '').map(e => e.path),
+    ...(facts.ignored ?? '').split('\0'),
+    ...(op.written ?? []).map(s => rel(s.abs, facts.root) ?? normalize(s.raw)),
+  ]
+  return [...new Set(seen)].filter(
+    p =>
+      p !== '' &&
+      (privateReason(p, slugs, cfg, vault.privatePaths) !== undefined ||
+        inVault(`${facts.root}/${p}`, home, vault) ||
+        (facts.workBaseUnknown === true && workSlug(p, cfg) !== undefined)),
+  )
+}
+
+// Judges one op, and keeps what private files it saw on the way.
 export function assess(
   op: GitOp,
   facts: RepoFacts | null,
@@ -3309,15 +3335,24 @@ export function assess(
   cfg: GuardConfig = GUARD,
   textVault: VaultFacts = NO_VAULT,
 ): Finding {
+  const finding = judge(op, facts, home, cfg, textVault)
+  const saw = sawPrivate(op, facts, home, cfg)
+  return saw.length ? { ...finding, saw } : finding
+}
+
+// Judges one op. `facts` null: no process access (or git failed): text mode,
+// with `textVault` as the session project's kivna/vault.json says.
+function judge(
+  op: GitOp,
+  facts: RepoFacts | null,
+  home: string | undefined,
+  cfg: GuardConfig,
+  textVault: VaultFacts,
+): Finding {
   // Git runs in a repository the guard cannot name: whatever the caller's
   // repo is, it cannot tell where this goes. It asks.
   if (op.unknownRepo) {
     const hits: Hit[] = [{ path: op.text, reason: op.unknownRepo, unsure: true }]
-    // `.env` keeps its name in any repository (`git -C "$W" add .env`).
-    for (const s of op.kind === 'push' ? [] : op.specs) {
-      const why = privateReason(s.raw, null, cfg)
-      if (why) hits.push({ path: s.raw, reason: why, unsure: true, named: true })
-    }
     return { op, verdict: 'ask', mode: facts ? 'git' : 'text', hits, touched: 0, unresolved: true }
   }
   // A dry run stages, commits or sends nothing, when the guard read all of
@@ -3382,7 +3417,6 @@ export function assess(
           path: p,
           reason: `${cfg.newWorkFolders.root}${slug}/: the guard could not read what the destination branch already has, so it cannot tell whether this work folder is new`,
           unsure: true,
-          named: true,
         })
       }
     }
@@ -3400,17 +3434,6 @@ export function assess(
           ? STATUS_UNREAD
           : undefined
   if (incomplete) hits.push({ path: op.text, reason: incomplete, unsure: true })
-  // An add or commit it cannot tell about, in a repository where it has seen a
-  // private file (status or the ignored listing): it names every one, and does
-  // not argue which the op leaves out (a link, another index, a patch, letter
-  // case). They open the question only beside a program it does not know.
-  if (op.kind !== 'push' && hits.length && hits.every(couldNotTell)) {
-    const seen = [...parsePorcelainZ(facts.status ?? '').map(e => e.path), ...(facts.ignored ?? '').split('\0')]
-    for (const p of new Set(seen)) {
-      const why = p ? inRepo(p, slugs) : undefined
-      if (why && !hits.some(h => h.named && h.path === p)) hits.push({ path: p, reason: why, unsure: true, named: true })
-    }
-  }
   const remote = plan?.kind === 'revs' ? plan.url : named
   return {
     op,
@@ -3437,10 +3460,19 @@ const couldNotTell = (h: Hit): boolean =>
 // or commit that takes in a private path. One the guard only could not read
 // stays on this computer and does not, unless the same line (`ops`: all of its
 // git steps) also pushes, or runs something that may, or runs a program the
-// guard does not know while a private file is there to take in (`named`).
-export const opensQuestion = (f: Finding, ops: readonly GitOp[]): boolean =>
+// guard does not know and any step of it (`all`: every finding of the line)
+// saw a private file.
+export const opensQuestion = (f: Finding, ops: readonly GitOp[], all: readonly Finding[]): boolean =>
   f.verdict === 'ask' &&
-  (f.op.kind === 'push' || f.op.mayPush === true || ops.some(o => o.kind === 'push') || f.hits.some(h => !couldNotTell(h) || (h.named === true && f.op.beside === true)))
+  (f.op.kind === 'push' || f.op.mayPush === true || ops.some(o => o.kind === 'push') || f.hits.some(h => !couldNotTell(h)) ||
+    (f.op.beside === true && all.some(o => o.saw !== undefined)))
+
+// The findings that open the question, each with the private files the whole
+// line saw.
+export function toAsk(ops: readonly GitOp[], all: readonly Finding[]): Finding[] {
+  const saw = [...new Set(all.flatMap(f => f.saw ?? []))]
+  return all.filter(f => opensQuestion(f, ops, all)).map(f => (saw.length && f.op.kind !== 'push' ? { ...f, saw } : f))
+}
 
 // A remote GitHub did not say is public: `unconfirmed`, and `slow` when
 // GitHub did not answer in time.
@@ -3529,8 +3561,8 @@ function would(findings: readonly Finding[]): string {
 // The dialog can outlive its time (LATE_NOTE), so its own words say what then.
 export function question(command: string, findings: readonly Finding[]): string {
   const note = findings.find(f => f.verdict === 'ask' && f.incomplete)?.incomplete
-  // Private files it may take in, which the finding itself does not name.
-  const near = [...new Set(findings.flatMap(f => (foundPrivate([f]) ? [] : f.hits.filter(h => h.named).map(h => h.path))))]
+  // Private files in sight, which the finding itself does not name.
+  const near = [...new Set(findings.flatMap(f => (foundPrivate([f]) ? [] : f.saw ?? [])))]
   return (
     `Claude wants to run \`${clip(scrub(command.trim()), 70)}\`. ` +
     would(findings) +

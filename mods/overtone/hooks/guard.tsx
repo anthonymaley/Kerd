@@ -82,7 +82,6 @@ import {
   lostPush,
   needsPushConfig,
   onlyRemote,
-  opensQuestion,
   parseGitOps,
   publicRemotes,
   pushPlan,
@@ -116,6 +115,7 @@ import {
   type VaultFacts,
   type VaultRead,
   type Visibility,
+  toAsk,
 } from './guard-logic'
 
 export const PANE_ID = 'overtone-guard'
@@ -1011,7 +1011,7 @@ async function observe($: EngineInterface, command: string, own: string, key: st
 }
 
 // The findings that open the question.
-const toAsk = (o: Observed): Finding[] => o.findings.filter(f => opensQuestion(f, o.ops))
+const opening = (o: Observed): Finding[] => toAsk(o.ops, o.findings)
 
 // Just before a command runs on a yes: the look is made again, and true only
 // when it finds nothing the person was not already asked about: the same
@@ -1020,13 +1020,13 @@ const toAsk = (o: Observed): Finding[] => o.findings.filter(f => opensQuestion(f
 async function stillStands($: EngineInterface, command: string, own: string, key: string, asked: readonly Finding[]): Promise<boolean> {
   // `asked`: all the first look found, not only what the question named.
   // `n`: which step, so two pushes cannot trade places.
-  const named = (all: readonly Finding[]) => all.flatMap((f, n) => ['', ...f.hits.map(h => `${h.path}\0${h.reason}`)].map(h => [n, f.op.kind, f.where, h].join('\0')))
+  const named = (all: readonly Finding[]) => all.flatMap((f, n) => ['', ...f.hits.map(h => `${h.path}\0${h.reason}`), ...(f.saw ?? [])].map(h => [n, f.op.kind, f.where, h].join('\0')))
   const answered = new Set(named(asked))
   const now = await observe($, command, own, key)
   // A step the guard only could not tell about, and did not ask about, is
   // compared by where it goes alone.
-  const open = toAsk(now)
-  return named(now.findings.map(f => (open.includes(f) ? f : { ...f, hits: [] }))).every(h => answered.has(h))
+  const open = opening(now)
+  return named(now.findings.map(f => (open.some(o => o.op === f.op) ? f : { ...f, hits: [], saw: [] }))).every(h => answered.has(h))
 }
 
 export const register: Register = (on, options) => {
@@ -1049,7 +1049,7 @@ export const register: Register = (on, options) => {
       try {
         const look = await observe($, command, own, key)
         seen = look.findings
-        findings = toAsk(look)
+        findings = opening(look)
       } catch (err) {
         // Not even the command was read. One that spells a push asks.
         const lost = lostPush(command, asking.has(key))

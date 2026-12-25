@@ -77,6 +77,9 @@ for (const [command, over] of [
   ['git -C "$W" add .env && npm test', ENV],
   ...['git add -f . && npm test', 'git add -f -A && npm test', 'git add -f ".env*" && npm test'].map(c => [c, { git: { status: 'throw', 'ls-files -z --others --ignored': ['.env\0', 0] } }] as [string, Partial<W>]),
   ['FILE=.env; git update-index --add "$FILE" && npm test', ENV],
+  ['FILE=README.md; git add -n -f . && git commit -m wip --include "$FILE" && npm test', { git: { status: [' M README.md\0', 0], 'ls-files -z --others --ignored': ['.env\0', 0] } }],
+  ['cp ../app.env .env && git add . "$FILE" && npm test', {}],
+  ['FILE=docs/work/new/note.md; git update-index --add "$FILE" && npm test', { files: { [`${REPO}/kivna/vault.json`]: '{"work_notes":"vault","vault":"~/notes"}' }, git: { status: ['?? docs/work/new/note.md\0', 0], 'ls-tree -d': 'throw' } }],
   ['FILE=.env; git reset HEAD~1 -- .env && git add -u -- "$FILE" && npm test', ENV],
   ['FILE=.env; git restore --source=HEAD~1 --staged -- .env && git add -u -- "$FILE" && npm test', ENV],
   ['GIT_INDEX_FILE=.git/other-index git add -u && npm test', ENV],
@@ -215,6 +218,18 @@ test('a private file that is also the unreadable private list asks', async ($, o
   expect(s.w.asked).toHaveLength(1)
   expect(s.w.asked[0]!.question).toContain('kivna/vault.json')
 })
+test('beside a program, a second private file comes in sight while it waits: refused', async ($, on) => {
+  const s = world(on, { answer: RUN, git: { status: ['?? .env\0', 0] }, onAsk: w => void (w.git = { status: ['?? .env\0?? .playwright-mcp/a.png\0', 0] }) })
+  await go($ as never, s, 'git add "$FILE" && npm test')
+  expect(s.w.asked).toHaveLength(1)
+  expect(s.w.ran).toEqual([])
+})
+test('beside a program, nothing new while it waits: a yes runs it', async ($, on) => {
+  const s = world(on, { answer: RUN, git: { status: ['?? .env\0', 0] } })
+  await go($ as never, s, 'git add "$FILE" && npm test')
+  expect(s.w.ran).toEqual(['git add "$FILE" && npm test'])
+})
+
 describe('R1: an add after the line moves to another tree', () => {
   const over = (ignored: Reply): Partial<W> => ({ git: { 'rev-parse -q --verify topic^{commit}': [`${T}\n`, 0], 'rev-parse -q --verify new^{commit}': ['', 1], [IGNORED]: ignored } })
   for (const [command, ignored, asks] of [
