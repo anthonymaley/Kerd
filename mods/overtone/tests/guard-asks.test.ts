@@ -66,6 +66,39 @@ for (const [command, status] of [
     expect(s.w.asked.map(a => a.header)).toEqual(['Private path'])
   })
 }
+// A private file the command surely takes in, by pattern or by name.
+const LISTED = { [`${REPO}/kivna/vault.json`]: '{"private_paths":["docs/private.md","config/production.json"]}' }
+for (const [command, over] of [
+  ['git add -f ".env*" && npm test', { git: { 'ls-files -z --others --ignored': ['.env\0', 0] } }],
+  ['git add -f "config/*.json" && npm test', { files: LISTED, git: { 'ls-files -z --others --ignored': ['config/production.json\0', 0] } }],
+  ['git add -f ".playwright-mcp/*.png" && npm test', { git: { 'ls-files -z --others --ignored': ['.playwright-mcp/a.png\0', 0] } }],
+  ['git add -- "docs/*.md" "$FILE" && npm test', { files: LISTED, git: { status: ['?? docs/private.md\0', 0] } }],
+  ['git -C "$W" add .env && npm test', ENV],
+  ['cd "$W" && git add notes.md .env', ENV],
+] as [string, Partial<W>][]) {
+  test(`\`${command}\` asks: a private file by name or pattern`, async ($, on) => {
+    const s = world(on, over)
+    await go($ as never, s, command)
+    expect(s.w.asked).toHaveLength(1)
+    expect(s.w.ran).toEqual([])
+  })
+}
+for (const [command, status] of [
+  ['git add -n -- docs "$FILE"', '?? docs/private.md\0 M README.md\0'],
+  ['git add -- docs "$FILE" ":(exclude)docs/private.md"', '?? docs/private.md\0 M README.md\0'],
+  ['git add -- docs "$FILE" ":!docs/*.md"', '?? docs/private.md\0 M README.md\0'],
+  ['git add -p -- docs "$FILE"', '?? docs/private.md\0 M README.md\0'],
+  ['git commit --dry-run --include -m wip -- "$FILE"', 'A  .env\0'],
+  ['git commit --include --porcelain -- "$FILE"', 'A  .env\0'],
+  ['cp ../app.env .env && git add -n . "$FILE"', ''],
+  ['cp ../app.env .env && git add . "$FILE" ":!.env"', ''],
+] as const) {
+  test(`\`${command}\` runs: it saves nothing private`, async ($, on) => {
+    const s = world(on, { files: LISTED, git: { status: [status, 0] } })
+    await go($ as never, s, command)
+    expect(s.w.asked).toEqual([])
+  })
+}
 for (const command of ['git add "*.md" "$FILE"', 'git add ":(exclude).env" "$FILE"']) {
   test(`\`${command}\` runs: a pattern is not the folder it starts from`, async ($, on) => {
     const s = world(on, { git: { status: ['?? .env\0', 0] } })
@@ -118,6 +151,9 @@ describe('one it only could not read', () => {
     'bash "$HOME/My Project/deploy.sh"', 'npm run deployProd', 'python3 handoff.py save --push',
     'echo "git push origin HEAD" | bash -euo pipefail', 'echo "git push origin HEAD" | bash -s -- main', 'bash -o pipefail scripts/deploy.sh', 'uv run ./deploy.sh',
     "python3 - <<'PY'\nimport os\nos.system(\"git push origin HEAD\")\nPY", "uv run python - <<'PY'\nsubprocess.run(['git', 'push'])\nPY", "node <<'E'\nexecSync('git push')\nE",
+    'echo "git push origin HEAD" | uv run bash', 'echo "git push origin HEAD" | bash /dev/stdin', "uv run bash <<'SH'\ngit push origin HEAD\nSH", "poetry run bash <<'SH'\ngit push\nSH",
+    "cat <<'PY' | python3 -\nimport subprocess\nsubprocess.run(['git', 'push', 'origin', 'HEAD'], check=True)\nPY", "ruby <<'RB'\nsystem 'git push origin HEAD'\nRB",
+    'uv run scripts/deploy.sh', 'uv run bash scripts/deploy.sh', 'uv run python tools/release.py', 'bash scripts/deploy-latest.sh',
     'flock /tmp/repo.lock -c "$CMD"', 'uv run bash -c "$CMD"', 'uv run bash -lc "$CMD"', 'watch "$CMD"', 'ssh localhost "$CMD"', 'flock /tmp/repo.lock -c "make release"',
   ]) run(`git add "$FILE" && git commit -m x && ${next}`, unread, true)
   // Words like those that publish nothing.
@@ -154,6 +190,7 @@ describe('R1: an add after the line moves to another tree', () => {
     ['git switch topic && git add -A && git commit -m x && git push origin topic', 'throw', true],
     ['git switch topic && git add -A && git commit -m x && git push origin topic', ['', 0], false],
     ['git switch topic && git add -A && git commit -m x && echo "git push origin HEAD" | bash -euo pipefail', ['.env\0', 0], true],
+    ["git switch topic && git add -A && git commit -m x && uv run bash <<'SH'\ngit push origin HEAD\nSH", ['.env\0', 0], true],
     ["git switch topic && git add -A && git commit -m x && python3 - <<'PY'\nos.system('git push origin HEAD')\nPY", ['.env\0', 0], true],
     ['git switch topic && git add docs && git commit -m x && git push origin topic', ['.env\0', 0], false],
     ['git switch -c new && git add -A && git commit -m x && git push -u origin new', ['.env\0', 0], false],
