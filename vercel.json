@@ -1,5 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "rm -rf public && mkdir -p public/docs && cp -R site public/site && cp -R docs/pictures public/docs/pictures",
+  "outputDirectory": "public",
   "redirects": [
     { "source": "/", "destination": "/site/index.html", "permanent": false },
     { "source": "/site", "destination": "/site/index.html", "permanent": false },
