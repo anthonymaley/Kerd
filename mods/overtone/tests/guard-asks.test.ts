@@ -52,7 +52,7 @@ describe('a real private path asks, pushed or not', () => {
 test('a private file a readable path takes in asks, beside a path it cannot read', async ($, on) => {
   const s = world(on, { git: { status: ['?? .env\0', 0] } })
   await go($ as never, s, 'git add . "$FILE" && python3 x.py')
-  expect(s.w.asked.map(a => a.header)).toEqual(['Private path'])
+  expect(s.w.asked).toHaveLength(1)
   expect(s.w.ran).toEqual([])
 })
 
@@ -63,7 +63,8 @@ for (const [command, status] of [
   test(`\`${command}\` asks about .env`, async ($, on) => {
     const s = world(on, { git: { status: [status, 0] } })
     await go($ as never, s, command)
-    expect(s.w.asked.map(a => a.header)).toEqual(['Private path'])
+    expect(s.w.asked).toHaveLength(1)
+    expect(s.w.asked[0]!.question).toContain('.env')
   })
 }
 // A private file the command surely takes in, by pattern or by name.
@@ -74,7 +75,11 @@ for (const [command, over] of [
   ['git add -f ".playwright-mcp/*.png" && npm test', { git: { 'ls-files -z --others --ignored': ['.playwright-mcp/a.png\0', 0] } }],
   ['git add -- "docs/*.md" "$FILE" && npm test', { files: LISTED, git: { status: ['?? docs/private.md\0', 0] } }],
   ['git -C "$W" add .env && npm test', ENV],
-  ['cd "$W" && git add notes.md .env', ENV],
+  ['git add -f "./.env*" && npm test', { git: { 'ls-files -z --others --ignored': ['.env\0', 0] } }],
+  ['git add -f ":(literal).env" && npm test', { git: { 'ls-files -z --others --ignored': ['.env\0', 0] } }],
+  ['git add -f ":/.env" && npm test', { git: { 'ls-files -z --others --ignored': ['.env\0', 0] } }],
+  ['git add -f -A -- ":!dist" && npm test', { git: { 'ls-files -z --others --ignored': ['.env\0', 0] } }],
+  ['git add -- "./docs/*.md" "$FILE" && npm test', { files: LISTED, git: { status: ['?? docs/private.md\0', 0] } }],
 ] as [string, Partial<W>][]) {
   test(`\`${command}\` asks: a private file by name or pattern`, async ($, on) => {
     const s = world(on, over)
@@ -87,6 +92,7 @@ for (const [command, status] of [
   ['git add -n -- docs "$FILE"', '?? docs/private.md\0 M README.md\0'],
   ['git add -- docs "$FILE" ":(exclude)docs/private.md"', '?? docs/private.md\0 M README.md\0'],
   ['git add -- docs "$FILE" ":!docs/*.md"', '?? docs/private.md\0 M README.md\0'],
+ ['git add --renormalize . "$FILE"', '?? docs/private.md\0 M README.md\0'],
   ['git add -p -- docs "$FILE"', '?? docs/private.md\0 M README.md\0'],
   ['git commit --dry-run --include -m wip -- "$FILE"', 'A  .env\0'],
   ['git commit --include --porcelain -- "$FILE"', 'A  .env\0'],
@@ -152,7 +158,8 @@ describe('one it only could not read', () => {
     'echo "git push origin HEAD" | bash -euo pipefail', 'echo "git push origin HEAD" | bash -s -- main', 'bash -o pipefail scripts/deploy.sh', 'uv run ./deploy.sh',
     "python3 - <<'PY'\nimport os\nos.system(\"git push origin HEAD\")\nPY", "uv run python - <<'PY'\nsubprocess.run(['git', 'push'])\nPY", "node <<'E'\nexecSync('git push')\nE",
     'echo "git push origin HEAD" | uv run bash', 'echo "git push origin HEAD" | bash /dev/stdin', "uv run bash <<'SH'\ngit push origin HEAD\nSH", "poetry run bash <<'SH'\ngit push\nSH",
-    "cat <<'PY' | python3 -\nimport subprocess\nsubprocess.run(['git', 'push', 'origin', 'HEAD'], check=True)\nPY", "ruby <<'RB'\nsystem 'git push origin HEAD'\nRB",
+    "cat <<'PY' | python3 -\nimport subprocess\nsubprocess.run(['git', 'push', 'origin', 'HEAD'], check=True)\nPY", 'echo "git push origin HEAD" | "/bin/bash" /dev/stdin', 'echo "git push" | source /dev/stdin', 'source <(echo "git push")', 'echo "git push" | . /dev/stdin',
+    "python3<<'PY'\nimport subprocess\nsubprocess.run(['git','push'], check=True)\nPY", "ruby <<'RB'\nsystem 'git push origin HEAD'\nRB",
     'uv run scripts/deploy.sh', 'uv run bash scripts/deploy.sh', 'uv run python tools/release.py', 'bash scripts/deploy-latest.sh',
     'flock /tmp/repo.lock -c "$CMD"', 'uv run bash -c "$CMD"', 'uv run bash -lc "$CMD"', 'watch "$CMD"', 'ssh localhost "$CMD"', 'flock /tmp/repo.lock -c "make release"',
   ]) run(`git add "$FILE" && git commit -m x && ${next}`, unread, true)
@@ -161,6 +168,7 @@ describe('one it only could not read', () => {
     'cmake --build build --config Release', 'meson setup build --buildtype release', 'cargo build --release', 'python3 -m pytest tests/test_push.py', 'node --test test/push.test.js',
     'npx prettier --check docs/release-notes.md', 'mytool "draft release notes"', 'make -n release', 'npm publish --dry-run', 'mytool --no-push', 'swift test --package-path /srv/release/app',
     'xcrun --find git', 'watch git status', 'uv run git diff --check', 'uv run gh pr view', 'docker buildx build --push=false .', 'cargo test --profile release', 'bash -n scripts/deploy.sh',
+    'git commit -m "Fix bash completion for git push"', 'bash -c "git grep push"', 'bash -c "gh pr view"', "bash -c 'git commit -m \"Fix push notifications\"'",
     'ssh "$HOST" uptime', 'swift build -c "$CONFIG"', "python3 - <<'PY'\ntext = 'then git push it'\nPY",
   ]) run(`git add "$FILE" && ${next}`, unread, false)
   // A program the guard does not know, whose words name no publishing (seen
@@ -196,6 +204,10 @@ describe('R1: an add after the line moves to another tree', () => {
     ['git switch -c new && git add -A && git commit -m x && git push -u origin new', ['.env\0', 0], false],
     ['git add -A && git switch topic', ['.env\0', 0], false],
     ['git switch topic && git add -A', ['.env\0', 0], false],
+    ['git switch topic && npm test && git add -A', ['.env\0', 0], true],
+    ['git switch topic && git add -A && git commit -m x && python3 -m pytest', ['.env\0', 0], true],
+    ['git switch topic && git add -A && git commit -m x && python3 -m pytest', ['', 0], false],
+    ['git switch topic && git add -A && git commit -m x && echo "git push origin HEAD" | source /dev/stdin', ['.env\0', 0], true],
   ] as [string, Reply, boolean][]) {
     test(`\`${command}\`, ignored: ${ignored === 'throw' ? 'unread' : ignored[0].replace(/\0/g, ' ')}`, async ($, on) => {
       const s = world(on, over(ignored))

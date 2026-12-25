@@ -4,7 +4,7 @@
 
 **Overtone's guard asks less often, and catches more when work goes out.**
 
-- **Fewer questions while saving.** An add or commit that the guard only can't read in full now runs without a question, because it stays on your computer. It still asks when it finds a file that is really private, or when the same command also shows a push or runs something it recognises by name, such as `./deploy.sh`. It is a safety net and can miss a push made inside a script.
+- **Fewer questions while saving.** An add or commit that the guard only can't read in full now runs without a question, because it stays on your computer. It still asks when it finds a private file going in, when the same command also pushes in a way it recognises, or when it runs something named for publishing, such as `./deploy.sh`. It is a safety net and can miss a push made inside a script.
 - **Five minutes to answer, not 30 seconds.** No answer still counts as no, and Claude is told so. The question may stay on screen afterwards; it now says itself that answering it then does nothing.
 - **A stronger check before a push.** It looks at every commit the push would send, a file that a later commit removes included, and at the private list on the branch it goes to. It also covers a merge or branch switch in the same command, a paused merge or rebase, renamed folders, tags and `gh pr create`. When it can't tell what a push sends or where, it asks.
 - **Your yes is for what you saw.** The guard looks again before the command runs, and refuses if there is something new or if it would go somewhere else.
