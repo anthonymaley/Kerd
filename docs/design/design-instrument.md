@@ -2,9 +2,9 @@
 
 Living design doc. Owner: **Design the solution** (the DESIGN rung's one
 function). Source: post-walk decision 2 — build our own, with the Technical
-Evaluation Matrix as THE way options are compared (`Sensei Input/example
-diagrams/FSS DB Technical Evaluation.xls`, de-spreadsheeted; legend
-corrected to the Toyota marks 2026-08-04).
+Evaluation Matrix as THE way options are compared (taken from a spreadsheet
+kept outside this repository; legend corrected to the Toyota marks
+2026-08-04).
 
 ## What it does
 

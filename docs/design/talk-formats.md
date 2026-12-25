@@ -2,12 +2,10 @@
 
 Living design doc (undated by the naming rule; git history is the archive).
 Owner: **How we talk to each other** (function 19). Source: the nine A3
-story layouts in `Sensei Input/story layout visuals/`, extracted from the
-sensei skill per post-walk decision 1. The reference exemplar for any
-one-page decision document is the 2013 API Gateway proposal
-(`Sensei Input/example diagrams/API Gateway Proposal Paper.pdf`): current
-drawn · ideal drawn · numbered pains · target · scored evaluation · costs ·
-roadmap — one page.
+story layouts of the sensei skill, extracted per post-walk decision 1 (the
+source pictures are kept outside this repository). The pattern for any
+one-page decision document: current drawn · ideal drawn · numbered pains ·
+target · scored evaluation · costs · roadmap — one page.
 
 ## The tier rule
 
