@@ -1461,7 +1461,7 @@ class RollHoldsSyncTests(BehindCase):
         self.assertIn("NEWER-NOTE", result["text"])
 
     def test_an_unclaimed_chat_roll_is_shown_and_does_not_hold_the_sync(self):
-        # in.md: the marker is shown and never acted on; only a recorded or unknown run keeps the checkout.
+        # A readable marker with no `created_at` counts as expired, as pickup counts it; an expired one holds nothing.
         self.behind()
         self.write(".git/roll/chat.json", "{}")
         before = self.positions()
@@ -1520,10 +1520,12 @@ class RollAppearsDuringSyncTests(BehindCase):
     CHAT = ("chat.json", json.dumps({"created_at": NOW - 60}), "a chat roll is waiting")
     RUN = ("run.json", json.dumps({"status": "running", "next_action": "build it"}), "a Roll run is recorded")
 
-    def sync_when(self, step, number, appears):
+    def sync_when(self, step, number, appears, current=False):
         """Sync with `appears` written right after the numbered git `step`, or while planning."""
         name, contents, reason = appears
         self.behind()
+        if current:
+            self.git(self.root, "pull", "-q", "--ff-only", "origin", "main")
         before, calls = self.positions(), []
         real_git, real_plan = handoff.git, arrive.make_plan
 
@@ -1572,6 +1574,39 @@ class RollAppearsDuringSyncTests(BehindCase):
         self.assertIn("not fetched or moved", result["facts"]["Notes sync"])
         self.assertNotIn("NEWER-NOTE", result["text"])
         self.assertEqual(result["status"], "partial")
+
+    def test_a_project_already_current_is_never_called_updated(self):
+        result, _, changed = self.sync_when("merge", 1, self.CHAT, current=True)
+        self.assertEqual(changed, [False] * 4)
+        self.assertIn("incomplete: the project was already current with", result["facts"]["Sync"])
+        self.assertNotIn("updated", result["facts"]["Sync"] + " ".join(result["reasons"]))
+
+    def test_a_run_appearing_in_a_sync_that_then_fails_is_shown(self):
+        self.behind()
+
+        def fails(*args, **kw):
+            self.write(".git/roll/run.json", self.RUN[1])
+            raise handoff.HandoffError("boom")
+
+        with patch.object(handoff, "fast_forward", fails):
+            result = self.assemble(sync=True)
+        self.assertIn("boom", " ".join(result["reasons"]))
+        self.assertIn("build it", result["facts"]["Roll"])
+        self.assertIn("references/in-roll.md", result["opens"])
+
+    def test_a_chat_appearing_after_the_last_move_is_shown(self):
+        self.project()
+        real = handoff.fast_forward
+
+        def moves(*args, **kw):
+            real(*args, **kw)
+            self.write(".git/roll/chat.json", self.CHAT[1])
+
+        with patch.object(handoff, "fast_forward", moves):
+            result = self.assemble(sync=True)
+        self.assertTrue(result["facts"]["Sync"].startswith("synced"), result["facts"]["Sync"])
+        self.assertIn("unclaimed", result["facts"]["Chat roll"])
+        self.assertIn("references/in-roll.md", result["opens"])
 
     def test_appearing_during_the_notes_fetch_stops_before_their_move(self):
         result, calls, changed = self.sync_when("fetch", 2, self.RUN)

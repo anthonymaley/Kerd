@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import roll  # noqa: E402
@@ -215,6 +216,52 @@ class RetireTests(unittest.TestCase):
         self.record()
         self.assertEqual(roll_retire.retire(self.root, today=DAY).name, "retired-2026-09-24-worker-2-run.json")
         self.assertTrue(link.is_symlink())
+
+    def test_a_worker_record_of_unknown_kind_or_with_a_pending_job_is_refused(self):
+        for fields, words in (({"kind": "other"}, "kind"), ({"kind": None}, "kind"),
+                              ({"pending": {"request_id": "x"}}, "pending"), ({"pending": False}, "pending")):
+            with self.subTest(fields=fields):
+                self.record(**fields)
+                self.refused(words)
+        self.record(pending=None)
+        self.assertTrue(roll_retire.retire(self.root, today=DAY).exists())
+
+    def test_a_malformed_worker_status_is_refused(self):
+        self.record(status=["review"])
+        self.refused("only review or blocked")
+
+    def test_a_folder_name_ending_in_a_space_is_kept(self):
+        for name in ("P", "P "):
+            folder = self.root / name
+            subprocess.run(["git", "init", "-q", str(folder)], check=True)
+            (folder / ".git/roll").mkdir()
+            (folder / "place.json").write_text(json.dumps({"pending_jobs": []}))
+            (folder / ".git/roll/run.json").write_text(json.dumps({"status": "review", "place": "place.json"}))
+        target = roll_retire.retire(self.root / "P ", today=DAY)
+        self.assertEqual(target.parent, self.root / "P " / ".git/roll")
+        self.assertTrue((self.root / "P/.git/roll/run.json").exists())
+
+    def test_every_git_discovery_failure_is_a_plain_refusal(self):
+        self.record()
+        real = subprocess.run
+        for flag in ("--show-toplevel", "--git-path"):
+            for failure in ("exit", "missing"):
+                def run(command, **kw):
+                    if flag not in command:
+                        return real(command, **kw)
+                    if failure == "missing":
+                        raise FileNotFoundError(2, "No such file", "git")
+                    return real(["git", "rev-parse", "--no-such-thing", "--verify"], **kw)
+
+                with self.subTest(flag=flag, failure=failure), patch.object(roll_retire.subprocess, "run", run):
+                    self.refused("Git")
+
+    def test_the_managed_option_cannot_be_shortened(self):
+        self.managed()
+        done = subprocess.run([sys.executable, "-B", roll_retire.__file__, "--project", str(self.root), "--m"],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 2)
+        self.assertTrue((self.local / "run.json").exists())
 
     def test_missing_record_is_refused(self):
         with self.assertRaises(roll.RollError):

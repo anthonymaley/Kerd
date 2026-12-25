@@ -508,6 +508,12 @@ def run_hold(roll):
             "a Roll run is recorded" if roll != "none" else None)
 
 
+def refresh(ctx):
+    """Read the run record and the chat marker again."""
+    ctx.roll, ctx.chat = roll_state(ctx.root)
+    ctx.held = run_hold(ctx.roll)
+
+
 def sync_hold(h, ctx, now):
     """Why nothing may move, from the Roll and chat states last read, or None."""
     if ctx.held or ctx.chat == "none":
@@ -529,8 +535,7 @@ def move(h, ctx, now=None):
     def look_again(step):
         # A chat or run saved between this look and the git command after it is still missed. Holding
         # owner.lock would close that gap, but would make another session's save fail.
-        ctx.roll, ctx.chat = roll_state(root)
-        ctx.held = run_hold(ctx.roll)
+        refresh(ctx)
         why = sync_hold(h, ctx, now)
         if why:
             raise Held(why, step == "move")
@@ -540,7 +545,7 @@ def move(h, ctx, now=None):
     if held or plan.problems:
         why = held or "see STATUS"
         return outcome(f"not synced: {why}, so nothing was fetched or moved; {LOCAL}", "", plan.stops)
-    source = f"origin/{plan.branch} ({origin(h, root)})"
+    source, start = f"origin/{plan.branch} ({origin(h, root)})", plan.head
     try:
         h.fast_forward(root, plan.branch, plan.keep, plan.expected, before=look_again)
     except Held as exc:
@@ -552,11 +557,13 @@ def move(h, ctx, now=None):
                        f"Sync failed: {without_credentials(exc)}. What follows is {LOCAL}.")
     head = h.git(root, "rev-parse", "HEAD")
     done = f"{source} at {head[:12]}"
+    was = "was already current" if head == start else "was updated"
+    came = f"{was} {'with' if head == start else 'from'} {done}"
     plan = read_once(h, ctx, ("notes",))  # the newer record may name other sources, or other notes
     if plan.problems:
-        return outcome(f"incomplete: the project was updated from {done}, but what arrived has a problem, so "
+        return outcome(f"incomplete: the project {came}, but its saved place has a problem, so "
                        "nothing after that was fetched", "",
-                       "The project was updated, but the newer saved place has a problem, so the part of it "
+                       f"The project {was}, but its saved place has a problem, so the part of it "
                        "named here is not used. " + plan.stops, head)
     if not plan.wants_notes:
         return outcome(f"synced with {done}", "", "", head)
@@ -567,11 +574,11 @@ def move(h, ctx, now=None):
         after = h.ready_notes(plan.location, True, plan.seen.pin, before=look_again)
     except Held as exc:
         what = "fetched but not moved" if exc.fetched else "not fetched or moved"
-        return outcome(f"incomplete: the project was updated from {done}, but {exc}, so the notes were {what}",
+        return outcome(f"incomplete: the project {came}, but {exc}, so the notes were {what}",
                        f"held: {what}; {LOCAL}",
-                       f"Notes sync held: {exc}. The project was updated; the notes were {what}.", head)
+                       f"Notes sync held: {exc}. The project {was}; the notes were {what}.", head)
     except FAILURES as exc:
-        return outcome(f"incomplete: the project was updated from {done}, but the notes were not",
+        return outcome(f"incomplete: the project {came}, but the notes sync failed",
                        f"failed; {LOCAL}", f"Notes sync failed: {without_credentials(exc)}", head)
     return outcome(f"synced with {done}", f"synced with origin ({address}) at {after[:12]}", "", head, after)
 
@@ -932,7 +939,8 @@ def context(h, project, record, scope, preserve):
     # Before anything moves: a recorded run keeps its checkout, and a state not read is never taken as no run.
     roll, chat = (unknown(not_repo), unknown(not_repo)) if not_repo else roll_state(root)
     return SimpleNamespace(root=root, own=own, not_repo=not_repo, no_git=no_git, problems=problems, record=record,
-                           named=named, scope=unique(scope), preserve=list(preserve), roll=roll, chat=chat, held=run_hold(roll))
+                           named=named, scope=unique(scope), preserve=list(preserve), roll=roll, chat=chat,
+                           held=run_hold(roll))
 
 
 def assemble(h, project, record=None, sync=False, scope=(), preserve=(), today=None, now=None, moved=None):
@@ -947,6 +955,8 @@ def assemble(h, project, record=None, sync=False, scope=(), preserve=(), today=N
         ctx = context(h, project, record, scope, preserve)
         if sync and moved is None:
             moved = move(h, ctx, now)
+            if not ctx.not_repo:
+                refresh(ctx)  # a run or chat that appeared during the sync is shown, whatever the sync did
         plan = read_steady(h, ctx)
         result = compose(h, ctx, plan, moved, today or datetime.date.today(), time.time() if now is None else now)
         # Where both checkouts stood for that reading; None when it could not be read, which is not "no commit".
