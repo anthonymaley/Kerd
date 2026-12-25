@@ -7,7 +7,8 @@ do about it. When a limit is lifted, its line goes.
 ## Where it runs
 
 - **macOS or Linux, with Python 3.10 or newer and git.** Kerd's helper scripts
-  need them, and the packaged guide names only those two systems. Windows is not
+  need them, and the packaged guide names only those two systems. Python 3.9 runs [some
+  parts](setup-and-privacy.md#what-you-need). Windows is not
   covered, so nothing here says it works.
 - **Your work has to be in a git repository.** Saving and picking up are git
   operations. In a folder without git the save helper reports "not a git

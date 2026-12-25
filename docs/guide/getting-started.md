@@ -24,6 +24,9 @@ not been seen in real use yet.
 - **git and Python 3.10 or newer, on macOS or Linux.** Kerd's save and pickup are
   git operations, and its helper scripts are Python. Check with `git --version`
   and `python3 --version`.
+- **Python 3.9**, the one that comes with some Macs, is enough for picking work up and
+  putting it down, but not for the live view or plans that run without you. [Every tool, and
+  what happens without it](setup-and-privacy.md#what-you-need).
 - **A project folder that git is tracking.** If your work is not in git yet, the
   next section shows how to start; the steps are listed there and need no account.
 
@@ -125,6 +128,15 @@ Three things to read there: the name `kerd@kerd-marketplace`, the version you
 meant to install, and a status of enabled. If Kerd is not in the list at all,
 the install did not finish and nothing further on this page will work. If it is
 listed but not enabled, the skills will not load either.
+
+### Update
+
+```
+claude plugin marketplace update kerd-marketplace
+claude plugin update kerd@kerd-marketplace
+```
+
+Then restart any open sessions. Overtone [updates separately](setup-and-privacy.md#update).
 
 ## First steps in a project
 
@@ -378,6 +390,10 @@ binary, and you can open all of it in an editor:
 One file is deliberately not committed: `kivna/.active-modes`, which holds
 per-session mode state and is gitignored.
 
+**If your project is public, a push publishes these files.** You can [keep the working notes
+in a private folder](setup-and-privacy.md#keep-working-notes-private); the other three stay in
+the project.
+
 Switch Out is the part that commits those files. It names the files it is
 saving and commits those, and it pushes when pushing has been authorized (to *push* is to send your saved work to a remote copy, such as one on GitHub). Two
 cases differ. With no remote, a save that stays on this computer is a valid
@@ -444,11 +460,14 @@ is not in the Codex package, which is fine: it is optional.
 claude plugin uninstall kerd@kerd-marketplace
 ```
 
-That is the command the CLI's own help describes (`claude plugin uninstall|remove
-<plugin>`); it has not been run against this page. Your project keeps everything
-Kerd wrote. `CONTEXT.md`, `TODO.md`, the session logs and the work records are
+That was run in a throwaway profile on 2026-12-24 and removed the plugin. Your project keeps
+everything Kerd wrote. `CONTEXT.md`, `TODO.md`, the session logs and the work records are
 ordinary files in your repo, and removing the plugin does not touch them. They
 stay readable, and they stay in git history, whether or not Kerd is installed.
+
+Overtone, the marketplace entry and Kerd's own folders outside your files are still there.
+Some of those folders may hold work you have not saved, so look before you delete:
+[remove Kerd](setup-and-privacy.md#remove-kerd).
 
 ## When something is missing, or goes wrong
 
@@ -499,6 +518,9 @@ only durable thing to cite today.
 Invited to try Kerd? Read [If you were invited](invited.md) first.
 
 What has not been seen in real use yet: [known limits](known-limits.md).
+
+What Kerd sends where, updating, the status line and removing it: [setup and
+privacy](setup-and-privacy.md).
 
 Every command in one line each: [reference](reference.md).
 
