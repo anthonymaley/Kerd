@@ -72,7 +72,7 @@ This project keeps an optional Obsidian vault at `~/eolas/vault/kerd/`. It is op
 
 **Eight skills, each with a single responsibility, plus three hooks (two auto-loaded from `hooks/hooks.json`, plus the statusline). Drive, Lorg, Interrogate and Pair were removed at v0.141.0:**
 - **conductor**: session discipline (understand/shape/agree/deliver/complete, v0.107.0)
-- **switch**: the boundary's single definition (pull on arrive is switch-in's; the Switch Out flow makes the session-state commit, run explicitly — conductor stopped invoking it at v0.107.0, by decision). Not the only committer — conductor commits its own work per verified task.
+- **switch**: the boundary's single definition (pull on arrive is switch-in's; the Switch Out flow makes the session-state commit, run when asked, or unasked when agreed work is finished). Not the only committer — conductor commits its own work per verified task.
 - **kivna**: knowledge management (Obsidian vault: living Status.md, domain knowledge files, import/export)
 - **slainte**: the release close-out pass (run explicitly at version bumps — it has no automatic caller since v0.107.0; fixes doc drift under the gate) + on-demand health audits
 - **skriv**: human writing voice enforcement (audit, fix, session mode, self-audit pass)

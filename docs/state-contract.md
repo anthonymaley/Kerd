@@ -46,7 +46,7 @@ These are customary headings. Projects can add their own.
 
 ## TODO.md
 
-**Owner:** the Switch Out flow, run explicitly (writes wrap-up, runs closure inference)
+**Owner:** the Switch Out flow, run when asked, or unasked when agreed work is finished (writes wrap-up, runs closure inference)
 **Readers:** switch (in), kivna out (backlog export)
 **Committed:** yes
 
@@ -92,7 +92,7 @@ which no current skill writes; a file carrying one is leftover state from before
 
 ## kivna/sessions/YYYY-MM-DD.md
 
-**Owner:** the Switch Out flow (creates on out, run explicitly)
+**Owner:** the Switch Out flow (creates on out, run when asked, or unasked when agreed work is finished)
 **Readers:** switch (in), kivna out (decisions export)
 **Committed:** yes
 
@@ -238,7 +238,7 @@ Which skill owns which responsibility. If two skills could do something, only on
 | Responsibility | Owner | Others must NOT |
 |----------------|-------|-----------------|
 | Git pull | **switch-in** | Nothing else pulls, ever — pulling mid-session changes files under in-flight work |
-| Session-state commit + push | **the Switch Out flow**, run explicitly | No other skill commits CONTEXT.md, TODO.md, or session logs |
+| Session-state commit + push | **the Switch Out flow**, run when asked, or unasked when agreed work is finished | No other skill commits CONTEXT.md, TODO.md, or session logs |
 | Work commits + push | **conductor** (per verified task, since v0.67.0) | Session-state files never ride along in a work commit |
 | Session log creation | **switch** | Conductor records decisions in TODO.md, not session logs |
 | Session plan (TODO.md `## Now`) | **conductor** (plan), **switch** (wrap-up) | Other skills don't write `## Now`; kivna import may merge approved KIF items into `## Backlog` |
