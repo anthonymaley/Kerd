@@ -76,7 +76,7 @@ question stays singular for the whole message.
 | Educating the human on something new | **Illumination of the Unknown** (new territory) or **Educate to the Detail** (deep territory) |
 | A multi-topic report (e.g. a gate-close summary spanning areas) | **Education / Satisfaction** |
 | A problem that survived attempts | **Problem Solving A3**, via `/sensei:work` |
-| An idea brief / one-page proposal artifact | **Proposal**, held to the API Gateway exemplar's bar |
+| An idea brief / one-page proposal artifact | **Proposal**, held to the one-page pattern at the top of this page |
 | A STATUS moment — switch-in summary, conductor orient, task completion, "where are we" | **Status Report** — work item · stage · issue · resolution path · one final question, plain words without the repository open |
 
 ## Rendering rules
