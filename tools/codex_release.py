@@ -110,11 +110,11 @@ def main():
     parser.add_argument("--publish", action="store_true", help="Push only origin's codex branch; needs publication approval")
     args = parser.parse_args()
     try:
-        remote = args.remote or git(ROOT, "remote", "get-url", "origin")
+        ref, remote = args.ref, args.remote
         if args.publish:
             from release import check_package  # beside this file
-            check_package(ROOT, "codex", args.ref, remote)
-        release = prepare(args.destination, args.ref)
+            ref, remote = check_package(ROOT, "codex", ref, remote)
+        release = prepare(args.destination, ref)
         print(f"Prepared Kerd {release['version']} from {release['source_commit']} in {args.destination}")
         if args.publish:
             commit = publish(args.destination, release, remote=remote)

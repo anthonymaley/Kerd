@@ -28,6 +28,10 @@ describe('a real private path asks, pushed or not', () => {
     ['git mv hush.txt docs && git commit -m x', { ...HUSH, files: { [`${REPO}/kivna/vault.json`]: '{"private_paths":["docs/hush.txt"]}' } }, 'docs/hush.txt'],
     ['git update-index --add hush.txt', HUSH, 'hush.txt'],
     [`git update-index --add --cacheinfo 100644,${'a'.repeat(40)},hush.txt`, HUSH, 'hush.txt'],
+    // Saved here, not pushed.
+    ['cp ../app.env .env && git add -A && git commit -m x', {}, '.env'],
+    ['mv ../x hush.txt && git add hush.txt', HUSH, 'hush.txt'],
+    ['cp ../app.env .env && git commit -am x', { git: { 'ls-files --error-unmatch': ['.env\n', 0] } }, '.env'],
     ...['echo KEY=1 > .env', 'echo KEY=1 >>.env', 'cat > .env <<EOF\nKEY=1\nEOF\n', 'cp ../env.backup .env', 'mv ../x .env', 'touch .env', 'cp ../.env .', 'cp -t . ../.env'].map(
       w => [`${w}${w.endsWith('\n') ? '' : ' && '}git add -A && git commit -m cfg && git push origin main`, {}, '.env'] as const,
     ),
@@ -65,7 +69,12 @@ describe('one it only could not read', () => {
     'git mv "$A" b.md',
     'git update-index --assume-unchanged .env',
     'git mv -n a.md .env',
+    'cp ../app.env .env && git add README.md && git commit -m x',
+    'cp ../app.env .env && git commit -am x',
+    'cp a.md b.md && git add -A && git commit -m x',
+    'git rebase --empty=drop main',
   ]) run(command, unread, false)
+  run('cp ../app.env .env && git add -A && git commit -m x', { git: { 'check-ignore': ['', 0] } }, false)
   run('git add -A', { git: { status: 'throw' } }, false)
   run('git add -A', { files: { [`${REPO}/kivna/vault.json`]: '{"priv' }, git: { status: [' M a.md\0', 0] } }, false)
   for (const next of [
@@ -74,6 +83,49 @@ describe('one it only could not read', () => {
   ]) run(`git add "$FILE" && ${next}`, unread, true)
   // Written, but nothing here saves and sends it.
   for (const command of ['echo KEY=1 > .env', 'touch .env && git push origin main', 'git add README.md && git commit -m x && echo KEY=1 > .env', 'cp ../.env /srv && git add README.md && git commit -m x && git push origin main']) run(command, unread, false)
+})
+
+const T = 'c'.repeat(40)
+const IGNORED = 'ls-files -z --others --ignored'
+describe('R1: an add after the line moves to another tree', () => {
+  const over = (ignored: Reply): Partial<W> => ({ git: { 'rev-parse -q --verify topic^{commit}': [`${T}\n`, 0], 'rev-parse -q --verify new^{commit}': ['', 1], [IGNORED]: ignored } })
+  for (const [command, ignored, asks] of [
+    ['git switch -c new topic && git add -A && git commit -m x && git push -u origin new', ['.env\0', 0], true],
+    ['git switch topic && git add . && git commit -m x && git push origin topic', ['.env\0', 0], true],
+    ['git switch --orphan new && git add -A && git commit -m x && git push -u origin new', ['.env\0', 0], true],
+    ['git switch topic && git add -A && git commit -m x && git push origin topic', 'throw', true],
+    ['git switch topic && git add -A && git commit -m x && git push origin topic', ['', 0], false],
+    ['git switch topic && git add docs && git commit -m x && git push origin topic', ['.env\0', 0], false],
+    ['git switch -c new && git add -A && git commit -m x && git push -u origin new', ['.env\0', 0], false],
+    ['git add -A && git switch topic', ['.env\0', 0], false],
+    ['git switch topic && git add -A', ['.env\0', 0], false],
+  ] as [string, Reply, boolean][]) {
+    test(`\`${command}\`, ignored: ${ignored === 'throw' ? 'unread' : ignored[0].replace(/\0/g, ' ')}`, async ($, on) => {
+      const s = world(on, over(ignored))
+      const r = await go($ as never, s, command)
+      expect(s.w.asked).toHaveLength(asks ? 1 : 0)
+      if (asks) expect(r.deny).toContain(ignored === 'throw' ? 'ignored files' : '.env')
+      else expect(s.w.ran).toEqual([command])
+    })
+  }
+})
+
+describe('R2: `git mv` of a folder', () => {
+  const vault = '{"private_paths":["config/production.json"]}'
+  const moved = (files: Reply): Partial<W> => ({ files: { [`${REPO}/kivna/vault.json`]: vault }, dirs: [REPO, `${REPO}/drafts`], git: { 'ls-files -z': files } })
+  const line = 'git switch -c review && git mv drafts config && git commit -am config && git push -u origin review'
+  const run = (command: string, over: Partial<W>, says: string | null) => test(`\`${command}\` ${says ?? 'runs, no question'}`, async ($, on) => {
+    const s = world(on, over)
+    const r = await go($ as never, s, command)
+    if (says === null) expect(s.w.ran).toEqual([command])
+    else expect(r.deny).toContain(says)
+  })
+  run(line, moved(['a.md\0production.json\0', 0]), 'config/production.json')
+  run('git mv drafts/ config', moved(['production.json\0', 0]), 'config/production.json')
+  run('git mv drafts config', { ...moved(['production.json\0', 0]), dirs: [REPO, `${REPO}/drafts`, `${REPO}/config`] }, null)
+  run(line, moved(['a.md\0b/production.json\0', 0]), null)
+  run(line, moved('throw'), 'could not list the files')
+  run('git mv drafts config && git commit -m x', moved('throw'), null)
 })
 
 describe('C5: the branches a line moves between', () => {

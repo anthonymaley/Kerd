@@ -752,17 +752,20 @@ def codex_sources(root, sha):
     return names
 
 
-def check_package(root, name, ref, remote):
+def check_package(root, name, ref, remote=None):
     """The same check for a publisher run by hand with --publish, before it builds
     anything: nothing private in what the package carries, nor in any commit up to
-    `ref` that `remote`'s main lacks. Raises ValueError, the publishers' own refusal."""
+    `ref` that `remote`'s main lacks. Returns the commit it checked and where it goes
+    (`remote`, else push_destination). Raises ValueError, the publishers' own refusal."""
     try:
+        remote = remote or push_destination(root)
         source = git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
         sources = {PLUGIN_BRANCH: plugin_sources, "codex": codex_sources}[name]
         refuse_private(root, "main", source, remote_sha(root, "main", remote), remote,
                        [(name, lambda: sources(root, source))])
     except Refused as error:
         raise ValueError(str(error))
+    return source, remote
 
 
 def ship(root, codex=False, plugin=False, deadline_seconds=900):

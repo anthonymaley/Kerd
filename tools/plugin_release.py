@@ -426,11 +426,12 @@ def main(argv=None):
     # Only a folder this run created is removed on a refusal; an existing one is never touched.
     fresh = not (destination.exists() or destination.is_symlink())
     try:
-        remote = args.remote or git(ROOT, "remote", "get-url", "origin")
+        ref, remote = args.ref, args.remote
         if args.publish:
             from release import check_package  # beside this file
-            check_package(ROOT, BRANCH, args.ref, remote)
-        release, report = prepare(destination, args.ref, repo=ROOT)
+            ref, remote = check_package(ROOT, BRANCH, ref, remote)
+        remote = remote or git(ROOT, "remote", "get-url", "origin")
+        release, report = prepare(destination, ref, repo=ROOT)
         print(f"Prepared Kerd plugin {release['version']} from {release['source_commit']} in {destination}")
         print(f"Size: {report['files']} files, {mib(report['bytes'])} "
               f"(source commit: {report['source_files']} files, {mib(report['source_bytes'])})")

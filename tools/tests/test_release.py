@@ -1116,6 +1116,27 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertIn("cannot read the private paths", result.stderr)
 
+    def test_a_publisher_run_by_hand_refuses_a_push_url_naming_another_repository(self):
+        sh(self.repo, "git", "remote", "set-url", "--push", "origin", str(self.repo.parent / "fork.git"))
+        for name in ("codex", "plugin"):
+            with self.subTest(name):
+                result = self.by_hand(name, "--publish")
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("can't prove where the push goes", result.stderr)
+
+    def test_a_publisher_builds_the_commit_that_was_checked(self):
+        import codex_release
+        import plugin_release
+        for module in (codex_release, plugin_release):
+            with self.subTest(module.__name__), \
+                    patch.object(release, "check_package", return_value=("checked", "there")) as check, \
+                    patch.object(module, "prepare", side_effect=ValueError("stop")) as prepare, \
+                    patch.object(sys, "argv", ["publish", str(self.repo.parent / "out"), "--publish"]), \
+                    redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                module.main()
+            self.assertEqual(check.call_args.args[2:], ("HEAD", None))
+            self.assertEqual(prepare.call_args.args[1], "checked")
+
     def test_a_clean_codex_package_is_published_by_hand_to_the_named_address(self):
         self.write(CODEX_BUILD, CODEX_BUILD_STUB + "def build_marketplace(out):\n    out.mkdir()\n"
                    "    (out / 'START.md').write_text('x')\n")

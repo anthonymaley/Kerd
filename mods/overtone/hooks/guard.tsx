@@ -62,7 +62,6 @@ import {
   SAFE,
   STATUS_UNREAD,
   aliasKey,
-  allHits,
   assess,
   decide,
   denyMessage,
@@ -500,6 +499,8 @@ type PushRead = {
   baseUnknown: boolean
   // The revisions whose private lists hold for it.
   policies: string[]
+  // The addresses and branches it goes to, to compare after a yes.
+  to: string
 }
 async function readPush(
   $: EngineInterface,
@@ -595,6 +596,12 @@ async function readPush(
     }
   }
 
+  // `git remote set-url` to the address it already has changes nothing.
+  for (const { name, url } of t.deleting ? [] : steps.readdress ?? []) {
+    const now = rows(remotes).map(l => l.split(/\s+/)).filter(l => l[0] === name)
+    if (!now.length || now.some(l => l[1] !== url)) plan = opaque('`git remote` earlier in this line changes a remote, so the guard cannot tell where this push goes')
+  }
+
   // Each source, and each thing the line's steps bring in, is a commit, or no
   // listing shows its files.
   const srcs = plan.kind === 'revs' ? plan.revs.slice(0, plan.revs.indexOf('--not')) : []
@@ -622,6 +629,7 @@ async function readPush(
   // or other ref outside refs/heads/ has none (`unbased`): what it leaves out
   // is every tracking ref, as for a ref set.
   const tracked: string[] = []
+  const tips: string[] = []
   let unbased = false
   if (plan.kind === 'revs' && t.sets.length) {
     baseUnknown = true
@@ -629,7 +637,8 @@ async function readPush(
     const kinds = [...new Set(t.sets.map(s => (s === '--branches' ? 'refs/heads/' : s === '--tags' ? 'refs/tags/' : 'refs/')))]
     const refs = said(await read('for-each-ref', '--format=%(objectname) %(objecttype) %(*objecttype) %(refname)', ...kinds))
     if (refs === null) plan = opaque('the guard could not list the refs this push sends')
-    else for (const [, type, peeled, ref] of rows(refs).map(l => l.split(' '))) {
+    else for (const [oid, type, peeled, ref] of rows(refs).map(l => l.split(' '))) {
+      tips.push(oid!)
       if (type !== 'commit' && !(type === 'tag' && peeled === 'commit')) plan = opaque('a ref this push sends is not a commit, so the guard cannot list its files')
       if (ref?.startsWith('refs/heads/') && plan.kind === 'revs') tracked.push(`refs/remotes/${plan.remote}/${ref.slice('refs/heads/'.length)}`)
     }
@@ -678,9 +687,10 @@ async function readPush(
     plan = opaque(`${unread}, so it cannot tell where or what this push sends`)
   }
 
-  const policies = ['HEAD', ...srcs.filter(s => !s.startsWith('-')).map(s => made.get(s)?.oid ?? s), ...extra.oids]
-  if (plan.kind === 'opaque') return { plan, paths: await unpushed($, until, root, t, remotes, defaultRemote, visibility), bases: [], baseUnknown, policies: ['HEAD'] }
-  if (plan.kind === 'none') return { plan, paths: null, bases: [], baseUnknown, policies: ['HEAD'] }
+  const policies = ['HEAD', ...tips, ...srcs.filter(s => !s.startsWith('-')).map(s => made.get(s)?.oid ?? s), ...extra.oids]
+  const to = [...(plan.kind !== 'none' && plan.urls ? plan.urls : []), ...tracked].join('\n')
+  if (plan.kind === 'opaque') return { plan, ...(await unpushed($, until, root, t, remotes, defaultRemote, visibility)), bases: [], baseUnknown, to }
+  if (plan.kind === 'none') return { plan, paths: null, bases: [], baseUnknown, policies: ['HEAD'], to }
 
   // What each destination has now, live: a tracking ref can be stale. The rest
   // of the remote's too, as every commit it is known to hold is left out.
@@ -727,16 +737,20 @@ async function readPush(
   }
   if (trust !== null) {
     plan = opaque(trust)
-    return { plan, paths: await unpushed($, until, root, t, remotes, defaultRemote, visibility), bases: [], baseUnknown, policies }
+    return { plan, ...(await unpushed($, until, root, t, remotes, defaultRemote, visibility)), bases: [], baseUnknown, to }
   }
-  if ('reads' in all && all.main) policies.push(all.main)
+  // The default branch's list, as it was last seen and as it is now if here.
+  if ('reads' in all && all.main) {
+    const main = all.reads.find(r => r.base === all.main)!
+    policies.push(all.main, ...main.live.filter((o): o is string => typeof o === 'string' && have.here.has(o)))
+  }
 
   // The files of every commit it publishes. -z: names as written, never git's
   // C-quoting. --diff-merges=separate: a merge lists what it changes against
   // each parent, so a file only a merge brings is listed too. --root: a first
   // commit's files too, whatever log.showRoot says.
   const range = heldRange([...srcs.map(s => made.get(s)?.oid ?? s), ...extra.oids, '--not', `--remotes=${remote}`], held)
-  if (!range.length || range[0] === '--not') return { plan, paths: [], bases, baseUnknown, policies }
+  if (!range.length || range[0] === '--not') return { plan, paths: [], bases, baseUnknown, policies, to }
   const log = said(await read('log', '--root', '--format=', '--name-only', '-z', '--diff-merges=separate', ...range, '--'))
   const paths = log === null ? null : [...new Set(log.split('\0').filter(Boolean))]
   if (paths?.length) {
@@ -748,12 +762,12 @@ async function readPush(
     if (edge === null || turns === null) plan = opaque(`the guard could not read every version of ${file} this push sends, so it cannot tell which paths each keeps private`)
     else policies.push(...rows(edge).filter(l => l.startsWith('-')).map(l => l.slice(1)), ...rows(turns))
   }
-  return { plan, paths, bases: t.sets.length ? [] : bases, baseUnknown, policies: t.sets.length ? [...policies, ...bases] : policies }
+  return { plan, paths, bases: t.sets.length ? [] : bases, baseUnknown, policies: t.sets.length ? [...policies, ...bases] : policies, to }
 }
 
 // For a push the guard cannot read, so its question can name a private file:
 // the files in every branch and tag here that the remote it would go to (as
-// far as that is known) does not have. The question opens whatever it says.
+// far as that is known) does not have, judged by the lists each of them holds. The question opens whatever it says.
 async function unpushed(
   $: EngineInterface,
   until: number,
@@ -762,7 +776,7 @@ async function unpushed(
   remotes: string,
   defaultRemote: string | null,
   visibility: Visibility,
-): Promise<string[] | null> {
+): Promise<{ paths: string[] | null; policies: string[] }> {
   const urls = remotePushUrls(remotes)
   const asked = pushRemoteName(t, defaultRemote)
   const guarded = publicRemotes(remotes, visibility)
@@ -770,7 +784,43 @@ async function unpushed(
   const log = said(await git($, until, root, [
     'log', '--root', '--format=', '--name-only', '-z', '--diff-merges=separate', '--branches', '--tags', 'HEAD', '--not', to ? `--remotes=${to}` : '--remotes', '--',
   ]))
-  return log === null ? null : [...new Set(log.split('\0').filter(Boolean))]
+  const paths = log === null ? null : [...new Set(log.split('\0').filter(Boolean))]
+  const tips = paths?.length ? said(await git($, until, root, ['for-each-ref', '--format=%(objectname)', 'refs/heads/', 'refs/tags/'])) : null
+  return { paths, policies: ['HEAD', ...rows(tips ?? '')] }
+}
+
+// Whether the steps before an add leave another tree than the one here, whose
+// ignore rules may differ. One it cannot read counts as another.
+async function isElsewhere($: EngineInterface, until: number, op: GitOp): Promise<boolean> {
+  if (!op.trees?.length) return false
+  const made = op.before?.made ?? []
+  const here = await commitOf($, until, op.cwd, 'HEAD', [])
+  for (const name of op.trees) {
+    const at = name === '' ? null : await commitOf($, until, op.cwd, name, made)
+    if (at === null && name !== '' && (await $.fs.exists(`${op.cwd}/${name}`).catch(() => false))) continue
+    if (at === null || at.oid !== here?.oid) return true
+  }
+  return false
+}
+
+// The files a `git mv` of a folder puts at their new names. One it cannot
+// list, or that an earlier step may change, it cannot tell.
+async function movedFiles($: EngineInterface, until: number, op: GitOp, dirThere: (path: string) => Promise<boolean>): Promise<Spec[]> {
+  if (!op.moved || op.dryRun) return []
+  const { from, to } = op.moved
+  const into = await dirThere(to)
+  const out: Spec[] = []
+  for (const dir of from) {
+    const isDir = await dirThere(dir)
+    if (!isDir && (await $.fs.exists(dir).catch(() => false))) continue
+    const listed = isDir && !op.isElsewhere ? said(await git($, until, dir, ['ls-files', '-z'])) : null
+    if (listed === null) out.push({ raw: op.text, abs: op.cwd, unreadable: `the guard could not list the files \`${dir}\` holds, so it cannot tell what this moves` })
+    else for (const f of listed.split('\0').filter(Boolean)) {
+      const abs = `${into ? `${to}/${dir.slice(dir.lastIndexOf('/') + 1)}` : to}/${f}`
+      out.push({ raw: abs, abs })
+    }
+  }
+  return out
 }
 
 // The facts one op is judged by, from plain git reads. 'none': not in a work
@@ -794,13 +844,14 @@ async function readFacts($: EngineInterface, until: number, op: GitOp, own: stri
     facts.pushPlan = push.plan
     if (push.plan.kind === 'none') return facts
     facts.pushPaths = push.paths
+    facts.to = push.to
     if (push.baseUnknown) facts.workBaseUnknown = true
     ;({ bases, policies } = push)
   } else {
     // Nothing here can reach a public repository.
     if (!publicRemotes(remotes, visibility).length) return facts
     facts.status = said(await git($, until, root, ['status', '--porcelain=v1', '-z', '--untracked-files=all']))
-    if (stagesIgnored(op)) {
+    if (op.force && stagesIgnored(op)) {
       // -f stages ignored files too, which status does not list. git matches
       // the pathspecs as `git add` would, from where it runs; a sweep with
       // none lists the whole repo. Unread: assess asks.
@@ -821,6 +872,15 @@ async function readFacts($: EngineInterface, until: number, op: GitOp, own: stri
   const reads = [...(await policiesAt($, until, root, [...policies, ...bases])), await readVaultFile($, `${root}/${GUARD.newWorkFolders.file}`)]
   facts.vaultWorkNotes = reads.some(v => v !== null && v !== 'unreadable' && v.workNotes)
   facts.vault = await resolveVault($, reads, own, home)
+  // Added from another tree than this one: every private file ignored here
+  // counts, as nothing here says what is ignored there.
+  if (!op.force && stagesIgnored(op)) {
+    const inside = [...facts.vault.paths, ...facts.vault.own].filter(v => v.startsWith(`${root}/`)).map(v => v.slice(root.length + 1))
+    const places = [...GUARD.repoPaths, WORK_ROOT, ...facts.vault.privatePaths, ...inside]
+    facts.ignored = said(await git($, until, root, [
+      'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--full-name', '--', ...places.map(p => `:(top,literal)${p}`),
+    ]))
+  }
   // The new-folder rule: only where the repo keeps its working notes in the
   // vault. Known: the folders every base tree has.
   if (facts.vaultWorkNotes) for (const b of bases) {
@@ -894,11 +954,27 @@ async function observe($: EngineInterface, command: string, own: string, key: st
         findings.push(first)
         continue
       }
-      for (const [k, s] of [...op.specs.entries()].reverse()) if (s.ifDir !== undefined && !(await dirThere(s.ifDir))) op.specs.splice(k, 1)
+      for (const specs of [op.specs, op.wrote ?? []]) {
+        for (const [k, s] of [...specs.entries()].reverse()) if (s.ifDir !== undefined && !(await dirThere(s.ifDir))) specs.splice(k, 1)
+      }
+      if (!op.push) {
+        op.isElsewhere = await isElsewhere($, until, op)
+        op.specs.push(...(await movedFiles($, until, op, dirThere)))
+        // What the line writes is taken in when not ignored, or for
+        // `commit -a` when tracked.
+        if (!op.force && !op.isElsewhere && !op.wrote?.some(s => s.abs.endsWith('/.gitignore'))) {
+          const out: Spec[] = []
+          for (const s of op.wrote ?? []) {
+            const at = await git($, until, op.cwd, op.kind === 'add' ? ['check-ignore', '-q', '--', s.abs] : ['ls-files', '--error-unmatch', '--', s.abs])
+            if ((at?.exitCode === 0) === (op.kind === 'commit')) out.push(s)
+          }
+          op.wrote = out
+        }
+      }
       // Every push reads its own facts: two that look alike may run with other
       // settings (`-c`, `--git-dir`). A forced add's depend on its pathspecs
       // (the ignored files).
-      const cached = op.push ? `push\0${n}` : `${op.cwd}\0${stagesIgnored(op) ? op.text : ''}`
+      const cached = op.push ? `push\0${n}` : `${op.cwd}\0${stagesIgnored(op) ? `${op.force} ${op.text}` : ''}`
       if (!cache.has(cached)) cache.set(cached, await readFacts($, until, op, own, home))
       const facts = cache.get(cached) ?? null
       if (facts === 'none') {
@@ -922,6 +998,7 @@ async function observe($: EngineInterface, command: string, own: string, key: st
       if (!facts && !op.dryRun && sends) {
         finding = { ...finding, verdict: 'ask', hits: [...finding.hits, { path: op.text, reason: STATUS_UNREAD, unsure: true }] }
       }
+      if (facts) finding.where = [facts.root, facts.remotes, facts.to ?? ''].join('\n')
       findings.push(finding)
     } catch (err) {
       // A push it found is never lost to a failed read, nor is a hit found
@@ -938,10 +1015,12 @@ async function observe($: EngineInterface, command: string, own: string, key: st
 const toAsk = (o: Observed): Finding[] => o.findings.filter(f => opensQuestion(f, o.ops))
 
 // Just before a command runs on a yes: the look is made again, and true only
-// when it finds nothing the person was not already asked about.
+// when it finds nothing the person was not already asked about: the same
+// path, for the same kind of step, in the same repository, to the same place.
 async function stillStands($: EngineInterface, command: string, own: string, key: string, asked: readonly Finding[]): Promise<boolean> {
-  const answered = new Set(allHits(asked).map(h => `${h.path}\0${h.reason}`))
-  return allHits(toAsk(await observe($, command, own, key))).every(h => answered.has(`${h.path}\0${h.reason}`))
+  const named = (all: readonly Finding[]) => all.flatMap(f => f.hits.map(h => [f.op.kind, f.where, h.path, h.reason].join('\0')))
+  const answered = new Set(named(asked))
+  return named(toAsk(await observe($, command, own, key))).every(h => answered.has(h))
 }
 
 export const register: Register = (on, options) => {

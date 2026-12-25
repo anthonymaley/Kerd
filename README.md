@@ -351,29 +351,31 @@ flashing, red when a worker needs you, grey to come), then the model, the effort
 Conductor reports the plan through overtone's `plan` tool and each player its steps through `step`; both
 tools' short descriptions sit in every session's context. Nothing shows for work Conductor does inline.
 
-**The guard.** Before Claude stages, commits or pushes a private file toward a
-public repo, overtone asks you first and names the file. An add or commit it
-only can't read in full stays on your computer, so it runs without a question,
-unless the same command also pushes or runs a program the guard doesn't know. No
-answer within 5 minutes counts as no, and Claude is told so. The question may
-stay on screen after that, but answering it then does nothing.
+**The guard.** Before Claude stages, commits or pushes the private files it
+detects toward a public repo, overtone asks you first and names them. An add or
+commit it only can't read in full stays on your computer, so it runs without a
+question, unless the same command also pushes or runs a program the guard
+doesn't know. No answer within 5 minutes counts as no, and Claude is told so.
+The question may stay on screen after that, but answering it then does nothing.
 
 A push asks when it carries a private file, and also when the guard can't read
 what it sends or where. After a merge, switch, reset, cherry-pick or tag in the
 same command, it checks the branch or tag the command names, and asks when it
 can't tell which that is. A file one commit adds and a later one removes still
 counts, and so does a rule the branch itself took out of `kivna/vault.json`.
-Everyday pushes run without a question. After your yes the guard looks once
-more, and stops the command if something changed while you were deciding.
+Everyday pushes run without a question. After your yes the guard looks again and
+stops if it finds something new.
 
-It always guards `.env` and `.playwright-mcp/`. Set your notes folder once
-in overtone's `vault_path` setting (`/plugin configure overtone@kerd-marketplace`) and it is guarded in every
-project. A project can add to that in its `kivna/vault.json`: the `vault` it
-names, and its own files under `"private_paths"`. Neither can switch a check
-off, and a file the guard cannot use makes it ask. It reads ordinary git
-commands and the common ways of wrapping them, such as `env`, `sudo` or
-`bash -c`, and asks when it cannot tell what one does: it is a safety net for
-honest mistakes, not a lock against a command disguised on purpose.
+It always guards `.env` and `.playwright-mcp/`. Set your notes folder once in
+overtone's `vault_path` setting (`/plugin configure overtone@kerd-marketplace`)
+and it is guarded in every project. A project can add to that in its
+`kivna/vault.json`: the `vault` it names, and its own files under
+`"private_paths"`. Neither can switch a check off, and at a push, or in a
+command that also pushes, a file the guard cannot use makes it ask. It reads
+ordinary git commands and the common ways of wrapping them, such as `env`,
+`sudo` or `bash -c`, and asks when it cannot tell what a push, or a command that
+also pushes, does: it is a safety net for honest mistakes, not a lock against a
+command disguised on purpose.
 
 What it does not catch: a script, program or shell alias that pushes by itself;
 a private file made earlier in the same command by a program it can't read; a

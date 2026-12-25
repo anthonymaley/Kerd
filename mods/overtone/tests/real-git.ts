@@ -246,6 +246,71 @@ function reach(): Case[] {
       r.git('commit', '-q', '-m', 'work')
       return { r, command: 'git push -u origin topic' }
     }, 'hush.txt'],
+    // R1: .env is ignored here and not on the remote's main.
+    ...([['.env', '.env'], ['cache.log', 'runs']] as const).map(([file, want]): Case => [`a new branch from the remote's main, ${file} ignored only here`, () => {
+      const r = base()
+      r.write('.gitignore', `${file}\n`)
+      r.git('add', '-A')
+      r.git('commit', '-q', '-m', 'ignore')
+      r.write(file)
+      return { r, command: 'git switch -c review origin/main && git add -A && git commit -m updates && git push -u origin review' }
+    }, want]),
+    ['a new branch from here, .env ignored on it too', () => {
+      const r = base()
+      r.write('.gitignore', '.env\n')
+      r.git('add', '-A')
+      r.git('commit', '-q', '-m', 'ignore')
+      publish(r)
+      r.write('.env')
+      return { r, command: 'git switch -c review && git add -A && git commit -m updates && git push -u origin review' }
+    }, 'runs'],
+    // R2: a folder moved onto a private name, or beside it.
+    ...([['production.json', 'config/production.json'], ['notes.json', 'runs']] as const).map(([file, want]): Case => [`git mv of a folder that holds ${file}`, () => {
+      const r = base()
+      r.write(`drafts/${file}`)
+      policy(r, 'config/production.json')
+      publish(r)
+      r.write(`drafts/${file}`, 'KEY=1')
+      return { r, command: 'git switch -c review && git mv drafts config && git commit -am config && git push -u origin review' }
+    }, want]),
+    // R3: a rule only an old tag still holds.
+    ...([['hush.txt', 'hush.txt'], ['open.txt', 'runs']] as const).flatMap(([file, want]) => ['git push origin --tags', 'git push --mirror origin'].map((command): Case => [`${command}, an old tag's rule, ${file}`, () => {
+      const r = base()
+      policy(r, 'hush.txt')
+      r.git('tag', 'v1')
+      policy(r)
+      publish(r)
+      r.commit(file)
+      r.git('tag', 'v2')
+      return { r, command }
+    }, want])),
+    ['the default branch moved on and keeps it private, its commit here', () => {
+      const r = base()
+      r.git('switch', '-q', '-c', 'newer')
+      policy(r, 'hush.txt')
+      r.git('push', '-q', r.bare, 'newer:refs/heads/main')
+      r.git('switch', '-q', '-c', 'topic', 'main')
+      r.commit('hush.txt')
+      return { r, command: 'git push -u origin topic' }
+    }, 'hush.txt'],
+    ['a push it cannot read, a file only that branch keeps private', () => {
+      const r = base()
+      r.git('switch', '-q', '-c', 'topic')
+      policy(r, 'hush.txt')
+      r.commit('hush.txt')
+      r.git('switch', '-q', 'main')
+      return { r, command: 'git push origin "$BRANCH"' }
+    }, 'hush.txt'],
+    ...([['', '.env'], ['.env\n', 'runs']] as const).map(([ignore, want]): Case => [`a copy to .env and a save, ${ignore ? 'ignored' : 'not ignored'}`, () => {
+      const r = base()
+      r.write('.gitignore', ignore)
+      return { r, command: 'cp ../app.env .env && git add -A && git commit -m config' }
+    }, want]),
+    ['a remote set to the address it has', () => {
+      const r = base()
+      return { r, command: `git remote set-url origin ${r.git('remote', 'get-url', 'origin')} && git push origin main` }
+    }, 'runs'],
+    ['git rebase --empty=drop main && git push', () => { const r = base(); r.git('config', 'branch.main.remote', 'origin'); r.git('config', 'branch.main.merge', 'refs/heads/main'); return { r, command: 'git rebase --empty=drop main && git push' } }, 'runs'],
     ['a forced push over a commit that is not here', () => {
       const r = base()
       theirs(r, 'main', away => writeFileSync(join(away, 'theirs.md'), 'x'))

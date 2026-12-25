@@ -787,10 +787,23 @@ export type Steps = {
   made?: { ref: string; start: string | null }[]
   // The branches they change to (null: one they do not name).
   on?: (string | null)[]
+  // The commits whose files they put in the work tree ('': not one commit's).
+  trees?: string[]
+  // `git remote set-url <name> <url>`: no change where that is its address.
+  readdress?: { name: string; url: string }[]
 }
 
 export type GitOp = {
   before?: Steps
+  // add in a line that pushes: Steps.trees of the steps before it. When one
+  // is not the tree the line starts from (`isElsewhere`, guard.tsx), a file
+  // ignored here may not be ignored there.
+  trees?: string[]
+  isElsewhere?: boolean
+  // `git mv`: what moves and where; guard.tsx lists the files of a folder.
+  moved?: { from: string[]; to: string }
+  // Paths the line writes before this add or commit, which it can take in.
+  wrote?: Spec[]
   // `-C` (or `env -C`) as written, when it holds a `..`: the file system may
   // land it elsewhere than the name reads (a link). guard.tsx asks git.
   rawCwd?: string
@@ -1097,8 +1110,8 @@ const isLocal = (sub: string, rest: readonly string[]): boolean => {
   if (READ_ONLY.has(sub)) return true
   const runs: Record<string, (w: string) => boolean> = {
     bisect: w => w === 'run' || (w === rest[0] && hasExpansion(w)),
-    // -x, --exec, or an abbreviation of it.
-    rebase: w => /^-[^-]*x/.test(w) || w.startsWith('--e'),
+    // -x, --exec, or an abbreviation of it git takes (`--e` may be --empty).
+    rebase: w => /^-[^-]*x/.test(w) || /^--exe?c?(?:=|$)/.test(w),
   }
   if (sub === 'submodule') {
     const at = rest.indexOf('foreach')
@@ -1181,6 +1194,9 @@ function noteStep(s: Steps, sub: string, args: readonly string[]): void {
   if (sub === 'remote') {
     const verb = words[0]
     if (verb === 'update') s.from.push({ remote: '*', merged: false })
+    else if (verb === 'set-url' && args.length === 3 && words.length === 3 && !words.some(hasExpansion)) {
+      s.readdress = [...(s.readdress ?? []), { name: words[1]!, url: words[2]! }]
+    }
     else if (verb !== undefined && !['show', 'get-url', 'prune', 'set-head'].includes(verb)) dest('changes a remote')
     return
   }
@@ -1255,6 +1271,9 @@ function noteStep(s: Steps, sub: string, args: readonly string[]): void {
     if (sub === 'checkout') may = 'file'
   } else return unseen()
   s.shift ??= `git ${sub}`
+  if (TREES.has(sub) && (sub !== 'reset' || has('--hard', '--merge', '--keep'))) {
+    s.trees = [...(s.trees ?? []), ...(sub === 'revert' || has('--orphan') ? [''] : named)]
+  }
   for (const w of named) {
     if (hasExpansion(w.replace(/@\{[^{}$`]*\}/g, ''))) {
       s.unseen ??= `\`git ${sub}\` earlier in this line names \`${w}\`, a shell expansion that may be any commit, so the guard cannot tell what this push sends`
@@ -1272,6 +1291,9 @@ const MOVES = new Set(
     'merge-recursive merge-resolve merge-octopus merge-subtree refs'
   ).split(' '),
 )
+
+// Those that change the files in the work tree, its .gitignore included.
+const TREES = new Set(['switch', 'checkout', 'merge', 'rebase', 'cherry-pick', 'revert', 'reset', 'restore'])
 
 // A name git accepts as an alias.
 const ALIAS_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*$/
@@ -1376,7 +1398,11 @@ export function parseGitOps(
     if (r.mayPush) op.mayPush = true
     // What an add or commit takes in is judged by the rules of every branch the
     // line moves between, before it or after.
-    if (!op.push) op.before = r.steps
+    if (!op.push) {
+      if (op.kind === 'add' && (r.mayPush || r.ops.some(o => o.push && !o.dryRun))) op.trees = op.before?.trees
+      op.before = r.steps
+      op.wrote = r.wrote.filter(w => w.at <= n).flatMap(w => w.specs).filter(s => takesIn(op, s.abs))
+    }
     // A private path the line writes, then saves, then pushes: no status shows
     // it yet, so the push names it.
     else {
@@ -1385,6 +1411,13 @@ export function parseGitOps(
     }
   }
   return r.ops
+}
+
+// Whether an add or commit can take in a file at `abs` that is not there yet.
+function takesIn(op: GitOp, abs: string): boolean {
+  if (op.kind === 'commit' ? !op.all && !op.specs.length : op.update || (!op.all && !op.specs.length && !op.isOpaque)) return false
+  if (op.specs.some(s => s.unreadable)) return false
+  return op.isOpaque || !op.specs.length || op.specs.some(s => isInside(abs, s.abs))
 }
 
 // The home folder as the shell expands it here: unknown once the line sets
@@ -1815,6 +1848,7 @@ function indexStep(sub: string, args: readonly string[], cwd: string, text: stri
     if (paths.length < 2) return null
     if (args.some(w => w === '-n' || w === '--dry-run')) op.dryRun = true
     specs = placed(paths[paths.length - 1]!, paths.slice(0, -1), cwd, home)
+    op.moved = { from: paths.slice(0, -1).map(p => resolvePath(cwd, p, home)), to: specs[0]!.abs }
   } else if (sub === 'update-index') {
     // Marks on a file already there: they take nothing in.
     if (args.some(w => /^--(?:no-)?(?:assume-unchanged|skip-worktree|refresh|really-refresh|force-remove|fsmonitor-valid)$/.test(w))) return null
@@ -3023,6 +3057,8 @@ export type RepoFacts = {
   // files changed in the commits this push publishes; when the plan is opaque,
   // in every branch and tag here not pushed yet
   pushPaths: string[] | null
+  // push: the addresses and branches it goes to.
+  to?: string
   knownWorkSlugs: string[] | null // folders under newWorkFolders.root in the base tree
   // push: a destination whose committed tree could not be read, so whether a
   // docs/work/<slug>/ the push carries is new is unknown (asks).
@@ -3079,6 +3115,8 @@ export type Finding = {
   // What the push sends was not read: a private path it names is one found in
   // a commit here that is not pushed yet.
   looked?: true
+  // The repository, its remotes and the branches it goes to, as read.
+  where?: string
   // How many paths the op would stage, commit or push (git mode).
   touched: number
   remote?: string
@@ -3111,7 +3149,7 @@ function textHits(
   // A push target the reader cannot read: ask, never pass unread.
   const unreadPush = op.push?.opaque ?? op.push?.blind
   if (unreadPush) hits.push({ path: op.text, reason: unreadPush, unsure: true })
-  for (const s of op.specs) {
+  for (const s of [...op.specs, ...(op.wrote ?? [])]) {
     if (s.unreadable) {
       hits.push({ path: s.raw, reason: s.unreadable, unsure: true })
       continue
@@ -3135,12 +3173,12 @@ function textHits(
   return hits
 }
 
-// True when the op is a forced add that can stage ignored files: -f with
-// -A, or with pathspecs (read or opaque, e.g. --pathspec-from-file) and not
+// True when the op can stage ignored files: an add from another tree than
+// the one read (isElsewhere), or a forced one: -f with -A, or with pathspecs (read or opaque, e.g. --pathspec-from-file) and not
 // -u alone (-u stages nothing untracked). guard.tsx lists the ignored files
 // exactly then, from the repo root when the pathspecs are opaque.
 export const stagesIgnored = (op: GitOp): boolean =>
-  op.kind === 'add' && op.force && (op.all || (!op.update && (op.specs.length > 0 || op.isOpaque)))
+  op.kind === 'add' && (op.force || op.isElsewhere === true) && (op.all || (!op.update && (op.specs.length > 0 || op.isOpaque)))
 
 // What the op would stage, commit or push, repo-relative.
 export function touchedPaths(op: GitOp, facts: RepoFacts): string[] | null {
@@ -3157,10 +3195,10 @@ export function touchedPaths(op: GitOp, facts: RepoFacts): string[] | null {
       .filter(e => (specs.length ? matches(e.path) : true))
       .map(e => e.path)
     // -f also stages the ignored files its pathspecs match. git matched them
-    // already; -u alone stages nothing untracked, ignored or not.
+    // already (not for isElsewhere, whose list is every private one); -u alone stages nothing untracked, ignored or not.
     if (stagesIgnored(op) && facts.ignored) {
       const seen = new Set(listed)
-      for (const p of facts.ignored.split('\0')) if (p && !seen.has(p)) seen.add(p)
+      for (const p of facts.ignored.split('\0')) if (p && (op.force || !specs.length || matches(p))) seen.add(p)
       return [...seen]
     }
     return listed
@@ -3317,7 +3355,7 @@ export const STATUS_UNREAD =
   'the guard could not read which files are changed here, so the paths shown may be incomplete'
 
 export const INCOMPLETE_IGNORED =
-  'the guard could not list the ignored files -f would stage, so the paths shown may be incomplete'
+  'the guard could not list the ignored files this may stage, so the paths shown may be incomplete'
 
 // ---------------------------------------------------------------------------
 // The dialog's words and the decision
