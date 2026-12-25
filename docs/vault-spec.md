@@ -1,8 +1,8 @@
 # Obsidian Vault Specification
 
-Create an Obsidian vault folder at `~/eolas/vault/{{project-name}}/` that captures the living context of this project. The vault should be readable by someone with no prior knowledge. It is not a repo mirror. It is not a session log. It is not a dump of machine-readable files.
+Create an Obsidian vault folder at `<vault>/{{project-name}}/` that captures the living context of this project. The vault should be readable by someone with no prior knowledge. It is not a repo mirror. It is not a session log. It is not a dump of machine-readable files.
 
-Look at `~/eolas/vault/krutho-strategy/` for the reference implementation. (Ignore its `sessions-of-record/` folder — that is legacy drift; session history is repo-side, see the boundary below.)
+`<vault>` is wherever you keep your vault, for example `~/notes/vault`. A complete example is at [the end of this page](#example).
 
 ## The repo / vault boundary
 
@@ -17,7 +17,7 @@ A Kerd project has two homes, and they hold different things:
 
 A project whose repo is public can still keep its working notes private. When
 `kivna/vault.json` sets `"work_notes": "vault"`, the notes root moves to
-`<vault>/<folder>/work` (for Kerd, `~/eolas/vault/kerd/work`) — the `work/`
+`<vault>/<folder>/work` (for example, `~/notes/vault/my-project/work`) — the `work/`
 folder inside the vault's existing private git repo, sharing its history with
 the rest of the vault's content, not a repo of its own. Without that key,
 sketchbooks stay at `docs/work/<work>/` and are committed with the project as
@@ -40,11 +40,11 @@ No session logs, context dumps, append-only files, or one-liner changelogs. If s
 
 No kivna exports, session outputs, or LLM handoff artifacts. Those belong in the repo.
 
-Every filename must be self-identifying. Someone using Obsidian's quick switcher (Cmd+O) across multiple project vaults must be able to find any file by name alone. No generic names like "Context.md", "Notes.md", or "Decisions.md". Prefix with the project or company name: `Krutho Positioning Contract.md`, not `Decisions.md`.
+Every filename must be self-identifying. Someone using Obsidian's quick switcher (Cmd+O) across multiple project vaults must be able to find any file by name alone. No generic names like "Context.md", "Notes.md", or "Decisions.md". Prefix with the project or company name: `Tally Positioning Contract.md`, not `Decisions.md`.
 
 ## The Spine (always scaffolded)
 
-Every project gets the same small skeleton — the files that answer the same questions in every project: *what is this, where does it stand, what's the cadence.* `{{Project Name}}` is the title-case project name (e.g. `Leru`, `Weefish`), matching the existing convention.
+Every project gets the same small skeleton — the files that answer the same questions in every project: *what is this, where does it stand, what's the cadence.* `{{Project Name}}` is the title-case project name (e.g. `Tally`, `Garden Planner`).
 
 **MOC:** `{{Project Name}}.md`
 Entry point. Links to every other file with a one-line description. Under 40 lines. Organized by category. The thing you point a person — or an AI — at first.
@@ -101,12 +101,12 @@ What is being proposed, how it works step by step, key technical details. Writte
 
 ### If the project makes commitments worth a paper trail
 
-**Decisions:** `{{Project}} Decisions.md` (see obair) — or, for design-specific choices, **Architecture decisions:** `{{Project}} Architecture Decisions.md`
+**Decisions:** `{{Project}} Decisions.md` — or, for design-specific choices, **Architecture decisions:** `{{Project}} Architecture Decisions.md`
 Design choices with rationale. What was decided, why, what alternatives were rejected and why. Updated when new decisions are made.
 
 ### If the work is built on reference material
 
-**Sources:** `{{Project}} Sources.md` plus `{{Project}} Source - {{Title}}.md` per source (see toyota-sensei)
+**Sources:** `{{Project}} Sources.md` plus `{{Project}} Source - {{Title}}.md` per source
 The reference material the work draws on, each source captured as its own self-identifying file with the index in `Sources.md`.
 
 ### If there are users
@@ -119,7 +119,7 @@ How to set up the thing. Prerequisites, steps, verification.
 
 ### Research
 
-Name by topic: `CNA Captive Portal Research.md`, not `notes-research-2.md`. Put in a `research/` subfolder or alongside the engagement it supports.
+Name by topic: `Tally Export Formats Research.md`, not `notes-research-2.md`. Put in a `research/` subfolder or alongside the engagement it supports.
 
 ## Per-project intake (kivna scaffold)
 
@@ -152,7 +152,7 @@ Optional 6th, only if material clearly exists:
 - **`kivna scaffold`** creates the spine and runs the intake. kivna is the single owner of the knowledge layer — it is the only writer of vault files (see state-contract).
 - **`tend`** detects spine drift in existing projects (missing spine file, non-canonical slot name, a `sessions/` folder that belongs in the repo) and converges them.
 
-The vault is opt-in per project (v0.83.0): a project without a vault is not in violation, and `tend` flags drift only where a vault exists. `/kerd:kivna scaffold` is the opt-in; `/kerd:kivna save` is the deliberate writer, on demand — switch no longer writes the vault at the session boundary. (One automatic exception remains: lorg files its report copy into the vault on each run.)
+The vault is opt-in per project (v0.83.0): a project without a vault is not in violation, and `tend` flags drift only where a vault exists. `/kerd:kivna scaffold` is the opt-in; `/kerd:kivna save` is the deliberate writer, on demand — switch no longer writes the vault at the session boundary.
 
 *Rollout: complete. `kivna scaffold` builds the full spine (MOC + Status + Weekly) and runs the batched intake interview; `tend` (Category 3) detects spine drift in existing projects — missing spine file, vault-side session-history folder, non-canonical slot names — and points the fix back at `kivna scaffold`. Since v0.83.0 the vault is opt-in everywhere: an absent vault is reported by `tend` as one info line, never a warning, and the session boundary makes no automatic save.*
 
@@ -187,26 +187,40 @@ Do not add files for things that haven't happened yet. The vault reflects what i
 
 ## Cross-Linking
 
-Use `[[project-name/File Name]]` wikilinks to link between projects. Use `[[people/Name]]` for people (shared directory at `~/eolas/vault/people/`). Check what exists before creating duplicates.
+Use `[[project-name/File Name]]` wikilinks to link between projects. Use `[[people/Name]]` for people (shared directory at `<vault>/people/`). Check what exists before creating duplicates.
 
-## Reference
+## Example
 
-The krutho-strategy vault (`~/eolas/vault/krutho-strategy/`) has the full pattern:
+An invented project, Tally, made by an invented company of the same name, with one client called Northside:
 
 ```
-krutho-strategy/
-  Krutho Strategy.md                ← MOC (spine)
-  Krutho Strategy Status.md         ← living status (spine)
-  Krutho Strategy Weekly.md         ← weekly cadence (spine)
-  Krutho Playbook.md                ← company bible
-  Krutho Company.md                 ← company overview
-  Krutho Solution Overview.md       ← technical proposal
-  Krutho Positioning Contract.md    ← language and framing rules
-  delta/
-    Delta Opportunity.md            ← sales case
-    Delta Engagement.md             ← relationship map
-    Delta Workshop March 12.md      ← key meeting narrative
-    Delta Account Research.md       ← external intel
+tally/
+  Tally.md                          ← MOC (spine)
+  Tally Status.md                   ← living status (spine)
+  Tally Weekly.md                   ← weekly cadence (spine)
+  Tally Playbook.md                 ← company bible
+  Tally Company.md                  ← company overview
+  Tally Solution Overview.md        ← technical proposal
+  Tally Positioning Contract.md     ← language and framing rules
+  northside/
+    Northside Opportunity.md        ← sales case
+    Northside Engagement.md         ← relationship map
+    Northside Workshop March 12.md  ← key meeting narrative
+    Northside Account Research.md   ← external intel
 ```
 
-Spine (MOC + Status + Weekly) plus optional slots. Zero symlinks. Zero session dumps. All self-identifying names. Readable cold. (The on-disk folder also has a stray `sessions-of-record/` — legacy drift to clean up; session history is repo-side.)
+The hub note, `Tally.md`, is short:
+
+```markdown
+# Tally
+
+Tally collects customer requests and shows which ones the most people want.
+It exists so a small team can decide what to build next.
+
+- [[Tally Status]]: where it stands and what is open
+- [[Tally Weekly]]: what shipped each week, and the risks
+- [[Tally Playbook]]: how to describe Tally
+- [[Northside Engagement]]: who is involved at Northside
+```
+
+Spine (MOC + Status + Weekly) plus optional slots. Zero symlinks. Zero session dumps. All self-identifying names. Readable cold.

@@ -216,7 +216,7 @@ class RestateGuideTests(unittest.TestCase):
         for phrase in ("**Every question is a clear bubble, with a picker when you're choosing.**",
                        "readable without scrolling back", "a picker follows with the recommendation first",
                        "never one line and never \"asked 10:20\"", "Nothing needs you",
-                       "\"💬 Needs you\" item in the status line", "set on this machine at release"):
+                       "\"💬 Needs you\" item in the status line", "[you turn it on yourself]"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, what)
         self.assertNotIn("STILL NEEDS YOU", what)

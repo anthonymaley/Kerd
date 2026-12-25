@@ -17,14 +17,14 @@ rehearsal ends, and nothing is performed that you have not agreed.
 
 **Who it is for:** people already working in Claude Code, in a project folder
 tracked by Git. If your work is not in Git yet, [a few steps set it
-up](docs/guide/getting-started.md#if-your-work-isnt-in-git-yet), and you do not
+up](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/getting-started.md#if-your-work-isnt-in-git-yet), and you do not
 need GitHub. Kerd does not replace Claude Code. **How new it is:** picking work up
 and putting it down has been in daily use for months. Rehearsal and the concert
 shipped in 0.139.0, and the README, guides and [live site](https://kerd-six.vercel.app/)
 are their first real use. What has not been seen in real use yet is listed in
-[known limits](docs/guide/known-limits.md).
+[known limits](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/known-limits.md).
 
-![A day with Kerd: sit down and pick up, rehearse, call it ready, perform the concert, put it down](docs/pictures/how-kerd-works.svg)
+![A day with Kerd: sit down and pick up, rehearse, call it ready, perform the concert, put it down](https://raw.githubusercontent.com/anthonymaley/Kerd/main/docs/pictures/how-kerd-works.svg)
 
 **Kerd runs inside Claude Code; a four-skill Codex package exists but is early.** Kerd
 is a plugin: a set of skills you call by name, plus the records they keep on disk so
@@ -47,9 +47,9 @@ Every new chat starts from nothing, and you re-explain. With Kerd you sit down
 and it tells you where things stand, what is open, and the one thing it would do
 next and why. On this machine or another.
 
-![Picking up where you left off: last sitting's saved place becomes this sitting's arrival](docs/pictures/pick-up-where-you-left-off.svg)
+![Picking up where you left off: last sitting's saved place becomes this sitting's arrival](https://raw.githubusercontent.com/anthonymaley/Kerd/main/docs/pictures/pick-up-where-you-left-off.svg)
 
-Guide: [Switch](docs/guide/switch.md).
+Guide: [Switch](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/switch.md).
 
 ### What you want never gets pinned down
 
@@ -59,9 +59,9 @@ Kerd keeps a sketchbook, a running note of what is settled, one per piece of
 work, and draws pictures you can agree to. Ask "where are we?" at any point and
 it answers from that sketchbook.
 
-![Rehearsal: turn by turn, a sketchbook of what is settled, pictures to agree](docs/pictures/rehearsal.svg)
+![Rehearsal: turn by turn, a sketchbook of what is settled, pictures to agree](https://raw.githubusercontent.com/anthonymaley/Kerd/main/docs/pictures/rehearsal.svg)
 
-Guides: [Conductor](docs/guide/conductor.md), [Visuals](docs/guide/visuals.md).
+Guides: [Conductor](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/conductor.md), [Visuals](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/visuals.md).
 
 ### It's done when your spec and goals are met
 
@@ -78,9 +78,9 @@ with, which knows the project, or a fresh Claude, Codex or Gemini reviewer start
 that one job and given the brief and the sources, not the builder's account of what it
 did.
 
-![The concert: a score, players working in parallel, every return checked, the result compared with your goals](docs/pictures/the-concert.svg)
+![The concert: a score, players working in parallel, every return checked, the result compared with your goals](https://raw.githubusercontent.com/anthonymaley/Kerd/main/docs/pictures/the-concert.svg)
 
-Guides: [Conductor](docs/guide/conductor.md), [Agent](docs/guide/agent.md).
+Guides: [Conductor](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/conductor.md), [Agent](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/agent.md).
 
 As said at the top, this part is new. Everything below is marked for what it is:
 where a claim has been proved by running it, this page says so, and where it has
@@ -88,7 +88,8 @@ not, it says that too.
 
 ## Install
 
-Needs git and Python 3.10 or newer (macOS or Linux).
+Needs git and Python 3.10 or newer (macOS or Linux). Codex, Gemini, tmux and the rest are
+optional: [what each tool is for](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/setup-and-privacy.md#what-you-need).
 
 ```
 claude plugin marketplace add anthonymaley/Kerd#plugin
@@ -119,8 +120,18 @@ profile on 2026-09-20. Which copy's skill text a running session prefers has not
 been tested.
 
 **If your work is not in Git yet,** [a few steps set it
-up](docs/guide/getting-started.md#if-your-work-isnt-in-git-yet), and a remote such
+up](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/getting-started.md#if-your-work-isnt-in-git-yet), and a remote such
 as GitHub is optional.
+
+### Update
+
+```
+claude plugin marketplace update kerd-marketplace
+claude plugin update kerd@kerd-marketplace
+```
+
+Then restart any open sessions. Overtone, if you added it, [updates
+separately](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/setup-and-privacy.md#update).
 
 ### Codex (early)
 
@@ -140,7 +151,7 @@ codex plugin marketplace upgrade kerd-core && codex plugin add kerd@kerd-core
 ```
 
 For existing local-build installations, migrate the registration first. See
-[getting started](docs/guide/getting-started.md#install-in-codex).
+[getting started](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/getting-started.md#install-in-codex).
 
 ## Your first five minutes
 
@@ -194,27 +205,27 @@ The following sitting starts from it, here, or on another machine once the saved
 
 That is the whole path: `/kerd:switch in`, work, `/kerd:switch out`. Claude Code
 may ask before Kerd runs its own helper scripts, depending on your permission
-settings; [getting started](docs/guide/getting-started.md#permission-prompts) says what those
+settings; [getting started](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/getting-started.md#permission-prompts) says what those
 prompts look like. `/kerd:tend` is an optional tidy-up for a project that wants
 Kerd's full layout; you do not need it first.
 
 Step by step, including what each question means and what to do when something is
-missing: [getting started](docs/guide/getting-started.md). What has not been seen
-in real use yet: [known limits](docs/guide/known-limits.md).
+missing: [getting started](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/getting-started.md). What has not been seen
+in real use yet: [known limits](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/known-limits.md).
 
 ## What Kerd lets you do
 
 | You can | The skill | Guide |
 |---|---|---|
-| Put work down and pick it up exactly where you left it | Switch | [switch](docs/guide/switch.md) |
-| Shape a piece of work, agree it, and have it performed | Conductor | [conductor](docs/guide/conductor.md) |
-| See it: pictures of what you are making, as you go | Visuals | [visuals](docs/guide/visuals.md) |
-| Get a second opinion from another AI: Claude, Codex or Gemini | Agent | [agent](docs/guide/agent.md) |
-| Keep the project tidy and catch what has drifted | Tend, Slainte | [tend and slainte](docs/guide/tend-and-slainte.md) |
-| Keep what you learn, and write like a person | Kivna, Skriv | [kivna and skriv](docs/guide/kivna-and-skriv.md) |
+| Put work down and pick it up exactly where you left it | Switch | [switch](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/switch.md) |
+| Shape a piece of work, agree it, and have it performed | Conductor | [conductor](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/conductor.md) |
+| See it: pictures of what you are making, as you go | Visuals | [visuals](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/visuals.md) |
+| Get a second opinion from another AI: Claude, Codex or Gemini | Agent | [agent](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/agent.md) |
+| Keep the project tidy and catch what has drifted | Tend, Slainte | [tend and slainte](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/tend-and-slainte.md) |
+| Keep what you learn, and write like a person | Kivna, Skriv | [kivna and skriv](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/kivna-and-skriv.md) |
 
-Every command, one line each: [reference](docs/guide/reference.md).
-For other tools that read or write Kerd's records: [records format](docs/records-format.md) (it covers reading, not yet writing).
+Every command, one line each: [reference](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/reference.md).
+For other tools that read or write Kerd's records: [records format](https://github.com/anthonymaley/Kerd/blob/main/docs/records-format.md) (it covers reading, not yet writing).
 
 **Ordinary choices don't stop the work.** When a choice is inside what you agreed,
 can be undone, costs nothing, stays inside the project and has one clearly best
@@ -236,7 +247,7 @@ Every other turn ends "Nothing needs you" and what happens next. A check that ru
 a timer and finds nothing new ends on one line naming the next check, followed by
 the bubble of any question still open. In Claude Code a "💬 Needs you" item in the
 status line shows this session's open question and the open rows of the project's
-Asks table; it is set on this machine at release.
+Asks table; [you turn it on yourself](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/setup-and-privacy.md#status-line).
 
 Kerd also runs a small release rules check in CI, the checks GitHub runs on a
 push: it catches version drift and a mismatched capability list between the
@@ -278,7 +289,17 @@ claude plugin uninstall kerd@kerd-marketplace
 ```
 
 The four files stay in your project. They were readable without Kerd the whole
-time.
+time. Kerd also leaves folders outside them, and some may hold unsaved work, so look
+before you delete: [removing Kerd fully](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/setup-and-privacy.md#remove-kerd).
+
+## What leaves your computer
+
+Claude Code sends your session to Anthropic. If Codex is signed in, Kerd sends it reviews
+by default and may give it building jobs, without a separate question. Kerd's
+instructions tell it to ask before Gemini sees private material. Switch Out commits its session logs and working
+notes to your project, so **in a public project, a push publishes them**. The details, the
+limits and how to keep the notes private: [what leaves your
+computer](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/setup-and-privacy.md#what-leaves-your-computer).
 
 ## What it costs
 
@@ -292,9 +313,16 @@ not going to guess at a number.
 
 Real work, not invented.
 
-- [MusicTUI across sittings](examples/musictui-across-sittings.md). A terminal app carried through many sittings, the place saved and picked up each time.
-- [A reviewed release](examples/a-reviewed-release.md). A Kerd release read by an independent second AI before it shipped.
-- [This package](examples/this-package.md). The README, site and guides you are reading now, from rehearsal to concert.
+- [MusicTUI across sittings](https://github.com/anthonymaley/Kerd/blob/main/examples/musictui-across-sittings.md). A terminal app carried through many sittings, the place saved and picked up each time.
+- [A reviewed release](https://github.com/anthonymaley/Kerd/blob/main/examples/a-reviewed-release.md). A Kerd release read by an independent second AI before it shipped.
+- [This package](https://github.com/anthonymaley/Kerd/blob/main/examples/this-package.md). The README, site and guides you are reading now, from rehearsal to concert.
+
+## Help
+
+If something broke or confused you, [open an
+issue](https://github.com/anthonymaley/Kerd/issues/new?template=something-broke.md). You need a
+GitHub account, and issues are public, so take out anything private first. Check [known
+limits](https://github.com/anthonymaley/Kerd/blob/main/docs/guide/known-limits.md) too: it may already be there.
 
 ## Rolling back
 

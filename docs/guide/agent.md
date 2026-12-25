@@ -117,7 +117,8 @@ continues while the answer is outstanding. Kerd owns the retrieval through to a
 complete reply or a stated blocker, because dispatching is not the same as
 getting an answer. What comes back is read and assessed, and the useful findings
 are recorded beside the work. Private session IDs and raw transport records stay
-local.
+local. The request itself goes to the other AI's company: [what leaves your
+computer](setup-and-privacy.md#what-leaves-your-computer).
 
 Sessions are reached through what already exists: native Claude sessions, the
 native Codex server, and a Codex terminal or Codex app thread you have open,

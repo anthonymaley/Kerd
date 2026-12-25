@@ -3,7 +3,9 @@
 # Prints HH:MM. Given an existing statusline command as $1, prints
 # "HH:MM · <that command's output>", forwarding the context JSON that Claude
 # Code puts on stdin, so an occupied statusLine slot keeps working.
-# Machine-local, opt-in wiring — see README (Hooks). Not a hook event: it is
+# Machine-local, opt-in wiring. Set-up:
+# https://github.com/anthonymaley/Kerd/blob/main/docs/guide/setup-and-privacy.md#status-line
+# Not a hook event: it is
 # registered under `statusLine`, never under `hooks`.
 set -euo pipefail
 
