@@ -2018,6 +2018,74 @@ class NotReadyTests(Case):
         self.git(self.root, "update-ref", "-d", "HEAD")
         self.assertEqual(self.assemble()["status"], "ok")
 
+    def test_a_lost_branch_without_a_reflog_is_not_known_to_be_new(self):
+        self.save("first", push=False)
+        self.save("second", push=False)
+        ref, log = self.root / ".git/refs/heads/main", self.root / ".git/logs/HEAD"
+        was = log.read_text()
+        for packed in (False, True):
+            if packed:
+                self.git(self.root, "repack", "-adq")
+            good = ref.read_bytes() if ref.exists() else good
+            ref.unlink()
+            log.unlink()
+            with self.subTest(packed=packed):
+                for sync in (False, True):
+                    result = self.assemble(sync=sync)
+                    self.assertFault(result)
+                    self.assertIn("whether this is a new project is not known", result["text"])
+            ref.write_bytes(good)
+            log.write_text(was)
+
+    def test_undone_history_of_more_than_the_first_commit_is_not_known_to_be_new(self):
+        self.save("first", push=False)
+        self.save("second", push=False)
+        self.git(self.root, "update-ref", "-d", "HEAD")
+        self.assertFault(self.assemble())
+
+    def test_an_undone_first_commit_does_not_hide_another_lost_one(self):
+        self.save("first", push=False)
+        self.git(self.root, "commit-tree", "-m", "lost", "HEAD^{tree}")
+        self.git(self.root, "update-ref", "-d", "HEAD")
+        self.assertFault(self.assemble())
+
+    def test_staged_files_alone_are_still_a_new_project(self):
+        self.write("main.py", "x\n")
+        self.git(self.root, "add", "main.py")
+        result = self.assemble(sync=True)
+        self.assertEqual((result["status"], result["reasons"]), ("ok", []))
+
+    def test_a_failed_remote_lookup_leaves_the_records_shown_and_a_hold_first(self):
+        self.project()
+        real = handoff.git
+
+        def broken(root, *args):
+            if args == ("remote",):
+                raise handoff.HandoffError("the remotes could not be read")
+            return real(root, *args)
+
+        for held in (False, True):
+            with self.subTest(held=held), patch.object(handoff, "git", broken), \
+                    patch.object(handoff, "fast_forward") as fast_forward:
+                run = "a run is recorded" if held else "none"
+                with patch.object(arrive, "roll_state", return_value=(run, "none")):
+                    result = self.assemble(sync=True)
+                fast_forward.assert_not_called()
+                self.assertEqual(result["status"], "partial")
+                self.assertIn("The project cannot be synced: the remotes could not be read", result["text"])
+                self.assertIn("TODO-NOW-ITEM", result["text"])
+                self.assertTrue(result["facts"]["Sync"].startswith(
+                    "not synced: a Roll run is recorded" if held else "not synced: see STATUS"), result["facts"]["Sync"])
+
+    def test_a_missing_remote_claims_only_what_git_knows(self):
+        self.project()
+        self.git(self.root, "remote", "remove", "origin")
+        self.assertEqual(self.assemble(sync=True)["facts"]["Sync"],
+                         "not synced: this folder has no Git remote set up, so Kerd used the copy on this computer")
+        guide = " ".join((SCRIPTS.parent / "references/in.md").read_text(encoding="utf-8").split())
+        self.assertIn("So does a remote the records don't expect, or an expected one not set up. "
+                      "Otherwise “no Git remote set up” is no warning.", guide)
+
     def test_earlier_work_on_another_branch_is_not_a_new_project(self):
         self.save("code")
         self.git(self.root, "checkout", "-q", "--orphan", "fresh")
@@ -2027,8 +2095,10 @@ class NotReadyTests(Case):
 
     def test_the_guide_offers_git_only_on_a_yes(self):
         guide = " ".join((SCRIPTS.parent / "references/in-blocked.md").read_text(encoding="utf-8").split())
-        self.assertIn("**This folder isn't tracked by Git yet.** Show no arrival screen", guide)
-        self.assertIn("Run `git init` only on that yes", guide)
+        self.assertIn("**This folder isn't tracked by Git yet.** Give the `STATUS` sentence as printed. Only when the "
+                      "person started this arrival and named no handoff, show no arrival screen and ask", guide)
+        self.assertIn("Run `git -C <project> init` only on that yes", guide)
+        self.assertIn("a named handoff stops as below, and an automatic arrival asks nothing.", guide)
 
 
 class PartTests(Case):

@@ -27,7 +27,7 @@ The script lists every reason under `STATUS`. It still printed what it could; a 
 
 **The project changed while it was being read.** Someone is working in it. Run the script once more; if it says so again, say so and stop there.
 
-**This folder isn't tracked by Git yet.** Show no arrival screen: give the `STATUS` sentence as printed, then ask “Set up Git in this folder?”, Yes = Kerd runs `git init`, and nothing leaves this computer · No = nothing changes, and Kerd can't save your place here. Run `git init` only on that yes, then arrive again.
+**This folder isn't tracked by Git yet.** Give the `STATUS` sentence as printed. Only when the person started this arrival and named no handoff, show no arrival screen and ask “Set up Git in <project>?”, Yes = Kerd runs `git -C <project> init`, and nothing leaves this computer · No = nothing changes, and Kerd can't save your place here. Run `git -C <project> init` only on that yes, then arrive again. Otherwise don't offer it: a named handoff stops as below, and an automatic arrival asks nothing.
 
 **This folder isn't a readable Git repository.** Say so. Branch, sync, Roll and pairings are not known, not absent.
 

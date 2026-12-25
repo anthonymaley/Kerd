@@ -1557,10 +1557,6 @@ class NativeBoundaryTests(unittest.TestCase):
         self.assertEqual(found[0]['pid'], 10)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class FakeCodexHome:
     """A private CODEX_HOME with a threads store and a rollout, no daemon."""
 
@@ -2805,3 +2801,7 @@ class CodexQueuePointerTests(TuiRouteTests):
             record = self.app.ask('codex', self.sid, 'Secret review job', 'Reviewer', self.rid)
         self.assertEqual([a for a in self.calls if a[:1] == ['codex']], [])
         self.assertIn('error', record)
+
+
+if __name__ == '__main__':
+    unittest.main()

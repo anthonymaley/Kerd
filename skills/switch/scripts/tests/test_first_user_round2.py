@@ -164,10 +164,6 @@ class SkillBodyLimitTests(unittest.TestCase):
         self.assertLessEqual(len(body.splitlines()), 500)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TeamValueTests(unittest.TestCase):
     """Only an empty list means no pairing; any other non-list value is unread."""
 
@@ -181,3 +177,7 @@ class TeamValueTests(unittest.TestCase):
         for value in (None, False, "", {}, 0):
             with self.subTest(value=value):
                 self.assertEqual(module.team_rows(value), [("TEAM", "not recorded", None)])
+
+
+if __name__ == "__main__":
+    unittest.main()

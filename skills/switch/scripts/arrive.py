@@ -46,7 +46,8 @@ NO_GIT = ("This folder isn't tracked by Git yet, and Kerd saves its place with G
           "steps: https://github.com/anthonymaley/Kerd/blob/main/docs/guide/getting-started.md"
           "#if-your-work-isnt-in-git-yet")
 NO_COMMITS = "Nothing is committed in Git here yet, so this is a new project."
-ONLY_HERE = "only on this computer: the project has no online copy (a Git remote), so there was nothing to fetch"
+NO_REMOTE = "this folder has no Git remote set up"
+ONLY_HERE = f"not synced: {NO_REMOTE}, so Kerd used the copy on this computer"
 NO_NOTES = 'no notes root is set ("work_notes": "vault" in kivna/vault.json)'
 
 
@@ -362,6 +363,24 @@ def origin(h, repo):
     return without_credentials(h.git(repo, "remote", "get-url", "origin"))
 
 
+def unexplained_commit(root, explained):
+    """Whether Git still holds a commit not in `explained`. Asked only where no branch has one.
+
+    Stops at the first; a pack lists its commits first, so a big repository answers at once.
+    """
+    with subprocess.Popen(["git", "-C", str(root), "cat-file", "--batch-all-objects", "--unordered",
+                           "--batch-check=%(objecttype) %(objectname)"], text=True, stdout=subprocess.PIPE,
+                          stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as listing:
+        for line in listing.stdout:
+            what, _, name = line.strip().partition(" ")
+            if what == "commit" and name not in explained:
+                listing.kill()
+                return True
+    if listing.returncode:
+        raise OSError("Git could not list what it holds")
+    return False
+
+
 def commit_here(h, root):
     """The commit checked out, or None where Git says there is none yet; a read that fails raises."""
     found = h.git(root, "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--untracked-files=no").split()
@@ -370,10 +389,17 @@ def commit_here(h, root):
     # Git calls a branch whose commit was lost or damaged "initial" too: any sign of earlier work rules a new one out.
     refs = subprocess.run(["git", "-C", str(root), "for-each-ref", "--count=1"], text=True, capture_output=True)
     log = root / h.git(root, "rev-parse", "--git-path", "logs/HEAD")
-    entries = log.read_text(encoding="utf-8", errors="replace").splitlines() if present(log) else []
-    lost = entries and entries[-1].split(" ")[1].strip("0")  # all zeros: the first commit was undone on purpose
+    entries = [line.split(" ")[:2] for line in log.read_text(encoding="utf-8", errors="replace").splitlines()
+               ] if present(log) else []
+    lost = entries and entries[-1][1].strip("0")
     if refs.returncode or refs.stdout or refs.stderr or lost:
         raise h.HandoffError("this branch has no commits, but Git holds earlier work here or a damaged branch")
+    # All zeros last: the branch was emptied on purpose. Only a first commit, with nothing before it, is no history.
+    undone = False
+    with contextlib.suppress(h.HandoffError):  # the undone commit is already cleaned away
+        undone = entries and len(h.git(root, "rev-list", "--max-count=2", entries[-1][0]).split()) == 1
+    if unexplained_commit(root, {name for entry in entries for name in entry} if undone else ()):
+        raise h.HandoffError("whether this is a new project is not known: Git holds commits here that no branch has")
     return None
 
 
@@ -480,23 +506,27 @@ def make_plan(h, ctx, pending=()):
             left.append((path, heading, one_line(exc)))
     if wants_notes and why and not any(kind(h, path) == "notes" for path, _, _ in left):
         problems.append(f"The notes cannot be used: {why}")
-    stops = []
+    stops, remotes, address = [], None, None  # None: not looked up, or the look failed
     for name in pending:
         repo = root if name == "project" else location[1] if wants_notes and location else None
         if ctx.untracked:
             break  # nothing to sync, and the one reason is already given
         with trouble(lambda reason, name=name: stops.append(f"The {name} cannot be synced: {reason}")):
             if repo:
+                found = h.git(repo, "remote")
+                at = origin(h, repo)
+                if name == "project":
+                    remotes, address = found, at
                 h.default_branch(repo)
                 if name == "notes" or not placed or head:  # no commit yet is a new project, not a fault
                     h.git(repo, "rev-parse", "--verify", "HEAD")
-                if origin(h, repo) is None and h.git(repo, "remote"):
+                if at is None and found:
                     raise h.HandoffError("no remote named origin is set up")
     plan = SimpleNamespace(
         seen=seen, folders=folders, base=base, keep=keep, head=head, placed=placed, branch=branch, expected=expected,
         cap=int(options.get("--record-cap", [h.RECORD_CAP_BYTES])[0]), active=active,
         location=location, notes_head=notes_head, notes_why=why, wants_notes=wants_notes, picks=good, left=[],
-        usable=usable, sound=ctx.untracked or (placed and not ctx.not_repo),
+        usable=usable, remotes=remotes, address=address, sound=ctx.untracked or (placed and not ctx.not_repo),
         problems=problems + stops, stops="; ".join(stops), unsaved_note=unsaved_note, sources=[])
     leave_out(plan, [entry for entry in left if entry[2] != seen.problem], left)
     return plan
@@ -561,20 +591,16 @@ def move(h, ctx, now=None):
     plan = make_plan(h, ctx, ("project", "notes"))
     if ctx.untracked:
         return outcome(f"not synced: this folder has no Git; {LOCAL}")
-    remotes = h.git(root, "remote") if plan.sound else ""
-    if not held and plan.sound and (plan.head is None or not remotes):
-        why = "nothing is committed here yet" if remotes else "the project has no remote"
-        remote = "its remote"
-        with contextlib.suppress(*FAILURES):
-            address = origin(h, root)
-            remote = f"origin ({address})" if address else remote
-        return outcome(f"not synced: {why}, so {remote} was not checked; {LOCAL}" if remotes else ONLY_HERE,
+    if not held and plan.sound and plan.remotes is not None and (plan.head is None or not plan.remotes):
+        why = "nothing is committed here yet" if plan.remotes else NO_REMOTE
+        remote = f"origin ({plan.address})" if plan.address else "its remote"
+        return outcome(f"not synced: {why}, so {remote} was not checked; {LOCAL}" if plan.remotes else ONLY_HERE,
                        f"not synced: {why}, so the notes were not fetched; {LOCAL}" if plan.wants_notes else "",
                        plan.stops)
     if held or plan.problems:
         why = held or "see STATUS"
         return outcome(f"not synced: {why}, so nothing was fetched or moved; {LOCAL}", "", plan.stops)
-    source, start = f"origin/{plan.branch} ({origin(h, root)})", plan.head
+    source, start = f"origin/{plan.branch} ({plan.address})", plan.head
     try:
         h.fast_forward(root, plan.branch, plan.keep, plan.expected, before=look_again)
     except Held as exc:
