@@ -1261,9 +1261,109 @@ class HandoffTests(unittest.TestCase):
             self.git(clone, "config", "url.https://github.com/.insteadOf", "hub:")
             self.git(clone, "remote", "set-url", "origin", "hub:example/project")
             self.assertNotesRefused()
-        with self.subTest("a host nickname from the SSH settings"):
-            self.git(clone, "remote", "set-url", "origin", "git@work-account:example/project.git")
-            self.assertNotesRefused("Cannot tell whether")
+
+    def test_every_address_form_of_one_hosted_repository_is_refused(self):
+        clone = self.folder / "clone"
+        self.git(self.folder, "clone", "-q", str(self.remote), str(clone))
+        self.point_at(clone)
+        for ours, theirs, says in (
+                ("https://dev.azure.com/acme/team/_git/app", "git@ssh.dev.azure.com:v3/acme/team/app", None),
+                ("https://acme@dev.azure.com/acme/My%20Team/_git/App", "git@ssh.dev.azure.com:v3/acme/My%20Team/app", None),
+                ("https://acme.visualstudio.com/DefaultCollection/team/_git/app",
+                 "acme@vs-ssh.visualstudio.com:v3/acme/team/app", None),
+                ("https://dev.azure.com/acme/_git/app", "git@ssh.dev.azure.com:v3/acme/app/app", None),
+                ("ssh://git@[2001:db8::1]/team/app", "git@[2001:db8::1]:team/app.git", None),
+                ("ssh://git@git.example.org:2222/team/app", "ssh://git@git.example.org:3333/team/app",
+                 "Cannot tell whether .*only the port")):
+            with self.subTest(theirs=theirs):
+                self.git(self.dest, "remote", "set-url", "origin", ours)
+                self.git(clone, "remote", "set-url", "origin", theirs)
+                self.assertNotesRefused(*([says] if says else []))
+        self.git(self.dest, "remote", "set-url", "origin", "https://dev.azure.com/acme/team/_git/app")
+        self.git(clone, "remote", "set-url", "origin", "git@ssh.dev.azure.com:v3/acme/team/notes")
+        self.assertIsNotNone(handoff.notes_location(self.dest))
+
+    def test_an_ssh_nickname_is_looked_up_only_when_the_paths_are_equal(self):
+        clone = self.folder / "clone"
+        self.git(self.folder, "clone", "-q", str(self.remote), str(clone))
+        self.point_at(clone)
+        self.git(self.dest, "remote", "set-url", "origin", self.PUBLIC)
+        original, asked = subprocess.run, []
+
+        def look(address, answer):
+            """notes_location with `ssh -G` giving `answer`: a host name, an exit code or an error."""
+            def run(args, *rest, **kwargs):
+                if args[0] != "ssh":
+                    return original(args, *rest, **kwargs)
+                asked.append(args)
+                self.assertIn("-G", args)
+                self.assertLessEqual(kwargs["timeout"], 10)
+                if isinstance(answer, Exception):
+                    raise answer
+                code = answer if isinstance(answer, int) else 0
+                return subprocess.CompletedProcess(args, code, "" if code else f"user git\nhostname {answer}\nport 22\n", "")
+            asked.clear()
+            self.git(clone, "remote", "set-url", "origin", address)
+            with patch.object(handoff.subprocess, "run", side_effect=run):
+                return handoff.notes_location(self.dest)
+
+        for address in ("git@github.com.work:Example/project.git", "ssh://git@work-account/example/project"):
+            for name in ("github.com", "ssh.github.com"):
+                with self.subTest(address=address, name=name), \
+                        self.assertRaisesRegex(handoff.HandoffError, "another copy"):
+                    look(address, name)
+            for failed in (255, "", subprocess.TimeoutExpired("ssh", 5), FileNotFoundError("ssh")):
+                with self.subTest(address=address, failed=failed), \
+                        self.assertRaisesRegex(handoff.HandoffError, "Cannot tell whether"):
+                    look(address, failed)
+        with self.assertRaisesRegex(handoff.HandoffError, "Cannot tell whether"):
+            look("git@work-account:example/project.git", "work-account")  # no settings for it here
+        self.assertIsNotNone(look("git@gitlab.com:example/project.git", "gitlab.com"))
+        self.assertEqual(len(asked), 1)
+        for address in ("git@github.com.work:example/notes.git", "https://gitlab.com/example/project.git"):
+            self.assertIsNotNone(look(address, 255))
+            self.assertEqual(asked, [], address)
+
+    def save_notes(self, repo, *extra):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--project", str(repo), "save", "--branch",
+             self.git(repo, "branch", "--show-current"), "--file", "proj/work/plan.md", "--message", "notes",
+             "--push", *extra], capture_output=True, text=True)
+
+    def test_saving_notes_for_a_project_refuses_another_copy_of_it_and_saves_nothing(self):
+        clone = self.folder / "clone"
+        self.git(self.folder, "clone", "-q", "--branch", self.branch, str(self.remote), str(clone))
+        self.configure(clone)
+        self.point_at(clone)
+        (clone / "proj" / "work" / "plan.md").write_text("PRIVATE\n")
+        result = self.save_notes(clone, "--notes-for", str(self.dest))
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("another copy of this project", json.loads(result.stderr)["error"])
+        self.assertEqual(self.git(clone, "rev-parse", "HEAD"), self.original)
+        self.assertEqual(self.git(clone, "diff", "--cached", "--name-only"), "")
+        self.assertEqual(self.git(self.remote, "rev-parse", f"refs/heads/{self.branch}"), self.original)
+        self.assertEqual(self.save_notes(clone).returncode, 0, "without the argument, save works as before")
+
+    def test_saving_notes_for_a_project_saves_a_separate_repository(self):
+        vault = self.notes()
+        plan = vault / "proj" / "work" / "plan.md"
+        plan.write_text("newer\n")
+        (vault / "other-project.md").write_text("not this project's\n")
+        self.assertIn("other-project.md", json.loads(self.save_notes(vault).stderr)["error"])
+        result = self.save_notes(vault, "--notes-for", str(self.dest))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "saved_to_remote")
+        self.assertEqual(self.git(vault, "show", "--format=", "--name-only", "HEAD"), "proj/work/plan.md")
+        plan.write_text("newest\n")
+        (plan.parent / "loose.md").write_text("undecided\n")
+        self.assertIn("proj/work/loose.md", json.loads(self.save_notes(vault, "--notes-for", str(self.dest)).stderr)["error"])
+        # The named project must keep its notes in this very repository.
+        for project in (self.source, self.dest):
+            with self.subTest(project=project.name):
+                repo = vault if project == self.source else self.source
+                result = self.save_notes(repo, "--notes-for", str(project))
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("does not keep its private notes in", json.loads(result.stderr)["error"])
 
     def test_a_clone_through_a_local_path_is_refused(self):
         clone = self.folder / "clone"

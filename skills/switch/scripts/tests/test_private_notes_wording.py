@@ -24,7 +24,10 @@ class PrivateNotesWordingTests(unittest.TestCase):
     def test_vault_save_uses_literal_git_c_path(self):
         out = read("skills/switch/references/out.md")
         self.assertIn("as `git -C <the notes repo's literal absolute path> …`", out)
-        self.assertIn("add, commit, push, rev-parse", out)
+        self.assertIn("Save it only with the helper, `handoff.py --project <notes repo> save … "
+                      "--notes-for <project>`", out)
+        self.assertIn("A refusal ends the notes' save: never commit or push them another way (no plain "
+                      "add, commit, push), tell the person the helper's sentence", out)
         self.assertIn("Never put the repo behind a shell variable or a `cd $VAR`", out)
 
     def test_each_file_carries_its_fragment(self):

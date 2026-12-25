@@ -135,8 +135,10 @@ need Obsidian for this.
 
 1. Choose a folder outside the project with a Git repository of its own and at least one commit.
    It must not be a second checkout or clone of the same project: that shares the project's
-   branches or its public remote. Kerd refuses such a folder, and says why, whenever it reads the
-   notes or saves your place. It also refuses when it can't tell. This example uses `~/notes`.
+   branches or its public remote. Kerd compares the two repositories' settings before it reads
+   the notes or commits them. It refuses a folder it finds is a copy, or can't tell about, and says
+   why. Claude may already have written a note there by then, but it is not committed or pushed.
+   This example uses `~/notes`.
 2. Make a folder for the project's notes: `mkdir -p ~/notes/my-project/work`
 3. In the project, create `kivna/vault.json`. If you already have one, add only the
    `work_notes` line, and check that its `vault` is a separate repository.
