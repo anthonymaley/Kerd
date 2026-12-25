@@ -77,6 +77,13 @@ for (const [command, over] of [
   ['git -C "$W" add .env && npm test', ENV],
   ...['git add -f . && npm test', 'git add -f -A && npm test', 'git add -f ".env*" && npm test'].map(c => [c, { git: { status: 'throw', 'ls-files -z --others --ignored': ['.env\0', 0] } }] as [string, Partial<W>]),
   ['FILE=.env; git update-index --add "$FILE" && npm test', ENV],
+  ['FILE=.env; git reset HEAD~1 -- .env && git add -u -- "$FILE" && npm test', ENV],
+  ['FILE=.env; git restore --source=HEAD~1 --staged -- .env && git add -u -- "$FILE" && npm test', ENV],
+  ['GIT_INDEX_FILE=.git/other-index git add -u && npm test', ENV],
+  ['GIT_INDEX_FILE=.git/other-index git commit -am x && npm test', ENV],
+  ...['printf "y\\n" | git add -p', 'printf "y\\n" | git commit -p -m x', 'git update-index --again', 'git --icase-pathspecs add .ENV'].map(
+    c => [`${c} && npm test`, { files: { [`${REPO}/kivna/vault.json`]: '{"priv' }, git: { status: ['MM .env\0', 0] } }] as [string, Partial<W>],
+  ),
   ['FILE=.env; git update-index "$FILE" && npm test', { git: { status: [' M .env\0', 0] } }],
   ['git add -f "./.env*" && npm test', { git: { 'ls-files -z --others --ignored': ['.env\0', 0] } }],
   ['git add -f ":(literal).env" && npm test', { git: { 'ls-files -z --others --ignored': ['.env\0', 0] } }],
@@ -184,7 +191,7 @@ describe('one it only could not read', () => {
   for (const next of ['swiftc -I "$(dirname "$M")" a.swift', 'mytool "ok lines: $(grep -c ok a.log)"', 'mytool "$S/tree/$(dirname "$f")"']) run(`git add "$FILE" && ${next}`, unread, false)
   run('git add "$FILE" && bash -c "$CMD x"', unread, true)
   // Quoted text is not read more freely than it was.
-  for (const command of ['uv run bash -c "xcrun git add README.md"', 'uv run bash -c "xcrun git commit -m ok"', 'flock /tmp/repo.lock -c "uv run git add README.md"', 'uv run bash -c "uv run git push --dry-run"', 'uv run bash -c "mkdir -p git commit"', 'uv run bash -c "mkdir -p git push"']) run(command, unread, false)
+  for (const command of ['uv run bash -c "xcrun git add README.md"', 'uv run bash -c "xcrun git commit -m ok"', 'flock /tmp/repo.lock -c "uv run git add README.md"', 'uv run bash -c "uv run git push --dry-run"', 'uv run bash -c "mkdir -p git commit"', 'uv run bash -c "mkdir -p git push"', 'git add "$FILE" && set -- bash -c "$CMD"', 'git add "$FILE" && set -- bash -c ./deploy.sh']) run(command, unread, false)
   // The shape of those lines: folders in variables, a script, a save.
   run('W=/Users/me/other; S=/tmp/s; python3 $S/fix.py; git -C $W add a.md && git -C $W commit -qm "x"; git -C $W status --short', unread, false)
   run('W=/Users/me/other; python3 fix.py; cd $W && git add a.md && git commit -qm x && git push -q', unread, true)

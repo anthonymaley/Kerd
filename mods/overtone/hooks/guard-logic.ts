@@ -2127,7 +2127,7 @@ function readCommand(
       (/^-\w*c$/.test(rest[k - 1]!) && (name === 'flock' || SHELLS.has(base(rest[k - 2] ?? '')))) ||
       (w.startsWith('$') && (name === 'watch' || (name === 'ssh' && k === rest.length - 1 && k > 1 && !rest[k - 1]!.startsWith('-'))))
     const publishes = (c: string[]) => !INERT.has(c[0] ?? '') && !PLAIN.has(c[0] ?? '') && mayPublish(c, false)
-    if (runs && (w.startsWith('$') || splitCommands(w).some(publishes))) r.mayPush = true
+    if (runs && !PLAIN.has(name) && (w.startsWith('$') || splitCommands(w).some(publishes))) r.mayPush = true
     if (!/\s/.test(w)) continue
     const mark = r.ops.length
     within(r, own, () => readLine(r, w, u.dir, depth + 1, true))
@@ -3184,7 +3184,8 @@ export function publicRemotes(remotes: string, seen: Visibility = UNCONFIRMED): 
 // ---------------------------------------------------------------------------
 
 // `unsure`: the guard could not tell, rather than found a private path.
-// `named`: unsure only whether the op takes it in; the private file is there.
+// `named`: unsure only whether the op takes it in; the guard has seen the
+// private file, or the command names it.
 export type Hit = { path: string; reason: string; unsure?: true; named?: true }
 
 export type Finding = {
@@ -3267,10 +3268,9 @@ export const stagesIgnored = (op: GitOp): boolean =>
 // What the op would stage, commit or push, repo-relative.
 export function touchedPaths(op: GitOp, facts: RepoFacts): string[] | null {
   if (op.kind === 'push') return facts.pushPaths
-  // Status unread: the ignored files, when they were, still count.
-  if (facts.status === null && !(stagesIgnored(op) && facts.ignored)) return null
-  const entries = parsePorcelainZ(facts.status ?? '')
-  const specs = op.isOpaque || op.specs.some(s => s.unreadable) ? [''] : op.specs.map(s => rel(s.abs, facts.root)).filter((s): s is string => s !== null)
+  if (facts.status === null) return null
+  const entries = parsePorcelainZ(facts.status)
+  const specs = op.isOpaque ? [''] : op.specs.map(s => rel(s.abs, facts.root)).filter((s): s is string => s !== null)
   const matches = (p: string) => specs.some(s => under(p, s))
   if (op.kind === 'add') {
     const sweep = op.all || op.update
@@ -3366,13 +3366,10 @@ export function assess(
   const touched = listed ?? []
   // A path it could not read stands for the whole tree: what the sweep shows
   // may not be in it.
-  const swept = op.kind !== 'push' && (facts.status === null || op.specs.some(s => s.unreadable))
+  const swept = op.kind !== 'push' && op.specs.some(s => s.unreadable)
   for (const p of touched) {
     const why = inRepo(p, slugs)
-    // A warning about the private list itself (kivna/vault.json) may share the
-    // path: the file is private all the same.
-    const same = hits.filter(h => h.path === p)
-    if (why && !same.some(h => h.named || !couldNotTell(h))) hits.push({ path: p, reason: why, ...(swept || same.length ? { unsure: true as const, named: true as const } : {}) })
+    if (why && !hits.some(h => h.path === p)) hits.push({ path: p, reason: why, ...(swept ? { unsure: true as const } : {}) })
   }
   // A push destination whose committed tree was not read, or a forced push
   // (the remote may not hold what its tracking refs last saw): a work folder
@@ -3385,6 +3382,7 @@ export function assess(
           path: p,
           reason: `${cfg.newWorkFolders.root}${slug}/: the guard could not read what the destination branch already has, so it cannot tell whether this work folder is new`,
           unsure: true,
+          named: true,
         })
       }
     }
@@ -3402,6 +3400,17 @@ export function assess(
           ? STATUS_UNREAD
           : undefined
   if (incomplete) hits.push({ path: op.text, reason: incomplete, unsure: true })
+  // An add or commit it cannot tell about, in a repository where it has seen a
+  // private file (status or the ignored listing): it names every one, and does
+  // not argue which the op leaves out (a link, another index, a patch, letter
+  // case). They open the question only beside a program it does not know.
+  if (op.kind !== 'push' && hits.length && hits.every(couldNotTell)) {
+    const seen = [...parsePorcelainZ(facts.status ?? '').map(e => e.path), ...(facts.ignored ?? '').split('\0')]
+    for (const p of new Set(seen)) {
+      const why = p ? inRepo(p, slugs) : undefined
+      if (why && !hits.some(h => h.named && h.path === p)) hits.push({ path: p, reason: why, unsure: true, named: true })
+    }
+  }
   const remote = plan?.kind === 'revs' ? plan.url : named
   return {
     op,
