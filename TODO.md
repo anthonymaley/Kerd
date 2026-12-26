@@ -6,9 +6,15 @@
 
 | Rank | Task id | Task | Outcome | Status | ETA | Depends on |
 |---|---|---|---|---|---|---|
-| 1 | site-newer-features | [Site: Capabilities section on the "Needs you" status line (0.205.0) and question bubbles with a picker (0.207.0)](TODO.md) | Draft shown to him before any push; his yes 2026-12-12 | queued | <1 sitting | — |
+| 1 | site-newer-features | [Site: Capabilities section on the "Needs you" status line (0.205.0) and question bubbles with a picker (0.207.0)](notes:homepage-redesign/work.md) | Drafted 2026-12-25; published only on a yes from Anthony | blocked (yes from Anthony) | ~10 min after the yes | — |
 
-Updated: 2026-12-25T18:15:39-05:00
+Updated: 2026-12-25T22:05:56-05:00
+
+### Asks
+
+| Ask id | Question | Default | Why | Blocks | Kind | Asked | Answer where |
+|---|---|---|---|---|---|---|---|
+| site-section-go | [Publish the new website section on how Kerd says it needs you?](notes:homepage-redesign/work.md) | Hold: the draft stays on this computer and the site stays as it is | It changes the public website, so it is yours to decide | site-newer-features | operation | 2026-12-25T22:05:56-05:00 | this window |
 
 - **You: updates after 0.214.0 (2026-12-25).** Restart open Claude sessions to load it. Update Kerd in your Codex (last known 0.188.1). Run `claude auth login` in a real terminal tab before 28 December.
 
@@ -19,7 +25,7 @@ Updated: 2026-12-25T18:15:39-05:00
 - **For a stranger, new behaviour that is Anthony's to decide (not asked yet, for Cosplay's daily list):** ask before the first Codex job in each project, as Gemini already does; an address for reporting a security fault; whether the README stays mostly release history. `notes:stranger-ready/work.md`.
 - **For a stranger, small and ours (2026-12-25, not started):** (1) a person's own "Who decides" section should win over Kerd's rule to end turns on questions and pickers. (2) `docs/state-contract.md` and `skills/kivna/SKILL.md` name the owner's own notes folder. (3) `invited.md` says to contact the owner by first name. (4) `ship` on a branch the remote lacks refuses existing work folders. (5) The guard misses one case: a `git pull` whose new version stops ignoring `.env`, then add and push in the same line. (6) `ship --plugin` updates Kerd on this computer but not overtone, so a guard fix wasn't installed until a second command (seen 2026-12-25).
 - **Runs without Anthony, still unseen:** a restart while a job is working, a whole night, Linux workers. The 24 December run went from 19:26 to 23:06, one job an hour, with one planned stop and resume. `notes:evening-run/work.md`.
-- **You: clear up after the all-models build (his go; nothing deleted).** The copies `~/development/product/Kerd-am-*` and `Kerd-all-models`, the job and run copies under `~/.cache/kerd/jobs` and `~/.cache/kerd/runs`, and the local `kerd-job/*`, `kerd-run/*` and `concert/all-models*` branches. Everything kept from them is on `main`. Since 2026-12-25 also the folders `Kerd-evening`, `Kerd-stranger`, `Kerd-notes` and `Kerd-usage`. Since the 0.214.0 release also `Kerd-guard`, `Kerd-guard-fix`, `Kerd-takedown` and `~/.local/state/kerd-guard-try`.
+- **You: clear up after the all-models build (his go; nothing deleted).** The copies `~/development/product/Kerd-am-*` and `Kerd-all-models`, the job and run copies under `~/.cache/kerd/jobs` and `~/.cache/kerd/runs`, and the local `kerd-job/*`, `kerd-run/*` and `concert/all-models*` branches. What was wanted from them is on `main`. Checked 2026-12-25: all 24 job copies hold unsaved changes; for 18 everything also exists in Git, 6 hold versions of files that exist nowhere else. Since 2026-12-25 also the folders `Kerd-evening`, `Kerd-stranger`, `Kerd-notes` and `Kerd-usage`. Since the 0.214.0 release also `Kerd-guard`, `Kerd-guard-fix`, `Kerd-takedown` and `~/.local/state/kerd-guard-try`.
 - **When he uses the Claude reset:** compare the capacity readings before and after, and whether the reset date moves.
 - **SAM/Intersect: `pack` and `apply` (proposed, after the spec).** `pack`: the records as JSON from `prepare`, no guide text, no questions (their test: Switch In 540k-898k tokens vs ~120k for a plain read; their own pack ~3k). `apply`: validates structured changes (rows, session account, position) and writes files with no commit and no questions; Intersect's single writer queue calls it. Covers needs 1, 2, 4, 6. Needs 3 (tmux), 4's attribution line and 5 (read grants) are Intersect's own (SAM agreed). Nothing built.
 - **You: design talk with Euan on "one brain" (his to set up).** Euan's calls 4 and 5: the Conductor writes into a linked Kerd chief of staff as the same brain, and Intersect's built-in files are handed over when someone links one. Kerd has no model for that today (its chief of staff is a separate session reading each project's tables). Nobody builds it before you and Euan agree a design. Euan's notes: Intersect's `docs/work/conductor-cos/design.md`.
