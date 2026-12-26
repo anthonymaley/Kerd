@@ -112,7 +112,7 @@ Beside it (proposed): the small stranger fixes, with `ship` updating overtone as
 **Pickup reading set** (2026-12-25 evening): this file complete; `kivna/sessions/2026-12-25.md` (newest log, Sitting 2); `notes:outside-the-repo.md`; `TODO.md` `## Now`. Deeper: `notes:guard-lasting-choice/work.md`, `notes:stranger-ready/work.md`, `docs/watch.md`, `docs/context-archive/index.md`, `docs/decisions.md`, `docs/backlog-archive.md`.
 
 
-**Notes commit:** `f8183809c60813673236cd1df80471864443b346` (pass as `--notes-commit`; vault repo root `~/eolas`, notes under `vault/`). The notes repo also holds apple-music's unsaved notes (not Kerd's); Kerd's notes were saved by name. Kerd's boundary check covers only `vault/kerd/work`. `vault/kerd/sources/` (15 MB, the private copy for the clean-up) is on the Mac Studio only.
+**Notes commit:** `0713564e7d7723870a992be95703e300d41d2b72` (pass as `--notes-commit`; vault repo root `~/eolas`, notes under `vault/`). The notes repo also holds apple-music's unsaved notes (not Kerd's); Kerd's notes were saved by name. Kerd's boundary check covers only `vault/kerd/work`. `vault/kerd/sources/` (15 MB, the private copy for the clean-up) is on the Mac Studio only.
 
 **Measured** 2026-12-25 evening: 39,194 bytes, about 9,799 tokens (estimate, before this line), over the 8,000 target: TODO Now holds the proposal rows, kept whole as open work. Carried findings are all in the set. `read_args`:
 
