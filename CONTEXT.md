@@ -8,9 +8,9 @@ Kerd — a Claude Code plugin of eight workflow skills: switch (session handoff 
 
 Older positions, selections and pickup sections: `docs/context-archive/index.md` (moved verbatim 2026-11-26; read the entry when this file lacks something an open item needs).
 
-**Newest (2026-12-25 evening): Kerd 0.214.0 is out: the guard asks less.** It stays quiet while saving on this computer unless it is sure a private file goes in, sees one beside a program it doesn't know, or recognises a push or something named for publishing. Replayed over 33 commands the old guard really refused: 6 still ask (0.213.0: 32). It also refuses a private notes folder that is a copy of the project. The clean-up of the public project is done too. `notes:guard-lasting-choice/work.md`, `notes:stranger-ready/work.md`.
+**Newest (2026-12-26): the website says how Kerd tells you it needs you, and a person's own rules now win (built, not released).** The new Capabilities section is live (main 0c4270b9). On this computer only, on `concert/newcomer-fixes` (`../Kerd-newcomer`): a person's own written rules about who decides, and how they want to be asked, win over Kerd's question rules; the guide pages no longer name the owner; and the release step updates overtone too. Codex said Release for both saves. Not done: the full test suite, and any real session with such rules. `notes:stranger-ready/work.md`, `notes:homepage-redesign/work.md`.
 
-Phase: 0.214.0 shipped; the public clean-up is done; next is the weekly review of real use.
+Phase: the newcomer fixes are built and wait for a release; next is the weekly review of real use.
 
 Codex users install with `codex plugin marketplace add anthonymaley/Kerd --ref codex` and `codex plugin add kerd@kerd-core`; update with `codex plugin marketplace upgrade kerd-core && codex plugin add kerd@kerd-core` (a running thread picks it up next turn). The branch is built by `tools/codex_release.py` (`--publish` appends, never force).
 
@@ -28,7 +28,7 @@ Codex users install with `codex plugin marketplace add anthonymaley/Kerd --ref c
 
 **Site:** the orchestra look, live since 2026-10-12 (https://kerd-six.vercel.app/site/index.html): homepage hall plan, Capabilities, Examples, Docs; no version in the footer; every push deploys through Vercel's GitHub integration (one deploy arrived ~40 min late, 2026-10-14). Sketchbook `notes:homepage-redesign/work.md`.
 
-**Until Saturday 2026-12-26 17:00** the work is Kerd's release quality for a stranger, without waiting for Anthony (their words through Cosplay, 2026-12-24 about 23:02 and 23:10, in `notes:evening-run/work.md`). It covers no deletion, spending or new product behaviour. The last summary went to Cosplay 2026-12-25 about 18:16; send another by Saturday 15:00 only if something changes.
+**The "until Saturday 2026-12-26 17:00" authority has ended** (release quality without waiting for Anthony; `notes:evening-run/work.md`). New work needs their choice again.
 
 **Rulings that govern the next work** (one line each; quotes and cases in `docs/decisions.md`, except the 2026-09-23 read-only-reads ruling and the 2026-11-26 no-deletion ruling, which have no case there yet):
 - Claude decides whatever can be undone (a bigger choice: two other models check first) and lists it under Decided for you; only spending, going live or public, contacting anyone outside, deleting for good and changing what a product is, looks or does reach Anthony, as one list a day through Cosplay, three at most; no answer is never a yes (2026-12-24 22:57, "Who decides" in `~/.claude/CLAUDE.md`).
@@ -91,32 +91,29 @@ Still governing from 2026-09-18: rehearsal is organic and the concert executes t
 
 **His to delete:** the sealed `/private/tmp/e-*` eval folders from 2026-12-22 and 23, and 72 sealed `/private/tmp/e-*` eval folders from 2026-10-07 (`~/.cache/kerd-eval/gitbin` kept).
 
-**Selected continuation (2026-12-25 evening; proposed, not agreed): Kerd's weekly review.**
+**Selected continuation (2026-12-26; proposed, not agreed): Kerd's weekly review.**
 Read how Kerd was really used since the last one (2026-11-13), as `/kerd:conductor` describes it, and bring Anthony one proposal for what to fix next. Stops at the proposal: nothing built, pushed or released. Pending question: none. Why: six weeks and several releases have passed without a look at real use, and the guard's constant questions were only found because Anthony said so.
-Beside it (proposed): the small stranger fixes, with `ship` updating overtone as well (TODO Now); nothing else in the Queue can be built now. The website section on the newer features is drafted and waits for Anthony's yes to publish, asked through Cosplay (`notes:homepage-redesign/work.md`).
-**Their hands:** restart open Claude sessions to load 0.214.0 (not those with waiting jobs tonight); `claude auth login` before 28 December; update Kerd in their Codex (last known 0.188.1); pass the records-format link to Euan; rule on the guard-refusal and records-push rows in TODO Now.
+Beside it (proposed): (1) release the newcomer fixes as the next version, which needs Anthony's go; before it, the full tests on a slot from weefish, a version and release note, and one real session with a "one list a day" rule. (2) Anthony's ruling on a refused guard command (TODO Now): it stopped a publish for five minutes again on 2026-12-26.
+**Their hands:** `claude auth login` before 28 December; restart open Claude sessions to load 0.214.0; update Kerd in their Codex (last known 0.188.1); pass the records-format link to Euan; rule on the guard-refusal and records-push rows in TODO Now.
 
-
-**Branch:** `main` (0.214.0). On the Mac Studio only: `concert/site-needs-you` 0edb8158 (`../Kerd-site`, the website draft, unmerged); `concert/guard-lasting-choice` 5325a466 (the fuller guard, unmerged, kept). Merged and kept until Anthony says they can go: `concert/guard-local-quiet` (`../Kerd-guard-fix`), `concert/guard-asks-less` (`../Kerd-guard`), `concert/take-down` (`../Kerd-takedown`), `concert/evening-fixes`, `concert/stranger-ready`, `concert/notes-folder-check`, `concert/usage-test`. The public `plugin` branch is generated by `ship`; never commit to it by hand.
+**Branch:** `main` (0.214.0 plus the website section). On the Mac Studio only, never pushed: `concert/newcomer-fixes` 4b93a2f5 (`../Kerd-newcomer`, for the next version); `concert/guard-lasting-choice` 5325a466 (the fuller guard, unmerged, kept). Finished and kept until Anthony says they can go: `concert/site-needs-you` (`../Kerd-site`, its content is on main as one commit), `concert/guard-local-quiet` (`../Kerd-guard-fix`), `concert/guard-asks-less` (`../Kerd-guard`), `concert/take-down` (`../Kerd-takedown`), `concert/evening-fixes`, `concert/stranger-ready`, `concert/notes-folder-check`, `concert/usage-test`. The public `plugin` branch is generated by `ship`; never commit to it by hand.
 
 ## Decided for you
 
-- When the guard can't fully read a save, it now lets it through unless a private file is in sight. For the stricter guard back, say "ask whenever unsure".
-- One old gap stays in 0.214.0: after some file renames, a plain "save everything" can take in `.env` unasked. Closing it brought new needless questions. Say "close the rename gap" to put it first.
-- overtone was updated here along with Kerd, because the guard lives in it and the release step had missed it. To go back, say "put overtone 0.10.1 back".
-- 19 leftover test folders from a stopped test run were removed; they held only test data, so there is nothing to restore.
-- The website draft departs from the site's design guide in three small ways, because two match the rest of that page and drawing the example as text keeps it readable on a phone. To change it, say "follow the design guide exactly".
+- A project's own file can ask Kerd for more care, but can't give the yes for a push, release, deletion or spending, because someone else may have written it. To change it, say "trust project files too".
+- Three of Kerd's guide files got a little more room, because the new rule must load before any question. To undo it, say "keep the old limits" and other text is cut instead.
+- A decision sent to a person's own list can still show as a short reminder in the status line. To change it, say "hide those too".
+- Two sentences on the website were made more exact after the first yes to publish; both were in place before the second yes. To change them, say what they should read.
 
 ## For Kerd's next pickup (you can ignore this)
 
-**Pickup reading set** (2026-12-25 evening): this file complete; `kivna/sessions/2026-12-25.md` (newest log, Sitting 2); `notes:outside-the-repo.md`; `TODO.md` `## Now`. Deeper: `notes:guard-lasting-choice/work.md`, `notes:stranger-ready/work.md`, `docs/watch.md`, `docs/context-archive/index.md`, `docs/decisions.md`, `docs/backlog-archive.md`.
+**Pickup reading set** (2026-12-26): this file complete; `kivna/sessions/2026-12-26.md` (newest log); `notes:outside-the-repo.md`; `TODO.md` `## Now`. Deeper: `notes:stranger-ready/work.md`, `notes:homepage-redesign/work.md`, `docs/watch.md`, `docs/context-archive/index.md`, `docs/decisions.md`, `docs/backlog-archive.md`.
 
+**Notes commit:** `968277ba1219191411ce490cf95ed2738e9318f7` (pass as `--notes-commit`; vault repo root `~/eolas`, notes under `vault/`). The notes repo also holds apple-music's unsaved notes (not Kerd's); Kerd's notes were saved by name. Kerd's boundary check covers only `vault/kerd/work`. `vault/kerd/sources/` (15 MB, the private copy for the clean-up) is on the Mac Studio only.
 
-**Notes commit:** `0713564e7d7723870a992be95703e300d41d2b72` (pass as `--notes-commit`; vault repo root `~/eolas`, notes under `vault/`). The notes repo also holds apple-music's unsaved notes (not Kerd's); Kerd's notes were saved by name. Kerd's boundary check covers only `vault/kerd/work`. `vault/kerd/sources/` (15 MB, the private copy for the clean-up) is on the Mac Studio only.
-
-**Measured** 2026-12-25 evening: 39,194 bytes, about 9,799 tokens (estimate, before this line), over the 8,000 target: TODO Now holds the proposal rows, kept whole as open work. Carried findings are all in the set. `read_args`:
+**Measured** 2026-12-26: 36,329 bytes, about 9,083 tokens (estimate, before this line), over the 8,000 target: TODO Now holds the proposal rows, kept whole as open work. Carried findings are all in the set. `read_args`:
 
 ```
-["--record", "CONTEXT.md", "--file", "kivna/sessions/2026-12-25.md",
+["--record", "CONTEXT.md", "--file", "kivna/sessions/2026-12-26.md",
  "--file", "notes:outside-the-repo.md", "--section", "TODO.md", "## Now"]
 ```
