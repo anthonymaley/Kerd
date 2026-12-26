@@ -109,11 +109,54 @@
 .seatpic--tuner { --lit-tuner: var(--accent); }
 .seatpic--librarian { --lit-librarian: var(--accent); }
 
+/* --------------------------------------------------- when it needs you */
+
+/* Not a seat: how a question reaches you. The right side is a drawing of one
+   session window, in type and hairlines; the bubble is the one accent. */
+
+.asks__say { grid-column: 1 / span 5; }
+.asks__say .prose { margin-top: var(--s5); }
+.asks__say .seat__by a { margin-left: 0; }
+.asks__show { grid-column: 7 / span 6; }
+
+.session {
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  font-size: var(--t-small);
+  line-height: 1.55;
+}
+.session strong { font-weight: 600; }
+.session__mark {
+  display: inline-block;
+  width: 1.15em; height: 1.15em; margin-right: 0.45em; vertical-align: -0.22em;
+  fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linejoin: round;
+}
+.session__ask { padding: var(--s6) var(--s5); }
+.session__pick { list-style: none; counter-reset: pick; margin: 0; padding: 0 var(--s5) var(--s6); }
+.session__pick li {
+  counter-increment: pick;
+  position: relative;
+  padding: var(--s3) 0 var(--s3) var(--s7);
+  border-top: 1px solid var(--rule);
+}
+.session__pick li::before { content: counter(pick) "."; position: absolute; left: var(--s5); }
+.session__pick .session__free::before { content: none; }
+.session__pick .session__on::after { content: "\203A"; position: absolute; left: var(--s1); top: calc(var(--s3) - 0.12em); font-size: 1.25em; line-height: 1.24; font-weight: 600; }
+.session__pick strong { font-weight: 400; }
+.session__pick .session__on strong { font-weight: 600; }
+.session__pick span { display: block; color: var(--ink-soft); }
+.session__line {
+  padding: var(--s3) var(--s5);
+  border-top: 1px solid var(--rule);
+  font-family: var(--face-mono);
+  font-size: var(--t-micro);
+}
+
 /* ------------------------------------------------------------ narrow */
 
 @media (max-width: 1200px) {
-  .seats-intro__say, .seats-intro__show, .seat__who, .seat__what { grid-column: 1 / span 12; }
-  .seats-intro__show { max-width: 46rem; }
+  .seats-intro__say, .seats-intro__show, .seat__who, .seat__what, .asks__say, .asks__show { grid-column: 1 / span 12; }
+  .seats-intro__show, .asks__show { max-width: 46rem; }
   .seat__who {
     position: static;
     display: grid;
