@@ -77,9 +77,9 @@ say what conflicts.
 
 ## Every turn
 
-- **Carry on, or stop for a reason.** Take the next step the authority already covers, in this
+- **Carry on, or stop for a reason.** Take the next step the authority covers, in this
   turn; the end of a document, a stage or a step is not a reason to stop. Otherwise end on the
-  one question that is really the person's, or on a named wait; never on a suggestion. If the work
+  one question that is really the person's, or on a named wait; never on a suggestion. If work
   can't be done here, name the exact limit and save an honest handoff. After a partner's reply,
   tell the person what it said, what it changes and what comes next (an arrival notice needs no
   answer).
@@ -100,8 +100,8 @@ say what conflicts.
   the background either. Leave files a local run is using alone, or do conflicting work in a
   separate worktree. Short checks stay inline.
 - **Asked where things stand:** answer from the sketchbook and the real files: stage, what is
-  happening, what is open, what is next. Keep what was reported apart from what was checked.
-  Never commit, push or publish just to answer; saving and resuming need none of that, nor a CI
+  happening, open and next. Keep what was reported apart from what was checked.
+  Never commit, push or publish just to answer; saving and resuming need none of that or a CI
   result.
 - **Chief of staff:** only when this sitting's Switch In reported one on (never on a cold start or a
   hand pickup), keep its `### Queue` table at five moments (adds, starts, finishes, slips or
@@ -112,7 +112,7 @@ say what conflicts.
   release, install or live change. Nor for a merge, a deletion, spending or anything sent. Exit 3
   means it was switched off: say so once and stop.
   Otherwise none of this exists.
-- **Rolling a concert:** past 50% of the declared window with nothing outstanding, roll at the
+- **Rolling, Claude only:** past half the window or Kerd's “starts fresh past” figure, nothing pending, roll at the
   batch boundary yourself with `/kerd:switch roll`. Never ask the person to roll.
 
 ### The shape of every report
@@ -141,7 +141,7 @@ they must say enough alone, or be rewritten.
 
 ## Open one file when
 
-Each row opens one file, in full, at that moment and not before. Don't reopen one you still
+Each row opens one file, in full, at that moment, not before. Don't reopen one you
 have. When several apply at once, open them all; at a go, the concert's branch exists before the
 first helper starts.
 
@@ -152,7 +152,7 @@ first helper starts.
 | The go is given, or a concert is picked up again, after a roll included | [execution.md](references/execution.md) (the concert) |
 | Reviews need planning, or a helper's brief asks for findings; you are about to make a protected change yourself (create, rename or delete project files, touch a binary, linked or ignored one, or edit in bulk or by pattern; the sketchbook and its papers don't count), or just did; a result or a review has come back, or was waived; a job or a step failed; or staging, a commit, push, merge or release is next | [review.md](references/review.md) (before you rely on it) |
 | The agreed result is in place, or a requested change to delivered work is made. Open it before the last report: finished work ends in `/kerd:switch out`, run by you, unasked | [finish.md](references/finish.md) |
-| About to draw | [showing.md](references/showing.md) |
+| About to draw, or to propose or explain at length | [showing.md](references/showing.md) |
 | A question the rules above don't settle: steps the person must do, several questions at once, a scheduled check, the status line | [questions.md](references/questions.md) |
 | Large or unclear work, once the start guide's questions are not enough | [understanding.md](references/understanding.md) |
 | A helper from another provider or through a command-line tool, first-time setup, or a host that forces or limits models | [model-jobs.md](references/model-jobs.md) |
