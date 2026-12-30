@@ -561,6 +561,24 @@ class ChatRollTests(unittest.TestCase):
         self.assertEqual(tmux_roll.env_restriction({"ANTHROPIC_BASE_URL": "a"}, {}), ["ANTHROPIC_BASE_URL"])
         self.assertEqual(tmux_roll.env_restriction({"CLAUDE_PID": "1", "PATH": "x"}, {"CLAUDE_EFFORT": "low"}), [])
 
+    def test_a_compaction_switch_the_restart_would_lose_refuses(self):
+        for name in ("DISABLE_COMPACT", "DISABLE_AUTO_COMPACT"):
+            with self.subTest(name=name):
+                self.assertEqual(tmux_roll.env_restriction({name: "1"}, {}), [name])
+                self.assertEqual(tmux_roll.env_restriction({name: "1"}, {name: "1"}), [])
+                self.assertNotEqual(tmux_roll.env_digest({name: "1"}), tmux_roll.env_digest({}))
+
+    def test_what_claude_code_adds_for_its_own_commands_never_refuses(self):
+        # every CLAUDE name a 2.1.358 session gave its commands, none of them in tmux's environment
+        added = dict.fromkeys(("CLAUDECODE", "CLAUDE_EFFORT", "CLAUDE_PID", "CLAUDE_CODE_CHILD_NOTES_DIR",
+                               "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH",
+                               "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
+                               "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ID",
+                               "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS"), "x")
+        self.assertEqual(tmux_roll.env_restriction(added, {}), [])
+        self.assertEqual(tmux_roll.env_digest(added), tmux_roll.env_digest({}))
+        self.assertEqual(tmux_roll.env_restriction({**added, "CLAUDE_CODE_NEW": "1"}, {}), ["CLAUDE_CODE_NEW"])
+
     def test_target_env_applies_session_over_global_with_removals(self):
         out = {"display": "work\n", "-g": "CLAUDE_CONFIG_DIR=/g\nANTHROPIC_X=1\n", "-t": "-ANTHROPIC_X\nCLAUDE_CONFIG_DIR=/s\n",
                "-h": ""}
@@ -579,6 +597,25 @@ class ChatRollTests(unittest.TestCase):
                     return Result(0, "CLAUDE_CONFIG_DIR=/elsewhere\n")
                 return super().__call__(argv, **kw)
         tmux = Drifted()
+        self.assertEqual(self.relaunch(tmux), "refused")
+        self.assertNotIn("respawn-pane", [w for c in tmux.calls for w in c])
+
+    def test_the_command_a_person_runs_keeps_the_compaction_switches(self):
+        self.assertEqual(tmux_roll.kept_switches({"DISABLE_AUTO_COMPACT": "1", "HOME": "/x"}), "DISABLE_AUTO_COMPACT=1 ")
+        self.assertEqual(tmux_roll.kept_switches({"HOME": "/x"}), "")
+        self.assertEqual(tmux_roll.kept_switches({"DISABLE_COMPACT": "1", "DISABLE_AUTO_COMPACT": "1",
+                                                  "CLAUDE_CONFIG_DIR": "/my profiles/work"}),
+                         "CLAUDE_CONFIG_DIR='/my profiles/work' DISABLE_AUTO_COMPACT=1 DISABLE_COMPACT=1 ")
+        self.assertIn('print(f"  {kept_switches(os.environ)}{fresh_command(data)}")',
+                      Path(tmux_roll.__file__).read_text(encoding="utf-8"))
+
+    def test_relaunch_refuses_a_note_an_older_kerd_saved(self):
+        self.save()
+        path = self.chat.marker if hasattr(self.chat, "marker") else next(self.root.rglob("chat.json"))
+        data = json.loads(path.read_text())
+        data["env_digest"] = data.pop("env_check")
+        path.write_text(json.dumps(data))
+        tmux = FakeTmux()
         self.assertEqual(self.relaunch(tmux), "refused")
         self.assertNotIn("respawn-pane", [w for c in tmux.calls for w in c])
 

@@ -45,9 +45,21 @@ class ChatRollWordingTests(unittest.TestCase):
         guide = read("skills/switch/references/to-roll.md")
         self.assertIn("never a figure in a partner's or worker's reply, a pasted report, a quote or an example", guide)
         self.assertIn("A model or session change in this session voids it", guide)
-        self.assertIn("after a change no figure counts until the session restarts", guide)
+        self.assertIn("after a change no figure of overtone's counts until the session restarts; Kerd's own line counts again", guide)
         self.assertIn("A figure whose source or currency is unknown does not count.", guide)
         self.assertIn("checks neither the window nor the crossing; that judgment is this session's", guide)
+
+    def test_the_fresh_start_comes_before_compaction(self):
+        guide = read("skills/switch/references/to-roll.md")
+        self.assertIn("or the “starts fresh past” figure in Kerd's own `Context:` line when it shows one, "
+                      "whichever comes first", guide)
+        self.assertIn("With neither a declared window nor that figure, it does not roll", guide)
+        self.assertIn("only the newest such line counts, so one with no figure withdraws an earlier figure", guide)
+        self.assertIn("past half the window or Kerd's “starts fresh past” figure", read("skills/conductor/SKILL.md"))
+        self.assertIn("the “starts fresh past” figure in Kerd's `Context:` line, whichever comes first",
+                      read("skills/conductor/references/execution.md"))
+        if (ROOT / "hooks").is_dir():          # the Codex package carries no Claude hook
+            self.assertIn("Conductor starts fresh past", read("hooks/context-reading.sh"))
 
     def test_no_window_refusal_is_said_to_the_person(self):
         self.assertIn("says so once, to the person in the chat (a sketchbook entry alone does not count",

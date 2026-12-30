@@ -57,7 +57,8 @@ The AI starts building before either of you knows what "done" means. With Kerd
 you rehearse: work it through turn by turn, still delivering as you go, while
 Kerd keeps a sketchbook, a running note of what is settled, one per piece of
 work, and draws pictures you can agree to. Ask "where are we?" at any point and
-it answers from that sketchbook.
+it answers from that sketchbook. Before a longer proposal or a drawing it is told
+to work out the point first: who is reading, and what they should take away.
 
 ![Rehearsal: turn by turn, a sketchbook of what is settled, pictures to agree](https://raw.githubusercontent.com/anthonymaley/Kerd/main/docs/pictures/rehearsal.svg)
 
@@ -496,9 +497,21 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.214.0)
+## What's New (v0.215.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.215.0
+
+**Kerd aims to start a fresh session before Claude Code would summarize a long Conductor chat.**
+
+- **Why.** On current models with a 1M window, Claude Code replaces a long chat with a summary at about 367,000 tokens unless you change the setting. Kerd's own fresh start, which works from your saved notes, came at half the window, about 500,000, so the summary came first. A size you saved for one model version may not carry over to the next, so an update can bring this back.
+- **The fresh start comes earlier when it has to.** Kerd estimates that point from the settings on your computer. A Claude Conductor chat in tmux then aims to move to a fresh session at 80% of it, about 293,000 by default, or at half the window if that comes first. If auto-compact is off or the settings are unreadable when Kerd next reports the chat's size, that report gives no estimate and clears any earlier one. Until a report gives a new estimate, the half-window rule applies only if Claude Code has reported the window size. As before, some chats can't be restarted this way, such as one opened with `--resume`; Kerd says why. On Claude Code 2.1.358, Kerd also refused a restart because it took two settings that Claude Code adds by itself for the person's own. That is fixed.
+- **A restart keeps compaction off.** If you turned it off only for one launch, with `DISABLE_AUTO_COMPACT` or `DISABLE_COMPACT`, Kerd won't restart that chat in tmux into a session without it, and says so. Outside tmux, the command it gives you to run carries the setting.
+
+It has limits. Kerd can't see a size given with `--autocompact` when Claude Code was started, or one an organization sends from its server. It moves only between pieces of work, so one very long piece can still be summarized first. Chats outside Conductor are not moved. To turn the summaries off yourself: `/config`, then Auto-compact.
+
+**Kerd finds the point before a long proposal or a drawing.** Before a drawing, or a longer proposal or explanation in a Conductor session, Kerd is told to read one short page first: who is reading, the one sentence they should take away, and the shape of story that carries it. For a problem, that means putting what should happen beside what does, looking for where it first goes wrong, and saying plainly when the cause is not known. Small answers skip it, and Kerd's own rules for decisions, reports and drawings still come first. In a small trial, three proposals with one run each, Anthony preferred the version written with this page in two and saw no real difference in the third. The page has been edited since.
 
 ### v0.214.0
 

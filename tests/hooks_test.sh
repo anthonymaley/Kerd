@@ -445,6 +445,152 @@ test_context_reading_large_event_still_reads() {
   pass
 }
 
+# --- compaction point ---------------------------------------------------------
+
+compaction_run() {  # $1 = sandbox home, $2 = model, $3 = mode; the settings are already in place
+  printf '{"type":"assistant","message":{"model":"%s","usage":{"input_tokens":%s}}}\n' "$2" "${6:-120500}" >"$1/t.jsonl"
+  printf '{"session_id":"%s","transcript_path":"%s","cwd":"%s/project"}' "${5:-c$RANDOM$RANDOM}" "$1/t.jsonl" "$1" \
+    | env -u CLAUDE_CONFIG_DIR -u CLAUDE_PROJECT_DIR -u DISABLE_COMPACT -u DISABLE_AUTO_COMPACT \
+        -u CLAUDE_CODE_AUTO_COMPACT_WINDOW -u CLAUDE_AUTOCOMPACT_PCT_OVERRIDE -u CLAUDE_CODE_DISABLE_1M_CONTEXT \
+        HOME="$1" TMPDIR="$1/tmp" ${4:+"$4"} bash "$HOOKS/context-reading.sh" "$3" 2>/dev/null
+}
+
+compaction_home() {  # $1 = user settings JSON; echoes a sandbox home
+  local h; h=$(mktemp -d); mkdir -p "$h/.claude" "$h/tmp" "$h/project/.claude"
+  printf '%s' "$1" >"$h/.claude/settings.json"; echo "$h"
+}
+
+test_compaction_default_and_saved_sizes() {
+  TNAME="context-reading: the fresh start sits below the default and a saved compaction point"
+  local h o; h=$(compaction_home '{}')
+  o=$(compaction_run "$h" claude-opus-5-6 prompt)
+  assert_contains "$o" "compacts this chat at about 367,000: Conductor starts fresh past 293,000." || return
+  o=$(compaction_run "$h" 'claude-opus-5-6[1m]' tool)
+  assert_contains "$o" "past 293,000." || return
+  printf '{"autoCompactWindow":1000000,"modelSettings":{"claude-opus-5-6":{"autoCompactWindow":200000}}}' >"$h/.claude/settings.json"
+  o=$(compaction_run "$h" claude-opus-5-6 prompt)
+  assert_contains "$o" "about 167,000: Conductor starts fresh past 133,000." || return
+  o=$(compaction_run "$h" claude-opus-5-6 prompt CLAUDE_CODE_AUTO_COMPACT_WINDOW=300k)
+  assert_contains "$o" "about 267,000" || return
+  o=$(compaction_run "$h" claude-opus-5-6 prompt CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=50)
+  assert_contains "$o" "about 100,000" || return
+  printf '{"autoCompactWindow":1000000}' >"$h/.claude/settings.json"
+  o=$(compaction_run "$h" claude-opus-5-6 prompt CLAUDE_CODE_DISABLE_1M_CONTEXT=1)
+  assert_contains "$o" "about 167,000" || return
+  printf '{}' >"$h/.claude/settings.json"
+  o=$(compaction_run "$h" claude-opus-5-6 prompt CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=50)
+  assert_contains "$o" "about 500,000" || return
+  rm -rf "$h"; pass
+}
+
+test_compaction_no_figure_when_off_large_or_unknown() {
+  TNAME="context-reading: no compaction figure when off, at 1M, unreadable or an unknown model"
+  local h o s i w; h=$(compaction_home '{}')
+  for s in '{"autoCompactEnabled":false}' '{"modelSettings":{"claude-opus-5-6":{"autoCompactWindow":1000000}}}' '{broken'; do
+    printf '%s' "$s" >"$h/.claude/settings.json"
+    o=$(compaction_run "$h" claude-opus-5-6 prompt)
+    assert_contains "$o" "Context: 120,500 tokens" || return
+    case "$o" in *compacts*) fail "figure shown for $s: $o"; return;; esac
+  done
+  printf '{}' >"$h/.claude/settings.json"
+  for s in "claude-opus-4-20250514 X=1" "claude-opus-5-6 DISABLE_AUTO_COMPACT=1"; do
+    o=$(compaction_run "$h" "${s% *}" prompt "${s#* }")
+    assert_contains "$o" "Context: 120,500 tokens" || return
+    case "$o" in *compacts*) fail "figure shown for $s: $o"; return;; esac
+  done
+  for s in fifo huge unreachable dangling above; do    # held up or guessed: neither; the token reading still comes
+    rm -rf "$h/project/.claude"; mkdir "$h/project/.claude"
+    case "$s" in
+      fifo) mkfifo "$h/project/.claude/settings.json" ;;
+      huge) { printf '{"x":"'; head -c 1100000 /dev/zero | tr '\0' 'x'; printf '"}'; } >"$h/project/.claude/settings.json" ;;
+      dangling) ln -s "$h/gone.json" "$h/project/.claude/settings.json" ;;
+      above) rmdir "$h/project/.claude"; ln -s "$h/gone" "$h/project/.claude" ;;
+      unreachable) rmdir "$h/project/.claude"; : >"$h/project/.claude" ;;
+    esac
+    compaction_run "$h" claude-opus-5-6 prompt >"$h/out" & i=$!
+    ( sleep 10; kill "$i" 2>/dev/null ) >/dev/null 2>&1 & w=$!
+    wait "$i" 2>/dev/null; kill "$w" 2>/dev/null; o=$(cat "$h/out")
+    assert_contains "$o" "Context: 120,500 tokens" || return
+    case "$o" in *compacts*) fail "figure shown for $s: $o"; return;; esac
+  done
+  rm -rf "$h/project/.claude"; mkdir "$h/linked"; ln -s "$h/linked" "$h/project/.claude"
+  o=$(compaction_run "$h" claude-opus-5-6 prompt)     # a linked folder with no files in it sets nothing
+  assert_contains "$o" "starts fresh past 293,000" || return
+  ln -s "$h/gone" "$h/away"                           # broken two folders above the file
+  o=$(compaction_run "$h" claude-opus-5-6 prompt "CLAUDE_CONFIG_DIR=$h/away/profile/x")
+  assert_contains "$o" "Context: 120,500 tokens" || return
+  case "$o" in *compacts*) fail "figure shown for a broken link higher up: $o"; return;; esac
+  rm "$h/project/.claude"; mkdir "$h/project/.claude"
+  printf '{"autoCompactEnabled":false}' >"$h/project/.claude/settings.local.json"
+  o=$(compaction_run "$h" claude-opus-5-6 prompt)
+  case "$o" in *compacts*) fail "project setting ignored: $o"; return;; esac
+  rm -rf "$h"; pass
+}
+
+compaction_age() {  # $1 = home, $2 = session: its last look and report were 90 seconds ago, never 5 minutes
+  local f="$1/tmp/kerd-context/$2" b d then; read -r _ b _ d <"$f"; then=$(($(date +%s) - 90))
+  printf '%s %s %s %s\n' "$then" "$b" "$then" "$d" >"$f"
+}
+
+test_compaction_crossing_is_reported_once_at_the_next_look() {
+  TNAME="context-reading: passing the fresh-start figure is said at the next look, once"
+  local h o i; h=$(compaction_home '{}')
+  compaction_run "$h" claude-opus-5-6 tool X=1 cross 290000 >/dev/null; compaction_age "$h" cross
+  o=$(compaction_run "$h" claude-opus-5-6 tool X=1 cross 310000)
+  assert_contains "$o" "Context: 310,000 tokens" || return
+  compaction_age "$h" cross; o=$(compaction_run "$h" claude-opus-5-6 tool X=1 cross 312000)
+  assert_empty "$o" "second look past the same figure" || return
+  for i in '{broken' '{"autoCompactWindow":"bad"}'; do
+    printf '%s' "$i" >"$h/.claude/settings.json"; compaction_age "$h" cross
+    compaction_run "$h" claude-opus-5-6 tool X=1 cross 313000 >/dev/null
+    printf '{}' >"$h/.claude/settings.json"; compaction_age "$h" cross
+    o=$(compaction_run "$h" claude-opus-5-6 tool X=1 cross 314000)
+    assert_empty "$o" "the same crossing after an unknown look ($i)" || return
+  done
+  printf '{broken' >"$h/.claude/settings.json"; compaction_age "$h" cross
+  compaction_run "$h" claude-opus-5-6 tool X=1 cross 280000 >/dev/null
+  printf '{}' >"$h/.claude/settings.json"; compaction_age "$h" cross
+  o=$(compaction_run "$h" claude-opus-5-6 tool X=1 cross 311000)
+  assert_contains "$o" "Context: 311,000 tokens" || return
+  rm -rf "$h"; pass
+}
+
+test_compaction_figure_that_no_longer_holds_is_withdrawn() {
+  TNAME="context-reading: a figure already given is replaced or withdrawn at the next look, once"
+  local h o s at; h=$(compaction_home '{}')
+  for at in 290000 310000; do       # given before the chat reached it, and after
+    for s in '{"autoCompactEnabled":false}|' '{"autoCompactWindow":800000}|starts fresh past 613,000'; do
+      printf '{}' >"$h/.claude/settings.json"; rm -f "$h/tmp/kerd-context/gone"
+      o=$(compaction_run "$h" claude-opus-5-6 tool X=1 gone "$at")
+      assert_contains "$o" "starts fresh past 293,000" || return
+      printf '%s' "${s%%|*}" >"$h/.claude/settings.json"; compaction_age "$h" gone
+      o=$(compaction_run "$h" claude-opus-5-6 tool X=1 gone 311000)
+      assert_contains "$o" "Context: 311,000 tokens" || return
+      assert_contains "$o" "${s#*|}" || return
+      case "$o" in *293,000*) fail "old figure repeated from $at for $s: $o"; return;; esac
+      compaction_age "$h" gone; o=$(compaction_run "$h" claude-opus-5-6 tool X=1 gone 312000)
+      assert_empty "$o" "second look after the figure went (from $at, $s)" || return
+    done
+  done
+  printf '{}' >"$h/.claude/settings.json"; rm -f "$h/tmp/kerd-context/gone"     # a lower point, reached later
+  compaction_run "$h" claude-opus-5-6 tool X=1 gone 190000 >/dev/null
+  printf '{"autoCompactWindow":300000}' >"$h/.claude/settings.json"; compaction_age "$h" gone
+  o=$(compaction_run "$h" claude-opus-5-6 tool X=1 gone 200000); assert_empty "$o" "below both figures" || return
+  compaction_age "$h" gone; o=$(compaction_run "$h" claude-opus-5-6 tool X=1 gone 215000)
+  assert_contains "$o" "starts fresh past 213,000" || return
+  rm -rf "$h"; pass
+}
+
+test_compaction_turned_on_past_the_figure_is_reported() {
+  TNAME="context-reading: a chat already past the figure hears it when compaction is turned on"
+  local h o; h=$(compaction_home '{"autoCompactEnabled":false}')
+  compaction_run "$h" claude-opus-5-6 tool X=1 late 310000 >/dev/null; compaction_age "$h" late
+  printf '{}' >"$h/.claude/settings.json"
+  o=$(compaction_run "$h" claude-opus-5-6 tool X=1 late 320000)
+  assert_contains "$o" "starts fresh past 293,000" || return
+  rm -rf "$h"; pass
+}
+
 # --- runner ------------------------------------------------------------------
 
 printf '\nKerd hooks test harness\n=======================\n'

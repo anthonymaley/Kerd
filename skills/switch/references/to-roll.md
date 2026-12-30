@@ -232,15 +232,22 @@ boundary or after a delivery job returns, and only when this session owns
 nothing outstanding: no unreturned agent, background shell, monitor, partner
 request or question to the person. Unknown counts as outstanding. The trigger is
 the context reading passing **50% of the host-declared window** of the running
-model. A window Claude Code itself reports to this session counts as declared: the
+model, or the “starts fresh past” figure in Kerd's own `Context:` line when it shows one,
+whichever comes first. Claude Code's auto-compact can replace the chat with a summary before half the
+window; that figure is 80% of the point where it would. The line is added by Kerd's hook from the
+settings on this computer, and counts without a declared window; only the newest such line
+counts, so one with no figure withdraws an earlier figure and the window rule stands alone. It can't see a size given when Claude Code was launched or sent by an organization's
+server, and it is read between batches, so a very long batch can still be compacted first.
+A window Claude Code itself reports to this session counts as declared: the
 system prompt's, or the `ctx <used>/<window>` figure the overtone mod adds to this
 session's own prompts from Claude Code's reading (for example `ctx 118k/1M`). Only
 those host-added lines count, never a figure in a partner's or worker's reply, a pasted
 report, a quote or an example. A model or session change in this session voids it:
 overtone's line can repeat the previous model's window from its cache, so after a
-change no figure counts until the session restarts. Never guess a window from the
+change no figure of overtone's counts until the session restarts; Kerd's own line counts again from the
+first one after the new model's first reply. Never guess a window from the
 model's name. A figure whose source or currency is unknown does not count. `tmux_roll.py` records the `--threshold-tokens` it is given and checks
-neither the window nor the crossing; that judgment is this session's. With no declared window, it does not roll and says so once, to the person in the
+neither the window nor the crossing; that judgment is this session's. With neither a declared window nor that figure, it does not roll and says so once, to the person in the
 chat (a sketchbook entry alone does not count as saying it).
 
 1. **Rolling Out.** Write the sketchbook's position and exact next action, last,
@@ -281,8 +288,9 @@ chat (a sketchbook entry alone does not count as saying it).
    never as gone.
    Pass no shell variables in the command: Claude's permission check stops
    `$TMUX_PANE` even when tmux is allowed (trial, 2026-09-24).
-   Outside tmux it prints that same command; the person closes the old session
-   and runs it.
+   Outside tmux it prints that command for the person, who closes the old session and
+   runs it exactly as printed: when this session was started with `CLAUDE_CONFIG_DIR`,
+   `DISABLE_COMPACT` or `DISABLE_AUTO_COMPACT`, the printed command starts with them.
 3. **Rolling In.** `/kerd:switch roll in` runs
    `tmux_roll.py --project "$project" in --model "<this session's model ID>"`.
    The bracketed context suffix (`[1m]`) is optional here: `claude-opus-5-5` and

@@ -115,7 +115,8 @@ person.
 
 ## Roll and long builds
 
-**This chat, between batches.** Past 50% of the declared window with nothing outstanding, roll at the batch
+**This chat, between batches** (a Claude chat only). Past 50% of the declared window or the “starts fresh past” figure in Kerd's
+`Context:` line, whichever comes first (Claude Code would compact soon after the second), with nothing outstanding, roll at the batch
 boundary yourself with `/kerd:switch roll` ([the chat
 roll](../../switch/references/to-roll.md#roll-the-conductor-chat-tmux)): it saves, restarts this tmux pane
 and picks up. Outside tmux, show the one line it prints. A roll with no progress since the last (same commit,

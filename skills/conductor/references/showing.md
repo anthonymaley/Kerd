@@ -1,7 +1,14 @@
 # Showing the work
 
-Read when you are about to draw. The rule for when a drawing is due is in each skill's SKILL.md;
-this is how to make one that helps.
+Read when you are about to draw, or to propose or explain something substantial. The rule for when a
+drawing is due is in each skill's SKILL.md; this is how to make one that helps.
+
+**Find the point first.** Read [telling it so it lands](../../visuals/references/telling.md) before you
+write or draw, whether or not there will be a picture: who is reading, the one sentence they should take
+away, and the story that carries it. A small answer or an ordinary next step needs none of this.
+
+**The rest of this guide is for a drawing.** When none is due under this or the start guide, stop here: read no pattern and open no
+drawing tool.
 
 ## Visuals belong throughout
 

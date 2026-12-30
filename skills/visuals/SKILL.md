@@ -20,6 +20,9 @@ onboarding or diagram approval schema is required.
 
 ## Draw the relationship the person needs to understand
 
+Before drawing, read [telling it so it lands](references/telling.md): it finds the
+point and the story, and the picture carries them.
+
 Use during understanding as well as design, delivery and final review. An early
 before/after view, audience map or scope boundary can clarify a question before
 the full direction exists. Label partial/proposed content; do not infer missing

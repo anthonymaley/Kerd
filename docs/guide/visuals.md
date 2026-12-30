@@ -60,6 +60,12 @@ and the picture travels without them. Each state looks different in more than on
 today in a solid outline, what is proposed dashed, and the change the view is about on plain
 paper with a solid, heavier accent border.
 
+Before a drawing, or a longer proposal or explanation in a Conductor session, Kerd is
+told to find the point first: who is reading, the one sentence they should take away,
+and the shape of story that carries it. For a problem, that means putting what should
+happen beside what does, looking for where it first goes wrong, and saying plainly when
+the cause is not known.
+
 ## A short exchange
 
 The test every view has to pass is worth quoting, because it explains why the
@@ -75,8 +81,8 @@ Content decides which test applies, not the title. If removing the code referenc
 leaves the picture unreadable, it was drawn at the wrong level and gets drawn
 again.
 
-So a proposal in a Conductor session does not come back as a wall of prose with an
-offer to draw something if you want it. It comes back as the summary, the saved
+So a proposal with connected parts, or a before and after, does not come back as a wall
+of prose with an offer to draw something if you want it. It comes back as the summary, the saved
 view, and one question about the actual decision.
 
 ## A different look: the Intersect theme
