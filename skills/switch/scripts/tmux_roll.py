@@ -43,7 +43,9 @@ MODEL_ID = re.compile(r"^[A-Za-z0-9._:\[\]-]+$")
 PER_PROCESS = {"CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT",
                "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_SESSION_ID",
                "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_SSE_PORT",
-               "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN"}
+               "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
+               # Seen on 2.1.358 (2026-12-30): absent when Claude starts, added for the commands it runs.
+               "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS"}
 PACKAGE = Path(__file__).resolve().parents[3]
 
 
@@ -175,8 +177,13 @@ def launch_restriction(command):
     return None
 
 
+# Claude Code settings without its prefix: a restart that lost one would come back with compaction on.
+UNPREFIXED = {"DISABLE_COMPACT", "DISABLE_AUTO_COMPACT"}
+
+
 def relevant(env):
-    return {k: v for k, v in env.items() if k.startswith(("CLAUDE", "ANTHROPIC")) and k not in PER_PROCESS}
+    return {k: v for k, v in env.items()
+            if (k.startswith(("CLAUDE", "ANTHROPIC")) or k in UNPREFIXED) and k not in PER_PROCESS}
 
 
 def env_restriction(session_env, target_env):
@@ -260,6 +267,11 @@ def fresh_command(data):
         parts += ["--effort", shlex.quote(data["effort"])]
     parts += ["--permission-mode", shlex.quote(data["permission_mode"]), "--", shlex.quote("/kerd:switch roll in")]
     return " ".join(parts)
+
+
+def kept_switches(env):
+    """This launch's settings folder and compaction switches, to put before a command the person runs."""
+    return "".join(f"{k}={shlex.quote(env[k])} " for k in ("CLAUDE_CONFIG_DIR", *sorted(UNPREFIXED)) if env.get(k))
 
 
 def descends_from(pid, ancestor, parent=parent_of, depth=10):
@@ -417,7 +429,7 @@ class Chat:
                 "tmux_socket": env["TMUX"].split(",")[0] if in_tmux else None,
                 "model": model.strip(), "effort": effort, "permission_mode": reading["mode"],
                 "mode_file": mode_file(session, env),
-                "env_digest": env_digest(env),
+                "env_check": env_digest(env),     # "env_digest" until 0.214.0, without the compaction switches
                 "threshold_tokens": threshold_tokens, "chain": chain,
                 "created_at": now, "state": "saved", "relaunch": "pending" if in_tmux else "manual",
             }
@@ -449,7 +461,9 @@ class Chat:
                     problem = "the pane no longer runs the recorded Claude"
                 else:
                     target = target_env(data["tmux_socket"], data["pane"], run)
-                    if target is None or env_digest(target) != data.get("env_digest"):
+                    if "env_check" not in data:
+                        problem = "an older Kerd saved this note without checking the compaction switches"
+                    elif target is None or env_digest(target) != data["env_check"]:
                         problem = "the environment tmux would give the pane no longer matches"
             if not problem:
                 fresh = mode_reading(data.get("mode_file")) if data.get("mode_file") else None
@@ -600,7 +614,7 @@ def main(argv=None):
                             tmux_env=target_env(socket, pane) if socket and pane else None)
             if data["relaunch"] == "manual":
                 print("Saved. This terminal is not tmux, so it cannot restart itself. Close this session, then run:")
-                print(f"  {fresh_command(data)}")
+                print(f"  {kept_switches(os.environ)}{fresh_command(data)}")
                 return 0
             started = start_relaunch(chat.project, data)
             if started.returncode != 0:
