@@ -61,7 +61,8 @@ half-built work while the concert runs. Rehearsal and small work stay where they
 how much room is left in the context window. It either carries on with the next
 batch or rolls at the batch boundary: Switch Out, a fresh session, Switch In, and
 the next batch starts from the sketchbook and the score under the same agreement,
-which is not re-made.
+which is not re-made. A chat that gets too full moves without waiting for the batch to
+end: see [no chat should fill up](switch.md#how-it-goes).
 
 **The goal check** ends it. The goals and checks you set during rehearsal, written
 into the score, decide when the work is over. Before the loop closes, Conductor

@@ -119,7 +119,10 @@ person.
 `Context:` line, whichever comes first (Claude Code would compact soon after the second), with nothing outstanding, roll at the batch
 boundary yourself with `/kerd:switch roll` ([the chat
 roll](../../switch/references/to-roll.md#roll-the-conductor-chat-tmux)): it saves, restarts this tmux pane
-and picks up. Outside tmux, show the one line it prints. A roll with no progress since the last (same commit,
+and picks up. Outside tmux, show the one line it prints. When that line says “MOVE NOW” (past 70% of the
+window), roll at once, pending or not: first write every running job and how to check or restart it, every
+unanswered message and every open question, word for word, into the sketchbook. Kerd's hook refuses other
+work from there on; never work around it. A roll with no progress since the last (same commit,
 same sketchbook) is refused, and a fourth roll in a row stops for the person.
 
 **A build that must run unattended** is written as [a plan that runs without the person](unattended-plan.md)

@@ -181,7 +181,7 @@ Kerd's own branches are different: [a push can send those](#github-and-your-git-
 | `.git/kerd-agent/`, `.git/cross-llm/` | Pairings, and the full text of requests and replies |
 | `.git/roll/` | The saved place of a chat moving into a fresh session, and the records of long runs |
 | `.git/kerd/`, `.git/kerd-conductor/` | Your open question for the status line, and notes on what had changed when a piece of work began |
-| `kerd-context` in your temporary folder | Small files with a session's size, its permission mode and the time |
+| `kerd-context` in your temporary folder | Small files with a session's size, its size limit and model, its permission mode and the time |
 
 Each linked copy of a project also has a Git folder of its own, with its own `cross-llm`,
 `kerd-agent` and `roll`.

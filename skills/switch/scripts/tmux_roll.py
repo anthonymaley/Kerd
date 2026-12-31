@@ -24,6 +24,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -186,6 +187,22 @@ def relevant(env):
             if (k.startswith(("CLAUDE", "ANTHROPIC")) or k in UNPREFIXED) and k not in PER_PROCESS}
 
 
+def started_with(pid, run=subprocess.run, proc="/proc"):
+    """The NAMES of the environment settings this Claude process was started with, or None when they
+    cannot be read. Claude Code adds settings of its own for the commands it runs, and new versions add
+    new ones; a restart makes those afresh, so only what was there at the start can be lost. Values are
+    never kept. A value that happens to contain ` NAME=` adds a name, which can only refuse a roll."""
+    if not pid:
+        return None
+    try:
+        raw = (Path(proc) / str(pid) / "environ").read_bytes()
+        names = {part.split(b"=", 1)[0].decode("utf-8", "replace") for part in raw.split(b"\0") if b"=" in part}
+    except OSError:
+        done = run(["ps", "-Eww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, errors="replace")
+        names = set(re.findall(r"(?<=\s)([A-Za-z_][A-Za-z0-9_]*)=", done.stdout)) if done.returncode == 0 else set()
+    return names if "PATH" in names else None      # no PATH: the environment was not shown
+
+
 def env_restriction(session_env, target_env):
     """Claude or Anthropic settings that differ, in either direction, between this session and
     the environment the restarted pane would get. Names only, never values."""
@@ -262,7 +279,7 @@ class Refusal(str):
 
 def fresh_command(data):
     """The one command both routes start: same model, effort and permission mode."""
-    parts = ["claude", "--model", shlex.quote(data["model"])]
+    parts = [shlex.quote(data.get("program") or "claude"), "--model", shlex.quote(data["model"])]
     if data.get("effort"):
         parts += ["--effort", shlex.quote(data["effort"])]
     parts += ["--permission-mode", shlex.quote(data["permission_mode"]), "--", shlex.quote("/kerd:switch roll in")]
@@ -272,6 +289,16 @@ def fresh_command(data):
 def kept_switches(env):
     """This launch's settings folder and compaction switches, to put before a command the person runs."""
     return "".join(f"{k}={shlex.quote(env[k])} " for k in ("CLAUDE_CONFIG_DIR", *sorted(UNPREFIXED)) if env.get(k))
+
+
+def set_by_hand(settings):
+    """Names (never values) this launch had that the printed command does not carry."""
+    return sorted(set(relevant(settings)) - {"CLAUDE_CONFIG_DIR", *UNPREFIXED})
+
+
+def same_model(saved, have):
+    """The saved launch model and the ID the fresh session reports; a family alias (`sonnet`) names any of its models."""
+    return have == saved or (saved in {"opus", "sonnet", "haiku", "fable"} and have.startswith(f"claude-{saved}-"))
 
 
 def descends_from(pid, ancestor, parent=parent_of, depth=10):
@@ -370,9 +397,15 @@ class Chat:
 
     # --- out ---------------------------------------------------------------------------------
     def out(self, handoff_record, next_action, approval, model, threshold_tokens, claude,
-            claude_command, session=None, env=None, now=None, tmux_env=None, reading=None):
-        """claude is the source session's process identity {pid, start}; required everywhere."""
+            claude_command, session=None, env=None, now=None, tmux_env=None, reading=None, started=None):
+        """claude is the source session's process identity {pid, start}; required everywhere.
+        started: the names Claude itself was started with; None (not readable) checks every name."""
         env = os.environ if env is None else env
+        settings = env if started is None else {k: v for k, v in env.items() if k in started}
+        hidden = sorted(k for k in relevant(dict.fromkeys(started or (), "")) if k not in env)
+        if hidden:
+            raise roll.RollError(f"Claude was started with {', '.join(hidden)}, which this command cannot see to compare; "
+                                 "roll by hand (Switch Out, then a fresh session started the same way)")
         now = time.time() if now is None else now
         record = self.record_path(handoff_record)
         for label, value in (("next action", next_action), ("approval boundary", approval), ("model", model)):
@@ -383,6 +416,9 @@ class Chat:
             raise roll.RollError("This session's ID is not available; not rolling")
         if base_model(model) is None:
             raise roll.RollError(f"Unrecognised model ID {model!r}")
+        launched = re.search(r"--model[ =](\S+\[\S+\])", claude_command or "")
+        if launched and "[" not in model:
+            raise roll.RollError(f"This session was started with --model {launched[1]}; pass that, with its suffix")
         if not claude:
             raise roll.RollError("Could not identify this session's Claude process; not rolling")
         restriction = launch_restriction(claude_command or "")
@@ -396,13 +432,18 @@ class Chat:
         if effort is not None and effort not in EFFORTS:
             raise roll.RollError(f"Unrecognised effort {effort!r}; roll by hand")
         in_tmux = bool(env.get("TMUX") and env.get("TMUX_PANE"))
+        program = "claude"
         if in_tmux:
             if tmux_env is None:
                 raise roll.RollError("Could not read the environment tmux would give the pane; not restarting blind")
-            names = env_restriction(env, tmux_env)
+            names = env_restriction(settings, tmux_env)
             if names:
                 raise roll.RollError(f"This session has {', '.join(names)} set, which the restarted pane "
                                      "would not carry; roll by hand (Switch Out, then a fresh session)")
+            if tmux_env.get("PATH") and not shutil.which("claude", path=tmux_env["PATH"]):
+                program = shutil.which("claude", path=env.get("PATH") or "")    # found here, not in the pane: name it in full
+                if not program:
+                    raise roll.RollError("The restarted pane could not find the claude command; roll by hand")
         with self.locked():
             if (self.local / "run.json").exists():
                 raise roll.RollError("A managed Roll record exists here; the chat roll does not take it over")
@@ -427,9 +468,9 @@ class Chat:
                 "from_session": session, "claude": claude,
                 "pane": env.get("TMUX_PANE") if in_tmux else None,
                 "tmux_socket": env["TMUX"].split(",")[0] if in_tmux else None,
-                "model": model.strip(), "effort": effort, "permission_mode": reading["mode"],
+                "model": model.strip(), "program": program, "effort": effort, "set_by_hand": set_by_hand(settings), "permission_mode": reading["mode"],
                 "mode_file": mode_file(session, env),
-                "env_check": env_digest(env),     # "env_digest" until 0.214.0, without the compaction switches
+                "env_check": env_digest(settings),     # "env_digest" until 0.214.0, without the compaction switches
                 "threshold_tokens": threshold_tokens, "chain": chain,
                 "created_at": now, "state": "saved", "relaunch": "pending" if in_tmux else "manual",
             }
@@ -465,6 +506,8 @@ class Chat:
                         problem = "an older Kerd saved this note without checking the compaction switches"
                     elif target is None or env_digest(target) != data["env_check"]:
                         problem = "the environment tmux would give the pane no longer matches"
+                    elif target.get("PATH") and not shutil.which(data.get("program") or "claude", path=target["PATH"]):
+                        problem = "the restarted pane could no longer find the claude command"
             if not problem:
                 fresh = mode_reading(data.get("mode_file")) if data.get("mode_file") else None
                 if not fresh or fresh["at"] <= data["created_at"]:
@@ -479,6 +522,10 @@ class Chat:
             self.write(data)
         shell = shell or os.environ.get("SHELL") or "/bin/zsh"
         fresh = f"{fresh_command(data)}; exec {shlex.quote(shell)} -l"
+        late = self.checkpoint_problem(data, time.time() if now is None else now)   # a job may have written meanwhile
+        if late:
+            self.update(roll_id, relaunch=f"refused: {late}")
+            return "refused"
         done = run([*tmux, "respawn-pane", "-k", "-t", data["pane"], "-c", data["project"], fresh],
                    capture_output=True, text=True)
         if done.returncode != 0:
@@ -552,7 +599,7 @@ class Chat:
         if have is None:
             return Refusal(f"Unrecognised model ID {model!r}; run roll in again with the ID this session was launched with",
                            consumes_note=False)
-        if have != saved:
+        if not same_model(saved, have):
             return Refusal(f"This session runs {model}, the roll was saved on {data.get('model')}", consumes_note=False)
         return None
 
@@ -611,9 +658,12 @@ def main(argv=None):
             pane = os.environ.get("TMUX_PANE")
             data = chat.out(args.handoff_record, args.next_action, args.approval, args.model,
                             args.threshold_tokens, identity(pid), command_of(pid) if pid else "",
-                            tmux_env=target_env(socket, pane) if socket and pane else None)
+                            tmux_env=target_env(socket, pane) if socket and pane else None,
+                            started=started_with(pid))
             if data["relaunch"] == "manual":
                 print("Saved. This terminal is not tmux, so it cannot restart itself. Close this session, then run:")
+                if data["set_by_hand"]:
+                    print(f"  (first set {', '.join(data['set_by_hand'])} as you did for this session; the line doesn't carry them)")
                 print(f"  {kept_switches(os.environ)}{fresh_command(data)}")
                 return 0
             started = start_relaunch(chat.project, data)

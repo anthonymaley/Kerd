@@ -414,6 +414,129 @@ test_context_reading_mode_survives_overlapping_hooks() {
   pass
 }
 
+make_limit_project() { local d; d=$(make_kerd_repo); mkdir -p "$d/kivna/sessions"; echo log >"$d/kivna/sessions/2026-01-01.md"; echo "$d"; }
+
+# The size limit and what to do about it. $1 tokens, $2 mode, $3 extra event fields; uses $LT (TMPDIR) and $LP (project).
+limit_event() {
+  local t="$LT/transcript.jsonl"
+  printf '{"type":"assistant","message":{"model":"claude-opus-5-6","usage":{"input_tokens":%s}}}\n' "$1" >"$t"
+  printf '{"session_id":"L1","transcript_path":"%s","cwd":"%s"%s}' "$t" "$LP" "$3" \
+    | env -u CLAUDE_PROJECT_DIR -u KERD_CONTEXT_WINDOW TMPDIR="$LT" HOME="$LT" DISABLE_AUTO_COMPACT="${LC-1}" \
+      bash "$HOOKS/context-reading.sh" "$2" 2>&1
+}
+LW=',"model":"claude-opus-5-6","context_window":{"context_window_size":1000000}'
+
+test_context_limit_tells_a_chat_to_move() {
+  TNAME="context-limit: silent below half, told past half, told at once past 70%"
+  local LT LP a b c d; LT=$(mktemp -d); LP=$(make_limit_project)
+  a=$(limit_event 490000 tool "$LW")
+  printf '%s' "$(date +%s) 490000 0 0 1000000 claude-opus-5-6" >"$LT/kerd-context/L1"
+  b=$(limit_event 501000 tool "$LW")
+  c=$(limit_event 600000 prompt "")
+  printf '%s' "$(date +%s) 699000 0 0 1000000 claude-opus-5-6" >"$LT/kerd-context/L1"
+  d=$(limit_event 701000 tool "$LW")
+  rm -rf "$LT" "$LP"
+  case "$a" in *MOVE*) fail "told below half: $a"; return ;; esac
+  assert_contains "$b" "TIME TO MOVE" || return
+  assert_contains "$c" "TIME TO MOVE" || return
+  assert_contains "$d" "MOVE NOW" || return
+  pass
+}
+
+test_context_limit_past_the_last_point_only_saving_goes_through() {
+  TNAME="context-limit: past 70% saving, messages and the move go through, other work does not"
+  local LT LP out; LT=$(mktemp -d); LP=$(make_limit_project)
+  cat >"$LT/try.py" <<'PY'
+import json, os, subprocess, sys
+hook, project, tmp = sys.argv[1:]
+log = os.path.join(tmp, "t.jsonl")
+env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_PROJECT_DIR", "KERD_CONTEXT_WINDOW")}
+env.update(TMPDIR=tmp, HOME=tmp, DISABLE_AUTO_COMPACT="1")
+S = "/x/kerd/skills/switch/scripts/"
+through = [("Read", {}), ("Edit", {}), ("Write", {}), ("SendMessage", {}), ("AskUserQuestion", {}), ("TaskStop", {}),
+           ("Skill", {"skill": "kerd:switch"})] + [("Bash", {"command": c}) for c in (
+    "git -C /p add CONTEXT.md && git -C /p commit -m 'start the run; npm test later'",
+    "git commit -m \"$(cat <<'EOF'\nPlace saved: don't run npm test\nEOF\n)\"",
+    "cd /p && LANG=C git status | head -5", "git commit -m x -- CONTEXT.md 2>&1 | tail -3",
+    "python3 /x/kerd/skills/agent/scripts/agent.py --project /p handoff --alias run --record w.md", "tail -20 /tmp/out.log; date",
+    f"python3 {S}tmux_roll.py --project /p out --handoff-record CONTEXT.md --next-action 'run the tests'",
+    f"python3 {S}handoff.py --project /p boundary", "python3 /x/kerd/skills/agent/scripts/agent.py --project /p ask --to a")]
+refused = [("Agent", {}), ("Task", {}), ("Workflow", {}), ("WebFetch", {}), ("Monitor", {}), ("mcp__mail__search", {}),
+           ("Skill", {"skill": "simplify"}), ("Bash", {"command": "git status", "run_in_background": True})] + [
+    ("Bash", {"command": c}) for c in ("npm test", "git status && npm test", "ls | xargs rm", "python3 run.py", "swift build",
+    "python3 /x/kerd/skills/agent/scripts/agent.py --project /p start --kind worker", "python3 -c 'print(1)'",
+    "python3 /x/kerd/skills/conductor/scripts/jobs.py start x", "bash /x/kerd/skills/switch/scripts/roll.py")]
+def ask(tool, given, tokens=701000, **more):
+    with open(log, "w") as f:
+        f.write(json.dumps({"type": "assistant", "message": {"model": "claude-opus-5-6", "usage": {"input_tokens": tokens}}}) + "\n")
+    event = {"session_id": "L1", "transcript_path": log, "cwd": project, "model": "claude-opus-5-6", "tool_name": tool,
+             "tool_input": given, "context_window": {"context_window_size": 1000000}, **more}
+    said = subprocess.run(["bash", hook, "gate"], input=json.dumps(event), capture_output=True, text=True, env=env).stdout
+    return bool(said) and json.loads(said)["hookSpecificOutput"]["permissionDecision"] == "deny"
+bad = [f"refused {c}" for c in through if ask(*c)] + [f"let through {c}" for c in refused if not ask(*c)]
+bad += ["refused below the point"] * ask("Agent", {}, 699000) + ["refused a helper's own call"] * ask("Agent", {}, agent_id="x")
+print("\n".join(bad) or "as meant")
+PY
+  out=$(python3 "$LT/try.py" "$HOOKS/context-reading.sh" "$LP" "$LT" 2>&1)
+  rm -rf "$LT" "$LP"
+  [ "$out" = "as meant" ] || { fail "$out"; return; }
+  pass
+}
+
+test_context_limit_fast_growth_and_a_work_file_alone() {
+  TNAME="context-limit: growth within a minute is said; a work.md alone makes no Kerd project"
+  local LT LP a; LT=$(mktemp -d); LP=$(make_kerd_repo); mkdir -p "$LT/kerd-context" "$LP/docs/work/x"
+  echo "# Team log" >"$LP/docs/work/x/work.md"
+  a=$(limit_event 720000 gate "$LW,\"tool_name\":\"Agent\"")
+  assert_empty "$a" "a project with only a work.md" || return
+  mkdir -p "$LP/kivna/sessions"; echo log >"$LP/kivna/sessions/2026-01-01.md"
+  printf '%s' "$(($(date +%s) - 6)) 490000 $(($(date +%s) - 6)) 0 1000000 claude-opus-5-6" >"$LT/kerd-context/L1"
+  a=$(limit_event 720000 tool "$LW")
+  rm -rf "$LT" "$LP"
+  assert_contains "$a" "MOVE NOW" || return
+  pass
+}
+
+test_context_limit_a_smaller_limit_is_said_at_once() {
+  TNAME="context-limit: a model with a smaller limit is told at its first tool call"
+  local LT LP a; LT=$(mktemp -d); LP=$(make_limit_project); mkdir -p "$LT/kerd-context"
+  printf '%s' "$(date +%s) 170000 $(date +%s) 0 1000000 claude-opus-5-6" >"$LT/kerd-context/L1"
+  a=$(limit_event 170000 tool ',"model":"claude-opus-5-6","context_window":{"context_window_size":200000}')
+  rm -rf "$LT" "$LP"
+  assert_contains "$a" "MOVE NOW" || return
+  pass
+}
+
+test_context_limit_quiet_when_a_fact_is_missing() {
+  TNAME="context-limit: no limit reported, another model's limit, or no Kerd records -> nothing told or refused"
+  local LT LP a b c d; LT=$(mktemp -d); LP=$(make_limit_project)
+  a=$(limit_event 900000 gate ',"tool_name":"Agent"')
+  b=$(limit_event 900000 prompt "")
+  mkdir -p "$LT/kerd-context"; printf '0 0 0 0 1000000 claude-haiku-5-5' >"$LT/kerd-context/L1"
+  c=$(limit_event 900000 prompt "")
+  rm -rf "$LP"; LP=$(mktemp -d); echo "not Kerd's" >"$LP/CONTEXT.md"; mkdir -p "$LP/kivna/sessions"
+  d=$(limit_event 900000 gate "$LW,\"tool_name\":\"Agent\"")
+  rm -rf "$LT" "$LP"
+  assert_empty "$a" "answer a" || return
+  assert_contains "$b" "Context: 900,000" || return
+  case "$b$c" in *MOVE*) fail "told without this model's limit: $b $c"; return ;; esac
+  assert_empty "$d" "answer d" || return
+  pass
+}
+
+test_context_limit_comes_before_compaction() {
+  TNAME="context-limit: with auto-compact on at 367k both points come before it"
+  local LT LP LC="" a b c; LT=$(mktemp -d); LP=$(make_limit_project)
+  a=$(limit_event 300000 prompt ""); limit_event 100000 tool "$LW" >/dev/null
+  b=$(limit_event 300000 prompt "")
+  c=$(limit_event 335000 gate "$LW,\"tool_name\":\"Agent\"")
+  rm -rf "$LT" "$LP"
+  case "$a" in *MOVE*) fail "told before a limit is known: $a"; return ;; esac
+  assert_contains "$b" "TIME TO MOVE" || return
+  assert_contains "$c" '"permissionDecision": "deny"' || return
+  pass
+}
+
 test_context_reading_silent_on_bad_input() {
   TNAME="context-reading: garbage, missing transcript or subagent -> silent"
   local o1 o2 o3

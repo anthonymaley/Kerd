@@ -59,7 +59,18 @@ You rarely run it yourself: when a Claude Conductor chat in tmux passes half its
 between batches, or by Kerd's estimate nears the point where Claude Code would replace it
 with a summary, and it can be restarted safely, it saves its place and tmux restarts its pane into a fresh
 `claude`, which picks up the next step. Outside tmux it saves and shows you the
-one line to run.
+line to run, and names any setting to set first.
+
+**No chat should fill up.** In a project that has a Kerd session log or a
+`kivna/vault.json` (a new one has a log after its first Switch Out), Kerd tells every
+Claude chat, not only Conductor's, to save and move to a fresh session once a reading
+shows it past half of the size limit Claude Code reports. Past 70% it lets through only saving,
+messages, questions to you and the move, so you can't finish other work in that chat: it
+goes on in the fresh one. Both points come earlier when Claude Code would summarize the
+chat first. What is still running is written down, and jobs that run inside the chat stop
+with it. It is a safety net: an unusual command can slip past it, and when Kerd can't
+read the size or the limit it does nothing. A session already open gets this only after
+you quit Claude and start it again; `/clear` keeps the version it loaded.
 
 Underneath, In restores the project pointer, the active list (`TODO.md`'s
 `## Now` by convention, child sections included), the work records that list
