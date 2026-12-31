@@ -579,6 +579,79 @@ class ChatRollTests(unittest.TestCase):
         self.assertEqual(tmux_roll.env_digest(added), tmux_roll.env_digest({}))
         self.assertEqual(tmux_roll.env_restriction({**added, "CLAUDE_CODE_NEW": "1"}, {}), ["CLAUDE_CODE_NEW"])
 
+    def test_a_setting_claude_code_added_later_does_not_stop_the_roll(self):
+        # Cosplay, 2026-12-31: Remote Control's CLAUDE_CODE_BRIDGE_SESSION_ID refused the roll.
+        later = {**ENV, "CLAUDE_CODE_BRIDGE_SESSION_ID": "b"}
+        with self.assertRaises(roll.RollError):                 # start settings unreadable: refuse, as before
+            self.save(env=later)
+        with self.assertRaises(roll.RollError):                 # Claude was started with it: a restart loses it
+            self.save(env=later, started={"PATH", "CLAUDE_CODE_BRIDGE_SESSION_ID"})
+        data = self.save(env=later, started={"PATH"})
+        self.assertEqual(data["env_check"], tmux_roll.env_digest({}))
+
+    def test_the_pane_gets_a_claude_it_can_find(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "claude").write_text("#!/bin/sh\n")
+            (Path(folder) / "claude").chmod(0o755)
+            data = self.save(env={**ENV, "PATH": folder}, tmux_env={"PATH": "/nonexistent"})
+            self.assertTrue(tmux_roll.fresh_command(data).startswith(f"{folder}/claude --model"))
+            self.chat.cancel()
+            with self.assertRaisesRegex(roll.RollError, "could not find the claude command"):
+                self.save(env={**ENV, "PATH": "/nonexistent"}, tmux_env={"PATH": "/nonexistent"})
+
+    def test_a_pane_that_lost_claude_after_the_save_is_not_restarted(self):
+        self.save()
+        real = tmux_roll.target_env
+        tmux_roll.target_env = lambda *a, **k: {"PATH": "/nonexistent"}
+        try:
+            self.assertEqual(self.relaunch(FakeTmux()), "refused")
+        finally:
+            tmux_roll.target_env = real
+        self.assertIn("no longer find", json.loads(self.chat.marker.read_text())["relaunch"])
+
+    def test_the_printed_line_names_what_it_does_not_carry(self):
+        self.assertEqual(tmux_roll.set_by_hand({"ANTHROPIC_BASE_URL": "u", "CLAUDE_CONFIG_DIR": "/c", "CLAUDE_PID": "1"}),
+                         ["ANTHROPIC_BASE_URL"])
+
+    def test_a_family_alias_matches_its_models_only(self):
+        self.assertTrue(tmux_roll.same_model("sonnet", "claude-sonnet-5-6"))
+        self.assertFalse(tmux_roll.same_model("sonnet", "claude-opus-5-6"))
+        self.assertFalse(tmux_roll.same_model("claude-sonnet-5-5", "claude-sonnet-5-6"))
+
+    def test_a_start_setting_the_command_cannot_see_refuses(self):
+        with self.assertRaisesRegex(roll.RollError, "CLAUDE_CONFIG_DIR, which this command cannot see"):
+            self.save(started={"PATH", "CLAUDE_CONFIG_DIR", "CLAUDE_PID"})
+
+    def test_the_launch_flag_suffix_must_be_passed_on(self):
+        with self.assertRaisesRegex(roll.RollError, "with its suffix"):
+            self.chat.out(self.record, "n", "a", "claude-opus-5-5", 1, CLAUDE, "claude --model claude-opus-5-5[1m]",
+                          env=ENV, now=T0, tmux_env={}, reading={"mode": "plan", "at": T0})
+
+    def test_a_record_written_after_the_last_check_stops_the_restart(self):
+        self.save()
+        self.hook_reads()
+        calls = []
+        checks = iter([None, "The sketchbook changed since the roll was saved"])
+        self.chat.checkpoint_problem = lambda data, now: next(checks)
+        tmux = FakeTmux()
+        self.assertEqual(self.relaunch(lambda argv, **kw: (calls.append(argv), tmux(argv, **kw))[1]), "refused")
+        self.assertFalse([c for c in calls if "respawn-pane" in c])
+
+    def test_only_settings_claude_was_started_with_can_be_lost(self):
+        class Done:
+            returncode = 0
+            stdout = "claude --model x TERM=y CLAUDE_CONFIG_DIR=/a b PATH=/bin TMUX_PANE=%1\n"
+        names = tmux_roll.started_with(7, run=lambda *a, **k: Done, proc="/nonexistent")
+        self.assertIn("CLAUDE_CONFIG_DIR", names)
+        self.assertNotIn("CLAUDE_CODE_BRIDGE_SESSION_ID", names)
+        Done.stdout = "claude --model x\n"            # the environment was not shown: unknown, never empty
+        self.assertIsNone(tmux_roll.started_with(7, run=lambda *a, **k: Done, proc="/nonexistent"))
+        self.assertIsNone(tmux_roll.started_with(None))
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "7").mkdir()
+            (Path(folder) / "7" / "environ").write_bytes(b"PATH=/bin\0ANTHROPIC_BASE_URL=a CLAUDE_X=b\0")
+            self.assertEqual(tmux_roll.started_with(7, proc=folder), {"PATH", "ANTHROPIC_BASE_URL"})
+
     def test_target_env_applies_session_over_global_with_removals(self):
         out = {"display": "work\n", "-g": "CLAUDE_CONFIG_DIR=/g\nANTHROPIC_X=1\n", "-t": "-ANTHROPIC_X\nCLAUDE_CONFIG_DIR=/s\n",
                "-h": ""}

@@ -61,6 +61,24 @@ class ChatRollWordingTests(unittest.TestCase):
         if (ROOT / "hooks").is_dir():          # the Codex package carries no Claude hook
             self.assertIn("Conductor starts fresh past", read("hooks/context-reading.sh"))
 
+    def test_any_chat_told_to_move(self):
+        guide = read("skills/switch/references/to-roll.md")
+        for fragment in ("#### Told to move: any Claude chat",
+                         "Outstanding work no longer holds it.",
+                         "how to check or restart it. Then every unanswered message and its sender, every open question word for word, files left unsaved",
+                         "Ask nobody and wait for nothing",
+                         "never look for another way to run the rest.",
+                         "`--handoff-record CONTEXT.md`, the saved next step",
+                         "what `approval_boundary` names is already approved, nothing else is"):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, guide)
+        self.assertIn("at “MOVE NOW”, pending or not", read("skills/conductor/SKILL.md"))
+        self.assertIn("roll at once, pending or not", read("skills/conductor/references/execution.md"))
+        if (ROOT / "hooks").is_dir():
+            hook = read("hooks/context-reading.sh")
+            self.assertIn("TIME TO MOVE", hook)
+            self.assertIn("MOVE NOW", hook)
+
     def test_no_window_refusal_is_said_to_the_person(self):
         self.assertIn("says so once, to the person in the chat (a sketchbook entry alone does not count",
                       read("skills/switch/references/to-roll.md"))
