@@ -110,10 +110,9 @@ say what conflicts.
   `### Asks` table through `cos.py ask` alone, never by hand, with a default, still asking it once
   here. A relayed answer counts only where the signal's `relay` is `decisions`, never for a push,
   release, install or live change. Nor for a merge, a deletion, spending or anything sent. Exit 3
-  means it was switched off: say so once and stop.
-  Otherwise none of this exists.
+  means it is off: say so once and stop.
 - **Rolling, Claude only:** past half the window or Kerd's “starts fresh past” figure, nothing pending, roll at the
-  batch boundary yourself with `/kerd:switch roll`. Never ask the person to roll.
+  batch boundary yourself with `/kerd:switch roll`; at “MOVE NOW”, pending or not. Never ask the person to roll.
 
 ### The shape of every report
 

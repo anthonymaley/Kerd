@@ -7,6 +7,7 @@ Contents:
 - [Roll: fresh window, same authorized build](#roll-fresh-window-same-authorized-build)
   - [Rolling Out and rolling In](#rolling-out-and-rolling-in)
   - [Roll the Conductor chat (tmux)](#roll-the-conductor-chat-tmux)
+    - [Told to move: any Claude chat](#told-to-move-any-claude-chat)
   - [Run the existing managed loop](#run-the-existing-managed-loop)
 - [Observed context routes: Codex and Claude](#observed-context-routes-codex-and-claude)
   - [Recover an inspected failure](#recover-an-inspected-failure)
@@ -227,10 +228,11 @@ person to start the fresh session.
 ### Roll the Conductor chat (tmux)
 
 Conductor, never the person, rolls its own chat. This is for a **Claude**
-Conductor chat only; a Codex chat keeps the managed route. It rolls only at a batch
+chat only; a Codex chat keeps the managed route. It rolls only at a batch
 boundary or after a delivery job returns, and only when this session owns
 nothing outstanding: no unreturned agent, background shell, monitor, partner
-request or question to the person. Unknown counts as outstanding. The trigger is
+request or question to the person. Unknown counts as outstanding. The one exception is
+[the second point](#told-to-move-any-claude-chat). The trigger is
 the context reading passing **50% of the host-declared window** of the running
 model, or the “starts fresh past” figure in Kerd's own `Context:` line when it shows one,
 whichever comes first. Claude Code's auto-compact can replace the chat with a summary before half the
@@ -267,8 +269,8 @@ chat (a sketchbook entry alone does not count as saying it).
    `--effort`, `--permission-mode` and `--dangerously-skip-permissions` (the mode
    is carried either way), so a resumed session (`--resume`, `--continue`), which
    can bring back a custom agent's tool limits, rolls by hand; Claude or Anthropic environment settings
-   (such as `CLAUDE_CONFIG_DIR`) that differ in either direction from what tmux
-   would give the pane; or no permission-mode reading from Kerd's context hook,
+   (such as `CLAUDE_CONFIG_DIR`) Claude was started with that differ in either direction
+   from what tmux would give the pane (ones Claude Code adds later for itself don't count); or no permission-mode reading from Kerd's context hook,
    which records the mode the host reports on every tool call (roll by hand then).
    It records this session's ID, effort, and its Claude process by PID and start
    time, writes the note `roll/chat.json` with its own
@@ -288,8 +290,8 @@ chat (a sketchbook entry alone does not count as saying it).
    never as gone.
    Pass no shell variables in the command: Claude's permission check stops
    `$TMUX_PANE` even when tmux is allowed (trial, 2026-09-24).
-   Outside tmux it prints that command for the person, who closes the old session and
-   runs it exactly as printed: when this session was started with `CLAUDE_CONFIG_DIR`,
+   Outside tmux it prints that command for the person, who closes the old session, sets what
+   the output says to set first, and runs it exactly as printed: when this session was started with `CLAUDE_CONFIG_DIR`,
    `DISABLE_COMPACT` or `DISABLE_AUTO_COMPACT`, the printed command starts with them.
 3. **Rolling In.** `/kerd:switch roll in` runs
    `tmux_roll.py --project "$project" in --model "<this session's model ID>"`.
@@ -307,8 +309,10 @@ chat (a sketchbook entry alone does not count as saying it).
    that cannot be read, since no argument can repair it. A missing session ID refuses before the
    note is touched. A refusal
    stops and says why; it never becomes ordinary In. On a claim, adopt the Claude
-   role, read the sketchbook and score, show the `Rolled:` line and continue the
-   next action under the unchanged approval, with no arrival screen or question.
+   role (not when the record says its handoff was refused: carry on without it and say so), read the
+   sketchbook and score, show the `Rolled:` line and continue the
+   next action under the unchanged approval, with no arrival screen or question
+   (the record `CONTEXT.md` is the exception: [told to move](#told-to-move-any-claude-chat)).
 
 `/kerd:switch roll --cancel` (`tmux_roll.py … cancel`) withdraws an unclaimed
 roll before the restart begins, and says “too late” after. Every abandoned roll
@@ -316,6 +320,52 @@ roll before the restart begins, and says “too late” after. Every abandoned r
 role designation with Agent's `handoff --cancel` before the old session does any
 more work.
 While a chat roll waits, worker Roll and managed Conductor refuse to start.
+
+#### Told to move: any Claude chat
+
+In a project with Kerd's records (a dated session log in `kivna/sessions/`, or `kivna/vault.json`; a new
+project has one after its first Switch Out), Kerd's own `Context:` line tells every Claude chat, Conductor or not,
+when to move, from the size limit Claude Code reports on tool calls (earlier when Claude Code would
+compact the chat before that):
+
+- **“TIME TO MOVE”, past half:** take on nothing new. Finish or park what is running, then move at
+  the next point with nothing outstanding.
+- **“MOVE NOW”, past 70%:** move at once. Outstanding work no longer holds it.
+
+Past the second point Kerd's hook lets through only what saves and moves: reading and editing files, git, Kerd's
+Switch scripts and skills, simple reading commands, messages, and questions to the person. That is Kerd's limit,
+not the person's decision: do what it says, and never look for another way to run the rest. It is a safety net
+that judges a command by the programs it names, so the line still binds where the hook lets something past.
+
+**Moving at “TIME TO MOVE”.** A Conductor chat rolls with its sketchbook, as above. Any other chat runs Switch
+Out in full first; the line is the reason to run it unasked.
+
+**Moving at “MOVE NOW”: the short save.** Ask nobody and wait for nothing, no contributor and no undecided file:
+
+1. Into the record (Conductor's sketchbook; any other chat's `CONTEXT.md`) write where the work stands, the exact
+   next action and what is approved, word for word. Then, for each running agent, background command or monitor:
+   what it was doing, where its output is, and how to check or restart it. Then every unanswered message and its
+   sender, every open question word for word, files left unsaved, and what could not be gathered.
+2. Commit that one file, on this computer: `git -C <its repo> commit -m "<message>" -- <that file>`. For this save
+   that is right in the private notes too, where Out's helper would wait for other unsaved notes; those stay as they
+   are. A push follows the project's agreement and can wait. When Agent's role handoff refuses, say so in the record
+   and roll without it; the fresh session then carries on without the role and says it needs choosing again.
+3. Tell the sessions that wait on this one, once. A contributor that may not write the shared records sends its
+   account to their owner instead of steps 1 and 2, then asks the person to close it.
+4. Stop this session's own agents and background commands (a late write can spoil the pickup), and say in the
+   chat which. Jobs started outside it, such as Kerd's own background workers, carry on: record how to collect them.
+5. Roll. The closing work Switch Out would have done is a next action in the record.
+
+**The roll, for a chat without a sketchbook:** `--handoff-record CONTEXT.md`, the saved next step as
+`--next-action`, and the approval saved for it, or “nothing approved: ordinary arrival”, as `--approval`. When
+`roll in` returns the record `CONTEXT.md`, run [In](in.md) and show the ordinary arrival, its question included;
+what `approval_boundary` names is already approved, nothing else is.
+
+Outside tmux, the roll prints a command: give the person that command, with any line it adds about settings to set
+first, to run after closing this session. Only
+when the roll refuses, stay saved, say why, and ask them to quit Claude, start it again the way they started it,
+with the same options and settings, and run `/kerd:switch in`, naming the record if it is not `CONTEXT.md`.
+`/clear` keeps the Kerd version already loaded.
 
 ### Run the existing managed loop
 
@@ -419,7 +469,7 @@ host input; it does not alone prove Switch-added input meets the pickup budget.
 For a managed Claude build, use `--target claude --context-aware`. This is for
 unattended worker Roll only; an interactive Conductor chat rolls through
 [the tmux chat roll](#roll-the-conductor-chat-tmux), and any other interactive
-session still Switches Out when the person decides. The helper starts one fresh `claude -p` stream-json process per
+session Switches Out when the person decides or Kerd [tells it to move](#told-to-move-any-claude-chat). The helper starts one fresh `claude -p` stream-json process per
 run, with the same file tools and permission flags as the Claude CLI route, and
 never resumes a session. It sends a fixed bootstrap turn first: the `init` that
 follows must show this project, `dontAsk` and exactly the requested tools, and
@@ -479,5 +529,5 @@ The first proof used explicit piece boundaries. A later managed Codex proof
 completed one actual pressure-triggered fresh-worker transition and independent
 artifact review. That does not guarantee no compaction inside a large operation.
 Starting a managed loop from an arbitrary already-open interactive session remains
-unimplemented; replacing the host is implemented only for a Conductor chat in tmux. Do not quietly redefine
+unimplemented; replacing the host is implemented only for a Claude chat in tmux. Do not quietly redefine
 the agreed experience to fit this partial mechanism. Keep those measures open.

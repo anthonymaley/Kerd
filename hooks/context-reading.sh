@@ -1,19 +1,27 @@
 #!/bin/bash
-# Kerd context reading (UserPromptSubmit and PostToolUse)
+# Kerd context reading (UserPromptSubmit, PostToolUse and PreToolUse)
 # Tells the session how many tokens its last request carried, read from its
 # own transcript: the last main-conversation reply's input + cache tokens, the
 # formula Claude Code's status line uses for context usage. It reports a
-# token count: these hook inputs carry no window size, so no capacity or
-# percentage is claimed. When Claude Code's settings say it will compact this
+# token count, and claims no percentage. When Claude Code's settings say it will compact this
 # chat early, the line adds where, and the earlier point at which Conductor
-# starts fresh.
+# starts fresh. In a project with Kerd's records the line also says what to do
+# past two points of the size limit Claude Code reports: half (finish, save, move
+# to a fresh session) and 70% (move now, with what is open written down).
 #   $1 = prompt : each prompt once an earlier main-conversation reply has
 #                 usage to count, plain-text stdout (added to context);
 #                 silent before the first reply of a fresh conversation.
 #   $1 = tool   : after tool calls, at most every 5 minutes or 50,000 tokens,
 #                 as PostToolUse additionalContext; the transcript is read at
-#                 most once a minute.
-# Read-only on the transcript and on Claude Code's settings. Writes one small throttle file per session under $TMPDIR; if it cannot, it stays silent rather than repeat itself. Also
+#                 most once every five seconds: a chat reading large files can pass both
+#                 points within a minute (trial, 2026-12-31).
+#   $1 = gate   : before every tool call: past the second point only saving, messages,
+#                 questions and the move are let through, so a chat always keeps room to
+#                 save. A safety net, not a lock: a command is judged by the programs it
+#                 names. Never refuses a helper's own calls, or anything when a fact is
+#                 missing.
+# KERD_CONTEXT_WINDOW sets a smaller limit, to try this without filling a chat.
+# Read-only on the transcript and on Claude Code's settings. Writes one small file per session under $TMPDIR; if it cannot, it stays silent rather than repeat itself. Also
 # records the event's permission mode beside it (<session>.mode) for the chat roll.
 # Silent on any failure: a hook must go quiet, never crash.
 set -uo pipefail
@@ -24,7 +32,7 @@ command -v python3 >/dev/null 2>&1 || exit 0
 # The hook event arrives on stdin and goes straight to Python on stdin: a large
 # tool event must never pass through the environment or an argument list.
 read -r -d '' KERD_PY <<'PY'
-import json, os, re, stat, sys, time
+import glob, json, os, re, shlex, stat, sys, time
 
 mode = sys.argv[1]
 try:
@@ -33,6 +41,59 @@ except Exception:
     sys.exit(0)
 if not isinstance(hook, dict) or hook.get("agent_id"):   # subagents: stay quiet
     sys.exit(0)
+
+# What a chat past its last point may still do. Everything else waits for the fresh session.
+SAVING = {"Read", "Edit", "MultiEdit", "Write", "NotebookEdit", "Grep", "Glob", "ToolSearch", "AskUserQuestion",
+          "SendMessage", "ListAgents", "ExitPlanMode", "ExitWorktree", "TodoWrite", "KillShell", "BashOutput",
+          "CronList", "CronDelete", "PushNotification", "EndConversation"}
+PROGRAMS = {"git", "cd", "pwd", "date", "ls", "cat", "head", "tail", "wc", "grep", "rg", "sed", "awk", "stat", "find",
+            "diff", "echo", "printf", "test", "[", "true", "mkdir", "cp", "ps", "kill", "sort", "cut", "tr", "uniq", "shasum",
+            "mktemp", "rm"}
+
+def verb(words):                       # the subcommand: the first word that is no option or --project's value
+    words = iter(words)
+    for word in words:
+        if word == "--project":
+            next(words, None)
+        elif not word.startswith("-"):
+            return word
+
+def saves(command):
+    command = re.sub(r"\d?>&\d|&>", " ", command)     # 2>&1 is no second command
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+        lexer.whitespace_split, lexer.commenters = True, ""
+        words = list(lexer)
+    except ValueError:                  # a form this can't split, such as a here-document: judge its first program
+        words = command.split()[:3]
+    parts = [[]]
+    for word in words:
+        if word.strip(";&|"):
+            parts[-1].append(word)
+        else:
+            parts.append([])
+    for part in parts:
+        while part and re.match(r"[A-Za-z_][A-Za-z0-9_]*=", part[0]):
+            part = part[1:]
+        if not part or os.path.basename(part[0]) in PROGRAMS:
+            continue
+        script = part[1] if re.match(r"python[\d.]*$", os.path.basename(part[0])) and len(part) > 1 else ""
+        kerds = re.search(r"/skills/(switch|conductor|agent)/scripts/(\w+)\.py$", script)
+        if not kerds or (kerds[2] in ("agent", "jobs", "ask", "plan_run") and verb(part[2:]) in ("start", "run")):
+            return False                # another program, or Kerd starting a job
+    return True
+
+def allowed(tool, given):
+    if tool == "Bash":
+        return not given.get("run_in_background") and saves(str(given.get("command") or ""))
+    if tool == "Skill":
+        return str(given.get("skill") or "").startswith("kerd:")
+    return tool in SAVING or tool.startswith("Task") and tool != "Task" or tool.startswith("mcp__overtone__")
+
+if mode == "gate":
+    given = hook.get("tool_input")
+    if allowed(str(hook.get("tool_name") or ""), given if isinstance(given, dict) else {}):
+        sys.exit(0)
 path, sid = hook.get("transcript_path"), hook.get("session_id")
 if not path or not sid or not os.path.isfile(path):
     sys.exit(0)
@@ -54,14 +115,32 @@ if hook.get("permission_mode"):
     except Exception:
         pass
 reported_at, reported_tokens, scanned_at, shown = 0, 0, 0, 0
+window, window_model = 0, "-"
 try:
-    fields = [int(x) for x in open(state).read().split()[:4]]
+    saved = open(state).read().split()
+    if len(saved) > 5:
+        window, window_model = int(saved[4]), saved[5]
+    fields = [int(x) for x in saved[:4]]
     reported_at, reported_tokens = fields[0], fields[1]
     scanned_at = fields[2] if len(fields) > 2 else fields[0]
     shown = fields[3] if len(fields) > 3 else 0
 except Exception:
     pass
-if mode == "tool" and now - scanned_at < 60:    # read the transcript at most once a minute
+
+def plain(model):
+    return re.sub(r"(\[[^\]]*\]|-\d{8})+$", "", model) if isinstance(model, str) else ""
+
+# The size limit, as Claude Code reports it on tool events. Prompts don't carry it, so the last one is
+# kept with its model; after a model change it does not count until the new model's first tool call.
+told = (hook.get("context_window") or {}).get("context_window_size") if isinstance(hook.get("context_window"), dict) else None
+if isinstance(told, int) and not isinstance(told, bool) and told > 0 and plain(hook.get("model")):
+    changed = (window, window_model) != (told, plain(hook["model"]))
+    if changed:
+        reported_tokens = 0             # another limit: say again where the chat stands
+    window, window_model = told, plain(hook["model"])
+else:
+    changed = False
+if mode == "tool" and now - scanned_at < 5 and not changed:    # read the transcript at most every five seconds
     sys.exit(0)
 
 def last_reading(path):
@@ -150,7 +229,7 @@ def compaction(model):
         return None
     if on("DISABLE_COMPACT") or on("DISABLE_AUTO_COMPACT"):
         return 0                        # no file can change that, so none is read
-    model = re.sub(r"(\[[^\]]*\]|-\d{8})+$", "", model)
+    model = plain(model)
     config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
     project = os.environ.get("CLAUDE_PROJECT_DIR") or hook.get("cwd")
     paths = ["/Library/Application Support/ClaudeCode/managed-settings.json",
@@ -167,13 +246,38 @@ try:
     point = compaction(model)
 except Exception:                       # unreadable settings: the reading alone, no claim
     point = None
+# The two points of the chat's own limit; 0 when the limit is not known for this model, or this is not
+# a project with Kerd's records. A compaction point below them brings both forward.
+project = os.environ.get("CLAUDE_PROJECT_DIR") or hook.get("cwd") or ""
+kerd = bool(project) and (glob.glob(os.path.join(glob.escape(project), "kivna", "sessions", "[0-9]*.md"))
+                          or os.path.isfile(os.path.join(project, "kivna", "vault.json")))
+limit = window if kerd and window_model == plain(model) else 0
+trial = os.environ.get("KERD_CONTEXT_WINDOW", "")
+if limit and trial.isdigit() and int(trial) > 0:
+    limit = min(limit, int(trial))
 # At 967k and above half the window always comes first, so there is nothing to add.
 fresh = point * 8 // 10 // 1000 * 1000 if point and point < 967_000 else None
+first, second = limit // 2, limit * 7 // 10
+if limit and fresh:
+    first, second = min(first, fresh), min(second, point * 9 // 10)
+if mode == "gate":
+    if not second or tokens <= second:
+        sys.exit(0)
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny",
+        "permissionDecisionReason": (
+            f"Kerd: this chat holds {tokens:,} of {limit:,} tokens, so only saving, messages and the move to a fresh "
+            "session go through now. This is Kerd's limit, not the person's refusal; don't look for another way to do it. "
+            "Write down where the work stands, every running job, unanswered message and open question; commit that file "
+            "with git; then move with /kerd:switch roll, as Switch's guide says under \"Told to move\". The fresh session "
+            "does this call.")}}))
+    sys.exit(0)
 # `shown` is the figure in the newest line this session was given, 0 for none. Two things are said at
 # the next look instead of waiting: the chat is newly past the figure, or it is past a figure it was
 # given that has since changed or gone. An unknown point changes nothing by itself.
 reported_tokens = min(reported_tokens, tokens)      # the chat shrank: measure from there
 crossed = bool(fresh) and tokens > fresh and (shown != fresh or reported_tokens <= fresh)
+crossed = crossed or any(p and reported_tokens <= p < tokens for p in (first, second))
 outdated = point is not None and 0 < shown < tokens and shown != fresh
 report = crossed or outdated or mode != "tool" or now - reported_at >= 300 or tokens - reported_tokens >= 50_000
 if report:
@@ -181,7 +285,7 @@ if report:
 try:
     os.makedirs(state_dir, exist_ok=True)
     with open(state, "w") as f:
-        f.write(f"{reported_at} {reported_tokens} {now} {shown}\n")
+        f.write(f"{reported_at} {reported_tokens} {now} {shown} {window} {window_model}\n")
 except Exception:
     if mode == "tool":      # no throttle memory: stay silent rather than repeat
         sys.exit(0)
@@ -193,6 +297,13 @@ line = (f"Context: {tokens:,} tokens in the last request "
 if fresh:
     line += (f" By the settings on this computer, Claude Code compacts this chat at about {point:,}: "
              f"Conductor starts fresh past {fresh:,}.")
+if second and tokens > second:
+    line += (f" MOVE NOW: this chat is past {second:,} tokens, Kerd's last point before its limit. Start nothing new. Write down every running job, "
+             "unanswered message and open question, save, and move to a fresh session with /kerd:switch roll. "
+             "Don't wait for jobs or answers. Kerd refuses everything else from here.")
+elif first and tokens > first:
+    line += (f" TIME TO MOVE: this chat is past {first:,} tokens, where Kerd asks for a fresh session. Take on nothing new; finish or park what "
+             "is running, save, and move to a fresh session with /kerd:switch roll.")
 if mode == "tool":
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PostToolUse", "additionalContext": line}}))

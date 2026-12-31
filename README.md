@@ -497,9 +497,20 @@ Gaelic-inspired where it adds character:
 - **Slainte**: health (slàinte)
 - **Tend**: from English "to tend" (care for, maintain)
 
-## What's New (v0.215.0)
+## What's New (v0.216.0)
 
 Every release, newest first. The same history is kept in [CHANGELOG.md](CHANGELOG.md).
+
+### v0.216.0
+
+**A long chat now moves to a fresh session before it fills up.**
+
+- **Why.** With Claude Code's automatic summaries turned off, nothing stopped a chat from filling up completely. One did, on 30 December: it could no longer answer, or save its place. Kerd had shown it its size all along, but only as a number.
+- **Past half, Kerd says what to do.** In a project that has a Kerd session log or a `kivna/vault.json` (a new one has a log after its first Switch Out), every Claude chat, not only Conductor's, is told to take on nothing new, finish, save and move once a reading shows it past half of the size limit Claude Code reports. If Claude Code would summarize the chat first, both points come earlier.
+- **Past 70%, only saving and moving go through.** Kerd refuses other work, and lets through reading and editing files, git, messages, questions to you and the move. Running jobs and open questions no longer hold the move back: they are written down first. Jobs that run inside the chat stop with it.
+- **Fewer refused restarts.** Kerd refused to restart a chat when Claude Code had added a setting of its own, such as the one for Remote Control. It now passes over settings that weren't there when Claude started, when it can tell.
+
+It has limits. You can't finish other work in a chat past 70%; it goes on in the fresh one. It is a safety net: an unusual command can slip past, and when Kerd can't read the size or the limit it does nothing. Inside tmux the chat restarts itself; elsewhere it gives you the command to run, and when it can't be restarted safely it saves, says why and asks you to open a new one. A chat that is already open gets this only after you quit Claude and start it again, because `/clear` keeps the version it loaded.
 
 ### v0.215.0
 
