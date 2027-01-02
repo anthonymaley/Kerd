@@ -161,7 +161,8 @@ def saved_options(h, ctx, values, folders, pin):
         name, equals, inline = token.partition("=") if token.startswith("--") else (token, "", "")
         need = SAVED_FLAGS.get(name)
         given = [inline] if equals and need == 1 else values[index + 1:index + 1 + (need or 0)]
-        if need and len(given) == need and not any(item.startswith("--") for item in given):
+        # A value joined with = is one value even when it starts with dashes, such as a file named --help.
+        if need and len(given) == need and ((equals and need == 1) or not any(item.startswith("--") for item in given)):
             index += 1 if equals else 1 + need
             options.setdefault(name, []).append(given[0] if need == 1 else tuple(given))
             continue
@@ -1217,7 +1218,8 @@ def run(h, args, today=None, now=None):
                  *(("--preserve", path) for path in args.preserve), ("--part", str(part)), ("--digest", digest),
                  ("--after-sync", moved and json.dumps(moved, ensure_ascii=False))]
         return shlex.join(["python3", str(Path(h.__file__).resolve()), "--project", str(Path(args.project).resolve()),
-                           "arrive", *(word for flag, value in given if value for word in (flag, value))])
+                           "arrive", *(word for flag, value in given if value for word in (
+                               [f"{flag}={value}"] if value.startswith("-") else [flag, value]))])
 
     digest, parts = paginate(h, result["text"], at, command)
     if later and args.digest != digest:
