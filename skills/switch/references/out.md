@@ -461,6 +461,12 @@ order, each leaving a reachable link behind:
    `## For Kerd's next pickup (you can ignore this)`, which Out creates when
    missing and keeps last. Save the returned `read_args` array beside that measurement
    under that heading. It is the exact selection to reuse at In, not another manifest.
+   Pass `measure` one `--preserve <path>` for each file kept out of Git on purpose that is on this
+   computer, those this sitting's arrival gave as `Kept local only` included (`--preserve=<path>` when
+   the name starts with a dash). It writes them into `read_args`; left out, they can stop the next
+   arrival's sync and make it print the same records a second time. If the person decides later in
+   this Switch Out to keep another file local, or a path acknowledged before is no longer an untracked
+   file here, run `measure` again before saving the start point and replace its saved `read_args`.
    For the example above (both files present) it is:
    `["--record", "CONTEXT.md", "--file", "kivna/sessions/<date>.md", "--section", "TODO.md", "## Now"]`.
    When the project's records sit in a Git repo it shares with other projects

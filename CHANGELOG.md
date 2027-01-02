@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.217.0
+
+**Switch In needn't stop for files you keep out of Git on purpose.**
+
+- **Why.** When the saved reading list left out a file the project kept locally, Switch In could stop before syncing. If Switch In printed the notes before stopping, running it again with that path could print them a second time.
+- **What changes.** Switch Out now passes those paths to its measuring step, which includes them in the saved reading list. The next Switch In on the same computer can then sync and print once. Other unsaved changes Git reports within the project's scope still stop the sync. An incoming file at the exact path of a preserved local file also stops it.
+- **Names that start with a dash.** A kept-out file called, say, `--help` now works in the saved list, and in the command Switch In prints for reading the next part.
+
 ## 0.216.0
 
 **A long chat now moves to a fresh session before it fills up.**
