@@ -1204,8 +1204,12 @@ def record_size(size, cap=RECORD_CAP_BYTES):
 
 
 def measure(root, record, files=(), sections=(), target=TARGET_TOKENS, carry=(), scope=(),
-            record_cap=RECORD_CAP_BYTES):
+            record_cap=RECORD_CAP_BYTES, preserve=()):
     """Size the pickup reading set as it stands in the working tree.
+
+    `preserve` names exact untracked paths this project keeps out of Git on purpose; they are written into
+    `read_args`, so the next arrival here knows them before it looks at what is unsaved. A missing
+    or tracked path is refused here.
 
     Bytes are counted exactly; tokens are estimated at four bytes each, which
     is a proxy and is labelled as one. An over-target set is information for
@@ -1241,9 +1245,13 @@ def measure(root, record, files=(), sections=(), target=TARGET_TOKENS, carry=(),
     estimate = -(-total // 4)
     for folder in (spec[len(":(literal)"):] for spec in scoped(root, scope)):
         read_args += ["--scope", folder]
+    kept = acknowledged(root, preserve)
+    for path in kept:
+        read_args += [f"--preserve={path}"] if path.startswith("-") else ["--preserve", path]
     sizes = record_size(sources[0]["bytes"], record_cap)
     over = mark_over_cap(sources, picks, [source["bytes"] for source in sources], record_cap)
-    return {"status": "measured", **sizes, "over_cap_sources": over, "sources": sources, "read_args": read_args, "total_bytes": total,
+    return {"status": "measured", **sizes, "over_cap_sources": over, "sources": sources, "read_args": read_args,
+            "preserved_local_only": kept, "total_bytes": total,
             "approx_tokens": estimate, "target_tokens": target,
             "within_target": estimate <= target,
             "method": "bytes counted exactly per selection, including any whole-file/section or nested-section overlap; "
@@ -1314,6 +1322,9 @@ def main():
     size.add_argument("--section", nargs=2, action="append", default=[], metavar=("FILE", "HEADING"))
     size.add_argument("--scope", action="append", default=[], metavar="FOLDER",
                       help="Carried into read_args for prepare; a source outside it is refused")
+    size.add_argument("--preserve", action="append", default=[],
+                      help="Exact untracked path this project keeps locally, carried into read_args so the next "
+                           "arrival here knows it")
     size.add_argument("--target", type=int, default=TARGET_TOKENS,
                       help="Token allowance to compare against (default: the trial's %(default)s)")
     size.add_argument("--record-cap", type=int, default=RECORD_CAP_BYTES, metavar="N",
@@ -1358,7 +1369,8 @@ def main():
             return 1 if result["failures"] else 0
         if args.action == "measure":
             carry = [phrase for value in args.carry_file for phrase in carry_phrases(value)]
-            result = measure(root, args.record, args.file, args.section, args.target, carry, args.scope, args.record_cap)
+            result = measure(root, args.record, args.file, args.section, args.target, carry, args.scope, args.record_cap,
+                             args.preserve)
         elif args.action == "save":
             result = publish(root, args.branch, args.file, args.message, args.push, preserve=args.preserve,
                              notes_for=args.notes_for)

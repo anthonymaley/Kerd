@@ -231,6 +231,83 @@ class SourceTests(Case):
         self.assertTrue(result["facts"]["First arrival"].startswith("no"), result["facts"]["First arrival"])
 
 
+class KeptOutPathTests(Case):
+    """Files kept out of Git on purpose are in the saved list, so the first arrival syncs and prints once."""
+
+    def measured(self, *preserve):
+        return handoff.measure(self.root, "CONTEXT.md", sections=[("TODO.md", "## Now")], preserve=preserve)
+
+    def saved_with(self, *preserve):
+        """A project whose saved list is what `measure` returned for these paths."""
+        self.project()
+        for path in preserve:
+            self.write(path, "x\n")
+        args = self.measured(*preserve)["read_args"]
+        self.record(args)
+        self.git(self.root, "commit", "-q", "-m", "list", "--", "CONTEXT.md")
+        self.git(self.root, "push", "-q", "origin", "HEAD")
+        return args
+
+    def test_a_given_path_is_saved_and_the_next_arrival_syncs(self):
+        args = self.saved_with("--help", "draft.patch")
+        self.assertEqual(args, ["--record", "CONTEXT.md", "--section", "TODO.md", "## Now",
+                                "--preserve=--help", "--preserve", "draft.patch"])
+        result = self.assemble(sync=True)
+        self.assertEqual(result["status"], "ok", result["reasons"])
+        self.assertTrue(result["facts"]["Sync"].startswith("synced"))
+        self.assertEqual(result["facts"]["Kept local only"], "--help, draft.patch")
+
+    def test_any_other_unsaved_file_still_stops_the_sync(self):
+        self.saved_with("draft.patch")
+        self.write("new-work.md", "x\n")
+        result = self.assemble(sync=True)
+        self.assertEqual(result["status"], "partial")
+        self.assertTrue(result["facts"]["Sync"].startswith("not synced"))
+        self.assertIn("new-work.md", " ".join(result["reasons"]))
+
+    def test_an_incoming_file_of_the_same_name_still_stops_it_and_keeps_the_local_one(self):
+        self.saved_with("draft.patch")
+        other = self.folder / "other"
+        self.git(self.folder, "clone", "-q", str(self.remote), str(other))
+        self.configure(other)
+        self.write("draft.patch", "INCOMING\n", root=other)
+        self.save("incoming", root=other)
+        before = self.git(self.root, "rev-parse", "HEAD")
+        result = self.assemble(sync=True)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(self.git(self.root, "rev-parse", "HEAD"), before)
+        self.assertEqual((self.root / "draft.patch").read_text(), "x\n")
+
+    def test_with_none_given_the_list_is_as_before(self):
+        self.project()
+        self.assertEqual(self.measured()["read_args"], ["--record", "CONTEXT.md", "--section", "TODO.md", "## Now"])
+
+    def test_a_tracked_or_missing_path_is_refused(self):
+        self.project()
+        for path in ("README.md", "gone.md"):
+            with self.subTest(path=path), self.assertRaises(handoff.HandoffError):
+                self.measured(path)
+
+    def test_a_section_joined_with_equals_is_still_refused(self):
+        self.project(args=["--record", "CONTEXT.md", "--section=bad", "--preserve", "draft.patch"])
+        self.write("draft.patch", "x\n")
+        result = self.assemble(sync=True)
+        self.assertUnknown(result["facts"]["Read args"])
+        self.assertTrue(result["facts"]["Sync"].startswith("not synced"))
+
+    def test_a_path_that_starts_with_dashes_survives_into_the_next_part(self):
+        self.project()
+        self.write("--help", "x\n")
+        self.write("TODO.md", "# TODO\n\n## Now\n\n" + "- [ ] a long line of open work\n" * 2000)
+        self.git(self.root, "commit", "-q", "-am", "long")
+        _, out, _ = self.cli("arrive", "--preserve=--help")
+        command = shlex.split(out.rstrip().splitlines()[-1])
+        self.assertIn("--preserve=--help", command)
+        code, out, _ = self.cli(*command[command.index("arrive"):])
+        self.assertEqual(code, 0)
+        self.assertIn("KERD ARRIVAL PART 2 of", out)
+
+
 class DisplayTests(Case):
     def name(self):
         return self.fact("Project")
